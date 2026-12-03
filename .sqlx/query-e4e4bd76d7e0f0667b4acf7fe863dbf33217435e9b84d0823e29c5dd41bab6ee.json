@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE party_prompts SET active = $3 WHERE id = $2 AND guild_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e4e4bd76d7e0f0667b4acf7fe863dbf33217435e9b84d0823e29c5dd41bab6ee"
+}

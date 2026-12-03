@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE party_prompts SET review = 'rejected'\n        WHERE id = $1 AND review = 'pending' AND guild_id IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "be69dd6d8afac2339350e223dc4072b20630d28de639adbf101c440b419f36ea"
+}

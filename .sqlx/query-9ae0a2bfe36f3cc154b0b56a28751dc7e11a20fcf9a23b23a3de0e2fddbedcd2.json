@@ -1,0 +1,95 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO party_prompts (guild_id, replaces_id, kind, rating, body, choices, answer, author_id, review)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending')\n        ON CONFLICT (guild_id, replaces_id) WHERE replaces_id IS NOT NULL\n        DO UPDATE SET body = EXCLUDED.body, choices = EXCLUDED.choices,\n            answer = EXCLUDED.answer, author_id = EXCLUDED.author_id,\n            review = 'pending', promoted_id = NULL, active = TRUE\n        RETURNING id, kind, rating, body, choices, answer",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "rating",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "rating"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "body",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "choices",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "choices"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "answer",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "answer"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "TextArray",
+        "Int2",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "9ae0a2bfe36f3cc154b0b56a28751dc7e11a20fcf9a23b23a3de0e2fddbedcd2"
+}

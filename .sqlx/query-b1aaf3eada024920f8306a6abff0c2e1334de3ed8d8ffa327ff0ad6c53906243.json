@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO party_prompt_hidden (guild_id, prompt_id)\n            VALUES ($1, $2) ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b1aaf3eada024920f8306a6abff0c2e1334de3ed8d8ffa327ff0ad6c53906243"
+}

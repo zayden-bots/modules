@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM party_prompt_hidden WHERE guild_id = $1 AND prompt_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "021b1c987718fe5e67aeefc588ee4656586761b9dfa51ccb4381155809a5a2fd"
+}

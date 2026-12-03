@@ -1,0 +1,80 @@
+use party::deck::{self, Review};
+use party::{NewPrompt, PartyError, PromptKind, Rating, review};
+use sqlx::PgPool;
+
+const KIND: PromptKind = PromptKind::Truth;
+
+fn new_prompt(body: &str) -> NewPrompt {
+    NewPrompt { body: body.to_owned(), trivia: None }
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn promote_copies_to_global(pool: PgPool) {
+    let custom = deck::add(&pool, 1, Rating::Teen, KIND, new_prompt("shared"), 9)
+        .await
+        .unwrap();
+
+    let promoted = review::promote(&pool, custom.id).await.unwrap();
+    assert_ne!(promoted.id, custom.id);
+    assert_eq!(promoted.body, "shared");
+
+    let row = sqlx::query!(
+        "SELECT guild_id, review, promoted_id FROM party_prompts WHERE id = $1",
+        promoted.id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(row.guild_id, None);
+    assert_eq!(row.review, Review::None.as_str());
+
+    let original = sqlx::query!(
+        "SELECT review, promoted_id FROM party_prompts WHERE id = $1",
+        custom.id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(original.review, Review::Promoted.as_str());
+    assert_eq!(original.promoted_id, Some(promoted.id));
+
+    let drawn = deck::draw(&pool, Some(2), Rating::Teen, KIND, &[]).await.unwrap();
+    assert_eq!(drawn.map(|prompt| prompt.body).as_deref(), Some("shared"));
+
+    let again = review::promote(&pool, custom.id).await;
+    assert!(matches!(again, Err(PartyError::NotFound)));
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn reject_marks_rejected(pool: PgPool) {
+    let custom =
+        deck::add(&pool, 1, Rating::Teen, KIND, new_prompt("no"), 9).await.unwrap();
+    review::reject(&pool, custom.id).await.unwrap();
+
+    let entries = deck::list(&pool, 1, Rating::Teen, KIND).await.unwrap();
+    assert_eq!(entries[0].review, Review::Rejected);
+
+    let again = review::reject(&pool, custom.id).await;
+    assert!(matches!(again, Err(PartyError::NotFound)));
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn pending_filters_by_rating(pool: PgPool) {
+    deck::add(&pool, 1, Rating::Teen, KIND, new_prompt("teen"), 9).await.unwrap();
+    deck::add(&pool, 1, Rating::Adult, KIND, new_prompt("adult"), 9).await.unwrap();
+
+    let teen =
+        review::pending(&pool, Some(Rating::Teen), None, 10, 0).await.unwrap();
+    assert_eq!(teen.len(), 1);
+    assert_eq!(teen[0].prompt.body, "teen");
+    assert_eq!(teen[0].guild_id, 1);
+    assert_eq!(teen[0].author_id, Some(9));
+
+    let all = review::pending(&pool, None, None, 10, 0).await.unwrap();
+    assert_eq!(all.len(), 2);
+    assert_eq!(review::pending_count(&pool, None, None).await.unwrap(), 2);
+    assert_eq!(
+        review::pending_count(&pool, Some(Rating::Adult), Some(KIND)).await.unwrap(),
+        1
+    );
+}

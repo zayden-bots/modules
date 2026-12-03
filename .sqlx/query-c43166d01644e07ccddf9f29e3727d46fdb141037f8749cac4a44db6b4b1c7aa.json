@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE party_prompts SET review = 'promoted', promoted_id = $2 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c43166d01644e07ccddf9f29e3727d46fdb141037f8749cac4a44db6b4b1c7aa"
+}

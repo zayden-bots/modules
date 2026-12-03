@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            disabled_kinds,\n            qotd_channel_id,\n            qotd_hour_utc,\n            qotd_last_posted AS \"qotd_last_posted: jiff_sqlx::Date\"\n        FROM party_settings\n        WHERE guild_id = $1 AND application_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "disabled_kinds",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "party_settings",
+            "name": "disabled_kinds"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "qotd_channel_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_settings",
+            "name": "qotd_channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "qotd_hour_utc",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "party_settings",
+            "name": "qotd_hour_utc"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "qotd_last_posted: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "party_settings",
+            "name": "qotd_last_posted"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "ea09ca1a127ca111038b2a85bb9a9dd6473569dfefa85ba4a0aefb90250a25b5"
+}
