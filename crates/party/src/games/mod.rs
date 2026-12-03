@@ -1,0 +1,191 @@
+pub(crate) mod most_likely;
+mod nhie;
+mod oracle;
+mod press_f;
+mod ship;
+mod spin;
+mod tod;
+mod toys;
+pub(crate) mod trivia;
+mod wyr;
+
+use serenity::all::{
+    CreateCommand,
+    CreateComponent,
+    CreateEmbed,
+    EditMessage,
+    GenericChannelId,
+    GuildId,
+    MessageId,
+};
+use serenity::http::Http;
+use zayden_core::{ComponentCtx, InvocationCtx, as_i64, edit_if_present};
+
+use crate::custom_id::PartyId;
+use crate::error::{PartyError, Result};
+use crate::rating::Rating;
+use crate::state::PartyState;
+use crate::tasks::RoundMessage;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Command {
+    Tod,
+    Nhie,
+    Wyr,
+    MostLikely,
+    Trivia,
+    Spin,
+    Ship,
+    EightBall,
+    Rate,
+    Choose,
+    Reverse,
+    PressF,
+    Joke,
+    Bored,
+    Fortune,
+}
+
+impl Command {
+    pub(crate) const ALL: [Self; 15] = [
+        Self::Tod,
+        Self::Nhie,
+        Self::Wyr,
+        Self::MostLikely,
+        Self::Trivia,
+        Self::Spin,
+        Self::Ship,
+        Self::EightBall,
+        Self::Rate,
+        Self::Choose,
+        Self::Reverse,
+        Self::PressF,
+        Self::Joke,
+        Self::Bored,
+        Self::Fortune,
+    ];
+
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Tod => "tod",
+            Self::Nhie => "nhie",
+            Self::Wyr => "wyr",
+            Self::MostLikely => "mostlikely",
+            Self::Trivia => "trivia",
+            Self::Spin => "spin",
+            Self::Ship => "ship",
+            Self::EightBall => "8ball",
+            Self::Rate => "rate",
+            Self::Choose => "choose",
+            Self::Reverse => "reverse",
+            Self::PressF => "pressf",
+            Self::Joke => "joke",
+            Self::Bored => "bored",
+            Self::Fortune => "fortune",
+        }
+    }
+
+    pub(crate) fn definition(self, rating: Rating) -> CreateCommand<'static> {
+        match self {
+            Self::Tod => tod::definition(),
+            Self::Nhie => nhie::definition(),
+            Self::Wyr => wyr::definition(),
+            Self::MostLikely => most_likely::definition(),
+            Self::Trivia => trivia::definition(),
+            Self::Spin => spin::definition(rating),
+            Self::Ship => ship::definition(),
+            Self::EightBall => oracle::eight_ball_definition(),
+            Self::Rate => toys::rate_definition(),
+            Self::Choose => toys::choose_definition(),
+            Self::Reverse => toys::reverse_definition(),
+            Self::PressF => press_f::definition(),
+            Self::Joke => oracle::joke_definition(),
+            Self::Bored => oracle::bored_definition(),
+            Self::Fortune => oracle::fortune_definition(),
+        }
+    }
+}
+
+pub(crate) async fn run_command(
+    cmd: Command,
+    state: &PartyState,
+    cx: &InvocationCtx<'_>,
+) -> Result<()> {
+    match cmd {
+        Command::Tod => tod::run(state, cx).await,
+        Command::Nhie => nhie::run(state, cx).await,
+        Command::Wyr => wyr::run(state, cx).await,
+        Command::MostLikely => most_likely::run(state, cx).await,
+        Command::Trivia => trivia::run(state, cx).await,
+        Command::Spin => spin::run(state, cx).await,
+        Command::Ship => ship::run(state, cx).await,
+        Command::EightBall => oracle::eight_ball(state, cx).await,
+        Command::Rate => toys::rate(state, cx).await,
+        Command::Choose => toys::choose(state, cx).await,
+        Command::Reverse => toys::reverse(state, cx).await,
+        Command::PressF => press_f::run(state, cx).await,
+        Command::Joke => oracle::joke(state, cx).await,
+        Command::Bored => oracle::bored(state, cx).await,
+        Command::Fortune => oracle::fortune(state, cx).await,
+    }
+}
+
+pub(crate) async fn run_component(
+    state: &PartyState,
+    cx: &ComponentCtx<'_>,
+) -> Result<()> {
+    let id: PartyId = cx.interaction.data.custom_id.parse()?;
+    match id {
+        PartyId::Tod(pick) | PartyId::TodSkip(pick) => {
+            tod::pick(state, cx, pick).await
+        },
+        PartyId::TodRandom => tod::random(state, cx).await,
+        PartyId::Nhie { round, have } => nhie::vote(state, cx, round, have).await,
+        PartyId::NhieNext => nhie::next(state, cx).await,
+        PartyId::Wyr { round, option } => wyr::vote(state, cx, round, option).await,
+        PartyId::WyrNext => wyr::next(state, cx).await,
+        PartyId::MostLikelyJoin { round } => {
+            most_likely::join(state, cx, round).await
+        },
+        PartyId::MostLikelyStart { round } => {
+            most_likely::start(state, cx, round).await
+        },
+        PartyId::MostLikelyVote { round } => {
+            most_likely::vote(state, cx, round).await
+        },
+        PartyId::TriviaAnswer { round, choice } => {
+            trivia::answer(state, cx, round, choice).await
+        },
+        PartyId::TriviaReveal { round } => trivia::reveal(state, cx, round).await,
+        PartyId::TriviaNext { round } => trivia::next(state, cx, round).await,
+        PartyId::SpinAgain => spin::again(state, cx).await,
+        PartyId::PressF { round } => press_f::pay(state, cx, round).await,
+    }
+}
+
+fn guild_id(guild: Option<GuildId>) -> Result<i64> {
+    guild.map(|guild| as_i64(guild.get())).ok_or(PartyError::GuildOnly)
+}
+
+fn base_embed(state: &PartyState, title: &str) -> CreateEmbed<'static> {
+    CreateEmbed::new().title(title.to_owned()).colour(state.voice.colour)
+}
+
+async fn edit_round_message(
+    http: &Http,
+    at: RoundMessage,
+    embed: CreateEmbed<'static>,
+    components: Vec<CreateComponent<'static>>,
+) -> Result<()> {
+    let edited = edit_if_present(
+        http,
+        GenericChannelId::new(at.channel_id),
+        MessageId::new(at.message_id),
+        EditMessage::new().embed(embed).components(components),
+    )
+    .await?;
+    if !edited {
+        tracing::debug!(message_id = at.message_id, "party round message is gone");
+    }
+    Ok(())
+}

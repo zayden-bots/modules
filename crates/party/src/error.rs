@@ -1,4 +1,40 @@
+use std::borrow::Cow;
+
+use zayden_core::error::{HandlerError, Respond};
+
+use crate::kind::PromptKind;
+
 pub type Result<T, E = PartyError> = std::result::Result<T, E>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum RoundError {
+    #[error("This round has ended.")]
+    Ended,
+    #[error("Only the host can do that.")]
+    NotHost,
+    #[error("You're already in.")]
+    AlreadyJoined,
+    #[error("This round is full.")]
+    Full,
+    #[error("At least 2 players need to join first.")]
+    NotEnoughPlayers,
+    #[error("Only players who joined can vote.")]
+    NotAPlayer,
+    #[error("You can only vote for players who joined.")]
+    InvalidTarget,
+    #[error("Voting hasn't started yet.")]
+    NotVoting,
+    #[error("Joining is closed.")]
+    NotJoining,
+    #[error("You already answered.")]
+    AlreadyAnswered,
+    #[error("You already paid your respects.")]
+    AlreadyPaid,
+    #[error("That isn't a valid choice.")]
+    InvalidChoice,
+    #[error("Reveal the answer first.")]
+    NotRevealed,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum PartyError {
@@ -18,4 +54,62 @@ pub enum PartyError {
     UnknownValue { field: &'static str, value: String },
     #[error("seed {file}: {reason}")]
     Seed { file: String, reason: String },
+    #[error(transparent)]
+    Discord(#[from] serenity::Error),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    Round(#[from] RoundError),
+    #[error("{0} prompts are turned off in this server.")]
+    KindDisabled(PromptKind),
+    #[error("There are no {0} prompts available right now.")]
+    EmptyDeck(PromptKind),
+    #[error("This command only works in a server.")]
+    GuildOnly,
+    #[error(
+        "Give 2 to 20 options separated by commas or |, each at most 100 characters."
+    )]
+    InvalidChoices,
+    #[error("There's nobody to spin to. Mention a player.")]
+    NoSpinTarget,
+    #[error("I can't read this channel. Mention a player instead.")]
+    NoChannelAccess,
+    #[error("Pick someone other than yourself or a bot.")]
+    InvalidTarget,
+    #[error("invalid component id {0:?}")]
+    InvalidCustomId(String),
+    #[error("missing command option {0}")]
+    MissingOption(&'static str),
+}
+
+impl Respond for PartyError {
+    fn user_message(&self) -> Option<Cow<'_, str>> {
+        match self {
+            Self::Round(_)
+            | Self::KindDisabled(_)
+            | Self::EmptyDeck(_)
+            | Self::GuildOnly
+            | Self::InvalidChoices
+            | Self::NoSpinTarget
+            | Self::NoChannelAccess
+            | Self::InvalidTarget
+            | Self::InvalidBody
+            | Self::NotFound => Some(Cow::Owned(self.to_string())),
+            Self::Database(_)
+            | Self::Discord(_)
+            | Self::Json(_)
+            | Self::Seed { .. }
+            | Self::UnknownValue { .. }
+            | Self::InvalidTrivia
+            | Self::UnexpectedTrivia
+            | Self::InvalidCustomId(_)
+            | Self::MissingOption(_) => None,
+        }
+    }
+}
+
+impl From<PartyError> for HandlerError {
+    fn from(e: PartyError) -> Self {
+        Self::from_respond(e)
+    }
 }
