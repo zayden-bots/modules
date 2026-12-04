@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE party_gif_blocklist SET reviewed = TRUE WHERE url = $1 AND NOT reviewed",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a68b80a86d0f1a99ea513a7f115e99e49474be394df634c1a4c3554553ee813c"
+}

@@ -3,9 +3,9 @@ use std::time::Duration;
 
 use jiff::civil::Date;
 use moka::future::Cache;
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, Transaction};
 
-use crate::error::Result;
+use crate::error::{PartyError, Result};
 use crate::kind::PromptKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -220,6 +220,88 @@ pub async fn upsert(pool: &PgPool, settings: &PartySettings) -> Result<()> {
     .await?;
 
     tx.commit().await?;
+    Ok(())
+}
+
+pub async fn set_disabled_kinds(
+    pool: &PgPool,
+    guild_id: i64,
+    application_id: i64,
+    disabled: &[PromptKind],
+) -> Result<()> {
+    let disabled: Vec<String> = PromptKind::ALL
+        .into_iter()
+        .filter(|kind| disabled.contains(kind))
+        .map(|kind| kind.as_str().to_owned())
+        .collect();
+
+    let mut tx = pool.begin().await?;
+    ensure_guild(&mut tx, guild_id).await?;
+
+    sqlx::query!(
+        "INSERT INTO party_settings (guild_id, application_id, disabled_kinds)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (guild_id, application_id) DO UPDATE SET
+            disabled_kinds = EXCLUDED.disabled_kinds",
+        guild_id,
+        application_id,
+        &disabled
+    )
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn set_qotd(
+    pool: &PgPool,
+    guild_id: i64,
+    application_id: i64,
+    channel_id: Option<i64>,
+    hour_utc: Option<i16>,
+) -> Result<()> {
+    if hour_utc.is_some_and(|hour| !(0..=23).contains(&hour)) {
+        return Err(PartyError::InvalidQotdHour);
+    }
+    if let Some(channel) = channel_id.filter(|channel| *channel <= 0) {
+        return Err(PartyError::UnknownValue {
+            field: "channel",
+            value: channel.to_string(),
+        });
+    }
+
+    let mut tx = pool.begin().await?;
+    ensure_guild(&mut tx, guild_id).await?;
+
+    sqlx::query!(
+        "INSERT INTO party_settings (guild_id, application_id, qotd_channel_id, qotd_hour_utc)
+        VALUES ($1, $2, $3, $4)
+        ON CONFLICT (guild_id, application_id) DO UPDATE SET
+            qotd_channel_id = EXCLUDED.qotd_channel_id,
+            qotd_hour_utc = EXCLUDED.qotd_hour_utc",
+        guild_id,
+        application_id,
+        channel_id,
+        hour_utc
+    )
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn ensure_guild(
+    tx: &mut Transaction<'_, Postgres>,
+    guild_id: i64,
+) -> Result<()> {
+    sqlx::query!(
+        "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT DO NOTHING",
+        guild_id
+    )
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 

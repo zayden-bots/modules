@@ -50,6 +50,14 @@ pub enum PartyError {
     InvalidTrivia,
     #[error("trivia data is only allowed on trivia prompts")]
     UnexpectedTrivia,
+    #[error("QOTD hour must be a whole number from 0 to 23 (UTC)")]
+    InvalidQotdHour,
+    #[error("this prompt changed since you loaded it; reload to see the new text")]
+    Changed,
+    #[error(
+        "this server already has 500 custom prompts; turn some off or edit them instead"
+    )]
+    DeckFull,
     #[error("unknown {field} value {value:?}")]
     UnknownValue { field: &'static str, value: String },
     #[error("seed {file}: {reason}")]
@@ -124,6 +132,9 @@ impl Respond for PartyError {
             | Self::NoChannelAccess
             | Self::InvalidTarget
             | Self::InvalidBody
+            | Self::InvalidQotdHour
+            | Self::Changed
+            | Self::DeckFull
             | Self::NotManager
             | Self::QotdNotSetUp
             | Self::QotdPostFailed

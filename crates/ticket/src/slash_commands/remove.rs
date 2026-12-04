@@ -31,7 +31,7 @@ impl Ticket {
         };
 
         channel_id
-            .delete_message(http, message_id, Some("Deleted created ticket message"))
+            .delete_message(http, message_id)
             .await?;
 
         TicketRow::delete(pool, message_id).await?;

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO party_settings (guild_id, application_id, disabled_kinds)\n        VALUES ($1, $2, $3)\n        ON CONFLICT (guild_id, application_id) DO UPDATE SET\n            disabled_kinds = EXCLUDED.disabled_kinds",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4585486b7e2bee71e5431c80fde956034dda5efa30130b1cc72f3c22070df1bf"
+}

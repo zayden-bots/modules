@@ -148,14 +148,9 @@ impl Suggestions {
                     .await?;
             },
             ReviewAction::Demote => {
-                let reason = format!(
-                    "Positive delta fell to or below {}",
-                    thresholds.demote()
-                );
-
                 while let Some(msg) = messages.try_next().await? {
                     if suggestion.is_reviewed_by(&msg) {
-                        msg.delete(http, Some(&reason)).await?;
+                        msg.delete(http).await?;
 
                         return Ok(());
                     }

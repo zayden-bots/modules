@@ -1,0 +1,89 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT url, rating, reason, reported_by, guild_id,\n            at AS \"at: jiff_sqlx::Timestamp\"\n        FROM party_gif_blocklist\n        WHERE NOT reviewed\n        ORDER BY at, url\n        LIMIT $1 OFFSET $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_gif_blocklist",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "rating",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_gif_blocklist",
+            "name": "rating"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_gif_blocklist",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "reported_by",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_gif_blocklist",
+            "name": "reported_by"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "guild_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_gif_blocklist",
+            "name": "guild_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "at: jiff_sqlx::Timestamp",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "party_gif_blocklist",
+            "name": "at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "d07a30ee31cf0cc08251a358d1fd8749bd6bab712ea244e1ac8e61a6f6d28f63"
+}

@@ -8,13 +8,23 @@ fn new_prompt(body: &str) -> NewPrompt {
     NewPrompt { body: body.to_owned(), trivia: None }
 }
 
+async fn revision_of(pool: &PgPool, id: i64) -> party::Result<String> {
+    review::pending(pool, None, None, 100, 0)
+        .await?
+        .into_iter()
+        .find(|item| item.prompt.id == id)
+        .map(|item| item.revision)
+        .ok_or(PartyError::NotFound)
+}
+
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn promote_copies_to_global(pool: PgPool) {
     let custom = deck::add(&pool, 1, Rating::Teen, KIND, new_prompt("shared"), 9)
         .await
         .unwrap();
 
-    let promoted = review::promote(&pool, custom.id).await.unwrap();
+    let revision = revision_of(&pool, custom.id).await.unwrap();
+    let promoted = review::promote(&pool, custom.id, &revision).await.unwrap();
     assert_ne!(promoted.id, custom.id);
     assert_eq!(promoted.body, "shared");
 
@@ -41,7 +51,7 @@ async fn promote_copies_to_global(pool: PgPool) {
     let drawn = deck::draw(&pool, Some(2), Rating::Teen, KIND, &[]).await.unwrap();
     assert_eq!(drawn.map(|prompt| prompt.body).as_deref(), Some("shared"));
 
-    let again = review::promote(&pool, custom.id).await;
+    let again = review::promote(&pool, custom.id, &revision).await;
     assert!(matches!(again, Err(PartyError::NotFound)));
 }
 
@@ -49,13 +59,53 @@ async fn promote_copies_to_global(pool: PgPool) {
 async fn reject_marks_rejected(pool: PgPool) {
     let custom =
         deck::add(&pool, 1, Rating::Teen, KIND, new_prompt("no"), 9).await.unwrap();
-    review::reject(&pool, custom.id).await.unwrap();
+    let revision = revision_of(&pool, custom.id).await.unwrap();
+    review::reject(&pool, custom.id, &revision).await.unwrap();
 
     let entries = deck::list(&pool, 1, Rating::Teen, KIND).await.unwrap();
     assert_eq!(entries[0].review, Review::Rejected);
 
-    let again = review::reject(&pool, custom.id).await;
+    let again = review::reject(&pool, custom.id, &revision).await;
     assert!(matches!(again, Err(PartyError::NotFound)));
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn promote_with_stale_revision_is_changed(pool: PgPool) {
+    let custom = deck::add(&pool, 1, Rating::Teen, KIND, new_prompt("before"), 9)
+        .await
+        .unwrap();
+    let revision = revision_of(&pool, custom.id).await.unwrap();
+    deck::update(&pool, 1, Rating::Teen, custom.id, new_prompt("after"), 9)
+        .await
+        .unwrap();
+
+    let result = review::promote(&pool, custom.id, &revision).await;
+    assert!(matches!(result, Err(PartyError::Changed)));
+
+    let globals = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM party_prompts WHERE guild_id IS NULL"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(globals, 0);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn reject_with_stale_revision_is_changed(pool: PgPool) {
+    let custom = deck::add(&pool, 1, Rating::Teen, KIND, new_prompt("before"), 9)
+        .await
+        .unwrap();
+    let revision = revision_of(&pool, custom.id).await.unwrap();
+    deck::update(&pool, 1, Rating::Teen, custom.id, new_prompt("after"), 9)
+        .await
+        .unwrap();
+
+    let result = review::reject(&pool, custom.id, &revision).await;
+    assert!(matches!(result, Err(PartyError::Changed)));
+
+    let entries = deck::list(&pool, 1, Rating::Teen, KIND).await.unwrap();
+    assert_eq!(entries[0].review, Review::Pending);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]

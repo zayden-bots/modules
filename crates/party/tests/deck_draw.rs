@@ -78,7 +78,7 @@ async fn inactive_row_is_not_drawn(pool: PgPool) {
     let prompt = deck::add(&pool, 1, Rating::Teen, KIND, new_prompt("custom"), 9)
         .await
         .unwrap();
-    deck::set_active(&pool, 1, prompt.id, false).await.unwrap();
+    deck::set_active(&pool, 1, Rating::Teen, prompt.id, false).await.unwrap();
 
     assert_eq!(body(&pool, Some(1), Rating::Teen, &[]).await.unwrap(), None);
 }

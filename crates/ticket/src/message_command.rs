@@ -124,7 +124,7 @@ impl SupportMessageCommand {
         ])
         .await?;
 
-        message.delete(http, Some("Support message deleted")).await?;
+        message.delete(http).await?;
 
         Ok(())
     }

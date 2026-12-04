@@ -99,7 +99,7 @@ async fn hidden_round_trips(pool: PgPool) {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn set_active_rejects_globals(pool: PgPool) {
     let ids = globals(&pool, &[(Rating::Teen, KIND, "global")]).await.unwrap();
-    let result = deck::set_active(&pool, 1, ids[0], false).await;
+    let result = deck::set_active(&pool, 1, Rating::Teen, ids[0], false).await;
     assert!(matches!(result, Err(PartyError::NotFound)));
 }
 

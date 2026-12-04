@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM party_gif_blocklist WHERE url = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "becef72d7a6b9d457610afdcd7f3b7aa2e83a720212cad13a437a11b443d68e9"
+}

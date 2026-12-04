@@ -102,11 +102,20 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
                 .ok_or(PartyError::MissingOption("hour"))?;
             let channel_id = channel.id().get();
 
-            let mut current = settings::get(pool, guild, app).await?;
-            current.qotd_channel_id = Some(as_i64(channel_id));
-            current.qotd_hour_utc = Some(hour);
-            let enabled = current.is_enabled(PromptKind::Qotd);
-            state.settings.put(pool, current).await?;
+            settings::set_qotd(
+                pool,
+                guild,
+                app,
+                Some(as_i64(channel_id)),
+                Some(hour),
+            )
+            .await?;
+            state.settings.invalidate(guild, app).await;
+            let enabled = state
+                .settings
+                .get(pool, guild, app)
+                .await?
+                .is_enabled(PromptKind::Qotd);
 
             let mut content = format!(
                 "{} will post daily in <#{channel_id}> at {hour:02}:00 UTC.",

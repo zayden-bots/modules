@@ -107,6 +107,8 @@ async fn draw_once(
     .transpose()
 }
 
+pub const MAX_GUILD_PROMPTS: i64 = 500;
+
 pub async fn add(
     pool: &PgPool,
     guild_id: i64,
@@ -120,6 +122,17 @@ pub async fn add(
 
     let mut tx = pool.begin().await?;
     ensure_guild(&mut tx, guild_id).await?;
+
+    let count = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM party_prompts WHERE guild_id = $1 AND rating = $2"#,
+        guild_id,
+        rating.as_str()
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if count >= MAX_GUILD_PROMPTS {
+        return Err(PartyError::DeckFull);
+    }
 
     let row = sqlx::query!(
         "INSERT INTO party_prompts (guild_id, kind, rating, body, choices, answer, author_id, review)
@@ -245,16 +258,69 @@ pub async fn set_hidden(
     Ok(())
 }
 
+pub async fn update(
+    pool: &PgPool,
+    guild_id: i64,
+    rating: Rating,
+    prompt_id: i64,
+    new: NewPrompt,
+    author_id: i64,
+) -> Result<Prompt> {
+    let kind: PromptKind = sqlx::query_scalar!(
+        "SELECT kind FROM party_prompts WHERE id = $1 AND guild_id = $2 AND rating = $3",
+        prompt_id,
+        guild_id,
+        rating.as_str()
+    )
+    .fetch_optional(pool)
+    .await?
+    .ok_or(PartyError::NotFound)?
+    .parse()?;
+
+    let new = new.validated(kind)?;
+    let (choices, answer) = prompt::trivia_columns(new.trivia.as_ref())?;
+
+    let row = sqlx::query!(
+        "UPDATE party_prompts
+        SET body = $4, choices = $5, answer = $6, author_id = $7,
+            review = 'pending'
+        WHERE id = $1 AND guild_id = $2 AND rating = $3
+        RETURNING id, kind, rating, body, choices, answer",
+        prompt_id,
+        guild_id,
+        rating.as_str(),
+        new.body,
+        choices,
+        answer,
+        author_id
+    )
+    .fetch_optional(pool)
+    .await?
+    .ok_or(PartyError::NotFound)?;
+
+    prompt::from_row(
+        row.id,
+        &row.kind,
+        &row.rating,
+        row.body,
+        row.choices,
+        row.answer,
+    )
+}
+
 pub async fn set_active(
     pool: &PgPool,
     guild_id: i64,
+    rating: Rating,
     prompt_id: i64,
     active: bool,
 ) -> Result<()> {
     let result = sqlx::query!(
-        "UPDATE party_prompts SET active = $3 WHERE id = $2 AND guild_id = $1",
+        "UPDATE party_prompts SET active = $4
+        WHERE id = $2 AND guild_id = $1 AND rating = $3",
         guild_id,
         prompt_id,
+        rating.as_str(),
         active
     )
     .execute(pool)
