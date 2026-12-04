@@ -25,7 +25,7 @@ pub async fn delete(
     if let (Some(channel), Some(message)) =
         (post.schedule_channel(), post.alt_message())
     {
-        match channel.delete_message(http, message, Some("Lfg post deleted")).await {
+        match channel.delete_message(http, message).await {
             Ok(()) => {},
             Err(serenity::Error::Http(HttpError::UnsuccessfulRequest(resp)))
                 if matches!(

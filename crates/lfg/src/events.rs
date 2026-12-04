@@ -119,10 +119,7 @@ pub async fn guild_create(
             && let (Some(channel), Some(message)) =
                 (post.schedule_channel(), post.alt_message())
         {
-            match channel
-                .delete_message(&ctx.http, message, Some("Expired LFG post"))
-                .await
-            {
+            match channel.delete_message(&ctx.http, message).await {
                 Ok(()) => {},
                 Err(serenity::Error::Http(HttpError::UnsuccessfulRequest(resp)))
                     if matches!(
