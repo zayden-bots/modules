@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO discover_settings (guild_id, freegames_channel_id)\n        VALUES ($1, $2)\n        ON CONFLICT (guild_id) DO UPDATE SET\n            freegames_channel_id = EXCLUDED.freegames_channel_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b71c03854322ae919e63991cacfcb04e6d5234ec578fd3f9bf7f5f7a5b2dfe0b"
+}

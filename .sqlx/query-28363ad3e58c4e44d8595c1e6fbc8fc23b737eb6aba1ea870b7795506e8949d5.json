@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE discover_settings SET chess_last_posted = $2::text::date\n        WHERE guild_id = $1\n            AND (chess_last_posted IS NULL OR chess_last_posted < $2::text::date)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "28363ad3e58c4e44d8595c1e6fbc8fc23b737eb6aba1ea870b7795506e8949d5"
+}

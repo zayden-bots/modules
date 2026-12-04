@@ -1361,6 +1361,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "discover"
+version = "1.0.0"
+dependencies = [
+ "async-trait",
+ "jiff 1.1.0",
+ "jiff-sqlx",
+ "moka",
+ "reqwest 0.13.5",
+ "schema",
+ "serde",
+ "serde_json",
+ "serenity",
+ "sqlx",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "zayden-app",
+ "zayden-core",
+ "zayden-graphics",
+]
+
+[[package]]
 name = "displaydoc"
 version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

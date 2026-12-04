@@ -1,0 +1,154 @@
+{
+  "data": {
+    "Catalog": {
+      "searchStore": {
+        "elements": [
+          {
+            "title": "Them's Fightin' Herds",
+            "id": "1f723b00df58467998c4984ca39915ad",
+            "namespace": "a567c32599bf4d4fb609e424f3691b39",
+            "description": "Them's Fightin' Herds",
+            "productSlug": "thems-fightin-herds/home",
+            "urlSlug": "thems-fightin-herds",
+            "price": {
+              "totalPrice": {
+                "discountPrice": 1999,
+                "originalPrice": 1999,
+                "currencyCode": "USD"
+              }
+            },
+            "promotions": null
+          },
+          {
+            "title": "Ghostrunner 2",
+            "id": "be5600439b434624802764f704755cde",
+            "namespace": "708f57aaa04b42ef885be16c8288f0ac",
+            "description": "Ghostrunner 2 is a hardcore FPP slasher set in a post-apocalyptic, cyberpunk world. Featuring everything fans loved about Ghostrunner plus incredible boss fights, new interactive story, thrilling motorbike levels, improved skills, and more cyber ninja action. ",
+            "productSlug": "ghostrunner-2",
+            "urlSlug": "ghostrunner-2",
+            "price": {
+              "totalPrice": {
+                "discountPrice": 3999,
+                "originalPrice": 3999,
+                "currencyCode": "USD"
+              }
+            },
+            "promotions": {
+              "promotionalOffers": [],
+              "upcomingPromotionalOffers": [
+                {
+                  "promotionalOffers": [
+                    {
+                      "startDate": "2026-12-10T17:00:00.000Z",
+                      "endDate": "2027-01-07T23:59:00.000Z",
+                      "discountSetting": {
+                        "discountType": "PERCENTAGE",
+                        "discountPercentage": 20
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "title": "Strange Antiquities",
+            "id": "72bd05148adb4e2cacb8b2efaa4c0297",
+            "namespace": "ca2e8ee2cacc4b69abd275a50422b010",
+            "description": "Strange Antiquities is a game set in Undermere, where you explore occult artifacts and solve dark mysteries. As an apprentice thaumaturge, you'll identify magical items and help townsfolk. A sequel to Strange Horticulture, it blends exploration to uncover strange secrets.",
+            "productSlug": null,
+            "urlSlug": "e87a7fa33e704dedb97a9927f0750857",
+            "price": {
+              "totalPrice": {
+                "discountPrice": 0,
+                "originalPrice": 1799,
+                "currencyCode": "USD"
+              }
+            },
+            "promotions": {
+              "promotionalOffers": [
+                {
+                  "promotionalOffers": [
+                    {
+                      "startDate": "2026-12-03T16:00:00.000Z",
+                      "endDate": "2026-12-10T16:00:00.000Z",
+                      "discountSetting": {
+                        "discountType": "PERCENTAGE",
+                        "discountPercentage": 0
+                      }
+                    }
+                  ]
+                }
+              ],
+              "upcomingPromotionalOffers": []
+            }
+          },
+          {
+            "title": "TerraScape",
+            "id": "af6b823b8698465f9aedc3bddf2e8686",
+            "namespace": "bfb80547289b477193ce3b14d83cd292",
+            "description": "Build gorgeous kingdoms on floating islands by strategically placing buildings in this cozy, medieval City-Puzzler. Discover secret combinations, take on monthly challenges and explore randomly generated maps in various single- and multiplayer game modes.",
+            "productSlug": null,
+            "urlSlug": "f229ed53ddba40788e0ab62978e9eaf9",
+            "price": {
+              "totalPrice": {
+                "discountPrice": 1189,
+                "originalPrice": 1699,
+                "currencyCode": "USD"
+              }
+            },
+            "promotions": {
+              "promotionalOffers": [
+                {
+                  "promotionalOffers": [
+                    {
+                      "startDate": "2026-11-21T16:00:00.000Z",
+                      "endDate": "2026-12-21T16:00:00.000Z",
+                      "discountSetting": {
+                        "discountType": "PERCENTAGE",
+                        "discountPercentage": 70
+                      }
+                    }
+                  ]
+                }
+              ],
+              "upcomingPromotionalOffers": []
+            }
+          },
+          {
+            "title": "Mystery Game 1 - Holiday Sale 2026",
+            "id": "641526672f1141f68b0c0d2ae293e523",
+            "namespace": "d5241c76f178492ea1540fce45616757",
+            "description": "Mystery Game 1 - Holiday Sale 2026",
+            "productSlug": "[]",
+            "urlSlug": "holidaysale-mysterygame1-2026",
+            "price": {
+              "totalPrice": {
+                "discountPrice": 0,
+                "originalPrice": 0,
+                "currencyCode": "USD"
+              }
+            },
+            "promotions": {
+              "promotionalOffers": [],
+              "upcomingPromotionalOffers": [
+                {
+                  "promotionalOffers": [
+                    {
+                      "startDate": "2026-12-10T16:00:00.000Z",
+                      "endDate": "2026-12-17T16:00:00.000Z",
+                      "discountSetting": {
+                        "discountType": "PERCENTAGE",
+                        "discountPercentage": 0
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

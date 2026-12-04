@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO discover_settings (guild_id, chess_channel_id, chess_hour_utc)\n        VALUES ($1, $2, COALESCE($3::smallint, 12))\n        ON CONFLICT (guild_id) DO UPDATE SET\n            chess_channel_id = EXCLUDED.chess_channel_id,\n            chess_hour_utc = COALESCE($3::smallint, discover_settings.chess_hour_utc)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c6a0d06bf72006a371df8242fba74c0b4359e674e9efcaf31343e95cc5ccfbb6"
+}

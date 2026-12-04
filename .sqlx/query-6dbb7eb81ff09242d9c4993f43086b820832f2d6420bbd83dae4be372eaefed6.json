@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE discover_settings SET freegames_seen_ids = $3\n        WHERE guild_id = $1 AND freegames_seen_ids = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6dbb7eb81ff09242d9c4993f43086b820832f2d6420bbd83dae4be372eaefed6"
+}

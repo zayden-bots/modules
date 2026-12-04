@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE discover_settings SET freegames_channel_id = NULL WHERE guild_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1a0f6d49d5b12efaa642b1637cb6eeaea7c1f4e4d5935e85aa59fd5aaa39ab13"
+}

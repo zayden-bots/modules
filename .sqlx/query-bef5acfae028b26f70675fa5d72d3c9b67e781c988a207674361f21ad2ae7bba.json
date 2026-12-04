@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE discover_settings SET chess_last_posted = $3::text::date\n        WHERE guild_id = $1 AND chess_last_posted = $2::text::date",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bef5acfae028b26f70675fa5d72d3c9b67e781c988a207674361f21ad2ae7bba"
+}
