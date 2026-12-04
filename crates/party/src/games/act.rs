@@ -144,27 +144,26 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
     )
     .await;
 
-    let embed = CreateEmbed::new()
-        .colour(state.voice.colour)
-        .description(action::line(action, cx.interaction.user.id, target.id));
+    let embed = CreateEmbed::new().colour(state.voice.colour);
     let (embed, components) = match gif {
-        Some(gif) => (
-            embed.image(gif.url, None).footer(CreateEmbedFooter::new(gif.credit)),
-            vec![button_row(vec![button(
-                PartyId::ActReport,
-                "Report GIF",
-                ButtonStyle::Secondary,
-            )])],
-        ),
+        Some(gif) => (embed.image(gif.url, None), vec![button_row(vec![button(
+            PartyId::ActReport,
+            "Report GIF",
+            ButtonStyle::Secondary,
+        )])]),
         None => {
             (embed.footer(CreateEmbedFooter::new("No GIF this time.")), Vec::new())
         },
     };
 
+    let line = action::line(action, cx.interaction.user.id, target.id);
     cx.interaction
         .edit_response(
             &cx.ctx.http,
-            EditInteractionResponse::new().embed(embed).components(components),
+            EditInteractionResponse::new()
+                .content(line)
+                .embed(embed)
+                .components(components),
         )
         .await?;
     Ok(())
