@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO arcade_counting (guild_id, channel_id) VALUES ($1, $2)\n        ON CONFLICT (guild_id) DO UPDATE SET\n            channel_id = EXCLUDED.channel_id,\n            current = CASE WHEN arcade_counting.channel_id IS DISTINCT FROM EXCLUDED.channel_id\n                           THEN 0 ELSE arcade_counting.current END,\n            last_user_id = CASE WHEN arcade_counting.channel_id IS DISTINCT FROM EXCLUDED.channel_id\n                                THEN NULL ELSE arcade_counting.last_user_id END",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ef082dda36cca462f99d09966dd721e6091add6dc2a65daf9ffe9845a8ad8ca8"
+}

@@ -1,0 +1,160 @@
+mod arcade;
+mod config;
+mod hangman;
+mod scramble;
+
+use std::time::Duration;
+
+use jiff::Timestamp;
+use serenity::all::{Colour, CreateCommand, CreateEmbed, GuildId, Permissions};
+use zayden_core::{
+    CommandMetadata,
+    ComponentCtx,
+    Cooldown,
+    CooldownScope,
+    InvocationCtx,
+    as_i64,
+    update,
+};
+
+use crate::custom_id::ArcadeId;
+use crate::error::{ArcadeError, Result};
+use crate::game::Game;
+use crate::state::ArcadeState;
+use crate::{pie, scores, tasks};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Command {
+    Hangman,
+    Scramble,
+    Arcade,
+    Config,
+}
+
+impl Command {
+    pub(crate) const ALL: [Self; 4] =
+        [Self::Hangman, Self::Scramble, Self::Arcade, Self::Config];
+
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Hangman => "hangman",
+            Self::Scramble => "scramble",
+            Self::Arcade => "arcade",
+            Self::Config => "arcade-config",
+        }
+    }
+
+    pub(crate) fn definition(self) -> CreateCommand<'static> {
+        match self {
+            Self::Hangman => hangman::definition(),
+            Self::Scramble => scramble::definition(),
+            Self::Arcade => arcade::definition(),
+            Self::Config => config::definition(),
+        }
+    }
+
+    pub(crate) fn metadata(self) -> CommandMetadata {
+        match self {
+            Self::Hangman => CommandMetadata {
+                cooldown: Some(Cooldown::new(
+                    Duration::from_secs(5),
+                    CooldownScope::GuildUser,
+                )),
+                ..CommandMetadata::default()
+            },
+            Self::Scramble => CommandMetadata {
+                cooldown: Some(Cooldown::new(
+                    Duration::from_secs(10),
+                    CooldownScope::Channel,
+                )),
+                ..CommandMetadata::default()
+            },
+            Self::Arcade | Self::Config => CommandMetadata::default(),
+        }
+    }
+}
+
+pub(crate) async fn run_command(
+    cmd: Command,
+    state: &ArcadeState,
+    cx: &InvocationCtx<'_>,
+) -> Result<()> {
+    match cmd {
+        Command::Hangman => hangman::run(cx).await,
+        Command::Scramble => scramble::run(state, cx).await,
+        Command::Arcade => arcade::run(cx).await,
+        Command::Config => config::run(state, cx).await,
+    }
+}
+
+pub(crate) async fn run_component(
+    state: &ArcadeState,
+    cx: &ComponentCtx<'_>,
+) -> Result<()> {
+    let id: ArcadeId = cx.interaction.data.custom_id.parse()?;
+    match id {
+        ArcadeId::Pie { kind, spawned } => catch_pie(state, cx, kind, spawned).await,
+        ArcadeId::Hangman { game, action } => {
+            hangman::component(state, cx, game, action).await
+        },
+        ArcadeId::Leaderboard { game, global, page, nav } => {
+            arcade::leaderboard_component(cx, game, global, page, nav).await
+        },
+    }
+}
+
+pub(crate) fn cold_embed() -> CreateEmbed<'static> {
+    CreateEmbed::new().title("🥧 This pie went cold.")
+}
+
+async fn catch_pie(
+    state: &ArcadeState,
+    cx: &ComponentCtx<'_>,
+    kind: pie::PieKind,
+    spawned: i64,
+) -> Result<()> {
+    let http = &cx.ctx.http;
+    if pie::is_cold(spawned, Timestamp::now().as_second()) {
+        return update(http, cx.interaction, cold_embed(), Vec::new()).await;
+    }
+    let message_id = cx.interaction.message.id.get();
+    if !state.pie_claims.claim(message_id) {
+        return Err(ArcadeError::PieTaken);
+    }
+
+    let user = cx.interaction.user.id;
+    let embed = CreateEmbed::new()
+        .title(format!("{} Pie caught!", kind.emoji()))
+        .description(format!(
+            "<@{user}> caught the {}! (+{})",
+            kind.name(),
+            kind.points()
+        ))
+        .colour(Colour::GOLD);
+    update::<ArcadeError>(http, cx.interaction, embed, Vec::new()).await?;
+
+    let guild = guild_id(cx.interaction.guild_id)?;
+    scores::award(&cx.app.db, guild, as_i64(user.get()), Game::Pie, kind.points())
+        .await?;
+    if let Err(error) = tasks::cancel(
+        &cx.app.db,
+        cx.me.application_i64(),
+        &tasks::pie_key(message_id),
+    )
+    .await
+    {
+        tracing::warn!(?error, "arcade pie expire cancel failed");
+    }
+    Ok(())
+}
+
+fn guild_id(guild: Option<GuildId>) -> Result<i64> {
+    guild.map(|guild| as_i64(guild.get())).ok_or(ArcadeError::GuildOnly)
+}
+
+#[must_use]
+pub fn can_manage(permissions: Option<Permissions>) -> bool {
+    permissions.is_some_and(|p| {
+        p.intersects(Permissions::MANAGE_GUILD | Permissions::ADMINISTRATOR)
+    })
+}

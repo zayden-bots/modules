@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO arcade_settings (guild_id, pie_rate) VALUES ($1, $2)\n        ON CONFLICT (guild_id) DO UPDATE SET pie_rate = EXCLUDED.pie_rate",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dbea98f81a731f7273debeefa6c6a1574055579dddeed0ea747b5d944be6ec3a"
+}

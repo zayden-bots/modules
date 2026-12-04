@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE arcade_counting\n            SET current = $2, best = $3, last_user_id = $4, fails = $5\n            WHERE guild_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "321fb1ba96da0f3192ac083380168abbe2ca21832b094f6883320c8b9bf6f59d"
+}

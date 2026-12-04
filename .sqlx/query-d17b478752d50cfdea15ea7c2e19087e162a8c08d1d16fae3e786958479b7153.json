@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE arcade_settings SET pie_channel_ids = array_remove(pie_channel_ids, $2)\n        WHERE guild_id = $1 RETURNING pie_channel_ids",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pie_channel_ids",
+        "type_info": "Int8Array",
+        "origin": {
+          "Table": {
+            "table": "arcade_settings",
+            "name": "pie_channel_ids"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d17b478752d50cfdea15ea7c2e19087e162a8c08d1d16fae3e786958479b7153"
+}
