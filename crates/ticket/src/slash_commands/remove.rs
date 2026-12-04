@@ -30,9 +30,7 @@ impl Ticket {
             _ => interaction.channel_id,
         };
 
-        channel_id
-            .delete_message(http, message_id)
-            .await?;
+        channel_id.delete_message(http, message_id).await?;
 
         TicketRow::delete(pool, message_id).await?;
 

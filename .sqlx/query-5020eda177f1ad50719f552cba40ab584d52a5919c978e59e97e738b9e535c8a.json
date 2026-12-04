@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO party_prompts (kind, rating, body, choices, answer, author_id, review)\n        SELECT kind, rating, body, choices, answer, author_id, 'none'\n        FROM party_prompts WHERE id = $1\n        RETURNING id, kind, rating, body, choices, answer",
+  "query": "UPDATE party_prompts g\n            SET body = p.body, choices = p.choices, answer = p.answer, active = TRUE\n            FROM party_prompts p\n            WHERE p.id = $1 AND g.id = $2\n            RETURNING g.id, g.kind, g.rating, g.body, g.choices, g.answer",
   "describe": {
     "columns": [
       {
@@ -72,6 +72,7 @@
     ],
     "parameters": {
       "Left": [
+        "Int8",
         "Int8"
       ]
     },
@@ -84,5 +85,5 @@
       true
     ]
   },
-  "hash": "2e4e2a74735d671abb235086b3d2b9cb626b76f3f1bbbbd0adf6b5c32865bf9e"
+  "hash": "5020eda177f1ad50719f552cba40ab584d52a5919c978e59e97e738b9e535c8a"
 }

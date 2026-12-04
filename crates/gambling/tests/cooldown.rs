@@ -9,7 +9,7 @@ const GAMES: [&str; 6] =
 
 fn parts() -> Result<zayden_core::RegistryParts, zayden_core::OverlapError> {
     let mut builder = RegistryBuilder::new();
-    GamblingModule::new().register(&mut builder)?;
+    GamblingModule.register(&mut builder)?;
     Ok(builder.into_parts())
 }
 

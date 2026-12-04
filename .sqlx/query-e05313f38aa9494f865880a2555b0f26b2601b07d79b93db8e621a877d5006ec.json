@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO party_prompts (guild_id, kind, rating, body, author_id, review)\n        SELECT 1, 'truth', 'teen', 'filler ' || n, 9, 'pending'\n        FROM generate_series(1, $1::int) AS n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e05313f38aa9494f865880a2555b0f26b2601b07d79b93db8e621a877d5006ec"
+}

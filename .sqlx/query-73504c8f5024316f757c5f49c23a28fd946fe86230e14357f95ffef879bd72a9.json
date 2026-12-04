@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT\n            id, kind, rating, body, choices, answer,\n            guild_id AS \"guild_id!\",\n            author_id,\n            replaces_id,\n            created_at AS \"created_at: jiff_sqlx::Timestamp\"\n        FROM party_prompts\n        WHERE review = 'pending' AND active AND guild_id IS NOT NULL\n          AND ($1::text IS NULL OR rating = $1)\n          AND ($2::text IS NULL OR kind = $2)\n        ORDER BY created_at, id\n        LIMIT $3 OFFSET $4",
+  "query": "SELECT\n            id, kind, rating, body, choices, answer,\n            guild_id AS \"guild_id!\",\n            author_id,\n            replaces_id,\n            created_at AS \"created_at: jiff_sqlx::Timestamp\",\n            encode(sha256(convert_to(jsonb_build_array(body, choices, answer)::text, 'UTF8')), 'hex') AS \"revision!\"\n        FROM party_prompts\n        WHERE review = 'pending' AND active AND guild_id IS NOT NULL\n          AND ($1::text IS NULL OR rating = $1)\n          AND ($2::text IS NULL OR kind = $2)\n        ORDER BY created_at, id\n        LIMIT $3 OFFSET $4",
   "describe": {
     "columns": [
       {
@@ -112,6 +112,12 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 10,
+        "name": "revision!",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -132,8 +138,9 @@
       true,
       true,
       true,
-      false
+      false,
+      null
     ]
   },
-  "hash": "082721cd8bf5a8482baeec6292b9095700d63b9e5a86e7d70b13c9b39e77269c"
+  "hash": "73504c8f5024316f757c5f49c23a28fd946fe86230e14357f95ffef879bd72a9"
 }
