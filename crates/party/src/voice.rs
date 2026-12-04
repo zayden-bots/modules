@@ -23,6 +23,8 @@ pub struct Voice {
     pub joke_title: &'static str,
     pub bored_title: &'static str,
     pub fortune_title: &'static str,
+    pub qotd_title: &'static str,
+    pub qotd_thread: &'static str,
 }
 
 pub const TEEN: Voice = Voice {
@@ -47,6 +49,8 @@ pub const TEEN: Voice = Voice {
     joke_title: "Here's a joke",
     bored_title: "Bored? Try this",
     fortune_title: "Your fortune",
+    qotd_title: "Question of the Day",
+    qotd_thread: "Answers",
 };
 
 pub const ADULT: Voice = Voice {
@@ -71,6 +75,8 @@ pub const ADULT: Voice = Voice {
     joke_title: "A naughty little joke",
     bored_title: "Bored? Try this, darling",
     fortune_title: "Your fortune, darling",
+    qotd_title: "Maria's Question of the Day",
+    qotd_thread: "Confessions",
 };
 
 impl Voice {

@@ -6,8 +6,10 @@ use serenity::all::CreateCommand;
 use zayden_app::tasks::Task;
 use zayden_core::{
     ComponentCtx,
+    CronResult,
     HandlerError,
     IdMatch,
+    Identity,
     InvocationCtx,
     Module,
     ModuleCommand,
@@ -21,7 +23,7 @@ use zayden_core::{
 use crate::games::{self, Command, most_likely, trivia};
 use crate::rating::Rating;
 use crate::state::PartyState;
-use crate::{custom_id, seed, tasks};
+use crate::{custom_id, qotd, seed, tasks};
 
 pub struct PartyModule {
     state: Arc<PartyState>,
@@ -67,6 +69,10 @@ impl Module for PartyModule {
             _ => {},
         }
         Ok(())
+    }
+
+    fn entity_jobs(&self, me: Identity) -> Vec<CronResult> {
+        vec![qotd::cron::cron_job(Arc::clone(&self.state), me)]
     }
 
     fn on_start(&self, cx: &StartCtx<'_>) {

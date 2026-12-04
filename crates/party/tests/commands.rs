@@ -1,7 +1,7 @@
 use party::{PartyModule, Rating};
 use zayden_core::{Module, RegistryBuilder};
 
-const NAMES: [&str; 15] = [
+const NAMES: [&str; 16] = [
     "tod",
     "nhie",
     "wyr",
@@ -17,6 +17,7 @@ const NAMES: [&str; 15] = [
     "joke",
     "bored",
     "fortune",
+    "qotd",
 ];
 
 fn parts(
@@ -63,6 +64,23 @@ fn spin_player_required(rating: Rating) -> Option<bool> {
 fn adult_spin_requires_a_player() {
     assert_eq!(spin_player_required(Rating::Adult), Some(true));
     assert_eq!(spin_player_required(Rating::Teen), Some(false));
+}
+
+#[test]
+fn qotd_is_manager_gated() {
+    for rating in [Rating::Teen, Rating::Adult] {
+        let parts = parts(rating).unwrap();
+        let command = parts.commands.get("qotd").unwrap();
+        let json = serde_json::to_value(command.definition()).unwrap();
+        assert_eq!(json["default_member_permissions"], "32");
+        let names: Vec<&str> = json["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|option| option["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["setup", "now", "skip"]);
+    }
 }
 
 #[test]

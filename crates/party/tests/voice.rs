@@ -23,6 +23,8 @@ fn fields(v: &Voice) -> Vec<&'static str> {
         v.joke_title,
         v.bored_title,
         v.fortune_title,
+        v.qotd_title,
+        v.qotd_thread,
     ]
 }
 

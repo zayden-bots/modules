@@ -1,6 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use jiff::civil::Date;
+use jiff_sqlx::Date;
 use moka::future::Cache;
 use sqlx::PgPool;
 
@@ -14,7 +16,7 @@ pub struct PartySettings {
     pub disabled_kinds: Vec<PromptKind>,
     pub qotd_channel_id: Option<i64>,
     pub qotd_hour_utc: Option<i16>,
-    pub qotd_last_posted: Option<jiff::civil::Date>,
+    pub qotd_last_posted: Option<Date>,
 }
 
 impl PartySettings {
@@ -36,13 +38,50 @@ impl PartySettings {
     }
 }
 
+struct SettingsRow {
+    guild_id: i64,
+    application_id: i64,
+    disabled_kinds: Vec<String>,
+    qotd_channel_id: Option<i64>,
+    qotd_hour_utc: Option<i16>,
+    qotd_last_posted: Option<Date>,
+}
+
+impl From<SettingsRow> for PartySettings {
+    fn from(row: SettingsRow) -> Self {
+        let disabled_kinds = row
+            .disabled_kinds
+            .iter()
+            .filter_map(|value| match value.parse() {
+                Ok(kind) => Some(kind),
+                Err(error) => {
+                    tracing::warn!(%error, "skipping unknown disabled party kind");
+                    None
+                },
+            })
+            .collect();
+
+        Self {
+            guild_id: row.guild_id,
+            application_id: row.application_id,
+            disabled_kinds,
+            qotd_channel_id: row.qotd_channel_id,
+            qotd_hour_utc: row.qotd_hour_utc,
+            qotd_last_posted: row.qotd_last_posted.map(Date::to_jiff),
+        }
+    }
+}
+
 pub async fn get(
     pool: &PgPool,
     guild_id: i64,
     application_id: i64,
 ) -> Result<PartySettings> {
-    let row = sqlx::query!(
+    let row = sqlx::query_as!(
+        SettingsRow,
         r#"SELECT
+            guild_id,
+            application_id,
             disabled_kinds,
             qotd_channel_id,
             qotd_hour_utc,
@@ -55,30 +94,94 @@ pub async fn get(
     .fetch_optional(pool)
     .await?;
 
-    let Some(row) = row else {
-        return Ok(PartySettings::empty(guild_id, application_id));
-    };
+    Ok(row.map_or_else(
+        || PartySettings::empty(guild_id, application_id),
+        PartySettings::from,
+    ))
+}
 
-    let disabled_kinds = row
-        .disabled_kinds
-        .iter()
-        .filter_map(|value| match value.parse() {
-            Ok(kind) => Some(kind),
-            Err(error) => {
-                tracing::warn!(%error, "skipping unknown disabled party kind");
-                None
-            },
-        })
-        .collect();
+pub async fn list_qotd(
+    pool: &PgPool,
+    application_id: i64,
+) -> Result<Vec<PartySettings>> {
+    let rows = sqlx::query_as!(
+        SettingsRow,
+        r#"SELECT
+            guild_id,
+            application_id,
+            disabled_kinds,
+            qotd_channel_id,
+            qotd_hour_utc,
+            qotd_last_posted AS "qotd_last_posted: jiff_sqlx::Date"
+        FROM party_settings
+        WHERE application_id = $1
+            AND qotd_channel_id IS NOT NULL
+            AND qotd_hour_utc IS NOT NULL
+        ORDER BY guild_id"#,
+        application_id
+    )
+    .fetch_all(pool)
+    .await?;
 
-    Ok(PartySettings {
+    Ok(rows.into_iter().map(PartySettings::from).collect())
+}
+
+pub async fn claim_qotd(
+    pool: &PgPool,
+    guild_id: i64,
+    application_id: i64,
+    today: Date,
+) -> Result<bool> {
+    let result = sqlx::query!(
+        "UPDATE party_settings SET qotd_last_posted = $3::text::date
+        WHERE guild_id = $1 AND application_id = $2
+            AND (qotd_last_posted IS NULL OR qotd_last_posted < $3::text::date)",
         guild_id,
         application_id,
-        disabled_kinds,
-        qotd_channel_id: row.qotd_channel_id,
-        qotd_hour_utc: row.qotd_hour_utc,
-        qotd_last_posted: row.qotd_last_posted.map(jiff_sqlx::Date::to_jiff),
-    })
+        today.to_string()
+    )
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+pub async fn release_qotd(
+    pool: &PgPool,
+    guild_id: i64,
+    application_id: i64,
+    today: Date,
+    previous: Option<Date>,
+) -> Result<()> {
+    sqlx::query!(
+        "UPDATE party_settings SET qotd_last_posted = $4::text::date
+        WHERE guild_id = $1 AND application_id = $2
+            AND qotd_last_posted = $3::text::date",
+        guild_id,
+        application_id,
+        today.to_string(),
+        previous.map(|date| date.to_string())
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn mark_qotd_posted(
+    pool: &PgPool,
+    guild_id: i64,
+    application_id: i64,
+    today: Date,
+) -> Result<bool> {
+    let result = sqlx::query!(
+        "UPDATE party_settings SET qotd_last_posted = $3::text::date
+        WHERE guild_id = $1 AND application_id = $2",
+        guild_id,
+        application_id,
+        today.to_string()
+    )
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() == 1)
 }
 
 pub async fn upsert(pool: &PgPool, settings: &PartySettings) -> Result<()> {

@@ -7,6 +7,7 @@ pub mod fun;
 mod games;
 pub mod kind;
 pub mod prompt;
+pub mod qotd;
 pub mod rating;
 pub mod recent;
 pub mod review;

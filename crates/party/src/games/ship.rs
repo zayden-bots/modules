@@ -86,7 +86,7 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
     );
     let embed = base_embed(state, state.voice.ship_title).description(format!(
         "**{}**\n{score}% {bar}\n\n{line}",
-        escape_markdown(&ship_name(&first_name, &second_name))
+        escape_markdown(&ship_name(first_name, second_name))
     ));
     reply(&cx.ctx.http, cx.interaction, embed, Vec::new()).await
 }

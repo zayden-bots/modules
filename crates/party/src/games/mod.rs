@@ -2,6 +2,7 @@ pub(crate) mod most_likely;
 mod nhie;
 mod oracle;
 mod press_f;
+mod qotd;
 mod ship;
 mod spin;
 mod tod;
@@ -44,10 +45,11 @@ pub(crate) enum Command {
     Joke,
     Bored,
     Fortune,
+    Qotd,
 }
 
 impl Command {
-    pub(crate) const ALL: [Self; 15] = [
+    pub(crate) const ALL: [Self; 16] = [
         Self::Tod,
         Self::Nhie,
         Self::Wyr,
@@ -63,6 +65,7 @@ impl Command {
         Self::Joke,
         Self::Bored,
         Self::Fortune,
+        Self::Qotd,
     ];
 
     pub(crate) const fn name(self) -> &'static str {
@@ -82,6 +85,7 @@ impl Command {
             Self::Joke => "joke",
             Self::Bored => "bored",
             Self::Fortune => "fortune",
+            Self::Qotd => "qotd",
         }
     }
 
@@ -102,6 +106,7 @@ impl Command {
             Self::Joke => oracle::joke_definition(),
             Self::Bored => oracle::bored_definition(),
             Self::Fortune => oracle::fortune_definition(),
+            Self::Qotd => qotd::definition(),
         }
     }
 }
@@ -127,6 +132,7 @@ pub(crate) async fn run_command(
         Command::Joke => oracle::joke(state, cx).await,
         Command::Bored => oracle::bored(state, cx).await,
         Command::Fortune => oracle::fortune(state, cx).await,
+        Command::Qotd => qotd::run(state, cx).await,
     }
 }
 
@@ -167,7 +173,7 @@ fn guild_id(guild: Option<GuildId>) -> Result<i64> {
     guild.map(|guild| as_i64(guild.get())).ok_or(PartyError::GuildOnly)
 }
 
-fn base_embed(state: &PartyState, title: &str) -> CreateEmbed<'static> {
+pub(crate) fn base_embed(state: &PartyState, title: &str) -> CreateEmbed<'static> {
     CreateEmbed::new().title(title.to_owned()).colour(state.voice.colour)
 }
 

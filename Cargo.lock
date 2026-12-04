@@ -7813,7 +7813,7 @@ dependencies = [
 [[package]]
 name = "zayden-app"
 version = "1.0.0"
-source = "git+https://github.com/zayden-bots/platform#15e1926d0feadd10519d3bb4138198e35fb2af1c"
+source = "git+https://github.com/zayden-bots/platform#f7411a2423d8a5fba6e48b47e4c975dbf4f8ce80"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -7837,7 +7837,7 @@ dependencies = [
 [[package]]
 name = "zayden-core"
 version = "1.0.0"
-source = "git+https://github.com/zayden-bots/platform#15e1926d0feadd10519d3bb4138198e35fb2af1c"
+source = "git+https://github.com/zayden-bots/platform#f7411a2423d8a5fba6e48b47e4c975dbf4f8ce80"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -7861,7 +7861,7 @@ dependencies = [
 [[package]]
 name = "zayden-graphics"
 version = "1.0.0"
-source = "git+https://github.com/zayden-bots/platform#15e1926d0feadd10519d3bb4138198e35fb2af1c"
+source = "git+https://github.com/zayden-bots/platform#f7411a2423d8a5fba6e48b47e4c975dbf4f8ce80"
 dependencies = [
  "png",
  "resvg",

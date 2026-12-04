@@ -80,6 +80,12 @@ pub enum PartyError {
     InvalidCustomId(String),
     #[error("missing command option {0}")]
     MissingOption(&'static str),
+    #[error("You need the Manage Server permission to do that.")]
+    NotManager,
+    #[error("QOTD isn't set up here yet. Use /qotd setup first.")]
+    QotdNotSetUp,
+    #[error("I couldn't post in the QOTD channel. Check my permissions there.")]
+    QotdPostFailed,
 }
 
 impl Respond for PartyError {
@@ -94,6 +100,9 @@ impl Respond for PartyError {
             | Self::NoChannelAccess
             | Self::InvalidTarget
             | Self::InvalidBody
+            | Self::NotManager
+            | Self::QotdNotSetUp
+            | Self::QotdPostFailed
             | Self::NotFound => Some(Cow::Owned(self.to_string())),
             Self::Database(_)
             | Self::Discord(_)
