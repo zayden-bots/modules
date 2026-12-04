@@ -18,7 +18,7 @@ use zayden_core::{RuntimeState, parse_options};
 
 use super::Commands;
 use crate::components::TicTacToeCustomId;
-use crate::{Coins, EffectsManager, GamblingError, GameCache, GameRow, Result};
+use crate::{Coins, EffectsManager, GamblingError, GameRow, Result};
 
 impl Commands {
     pub async fn tictactoe(
@@ -26,7 +26,6 @@ impl Commands {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
-        cache: &GameCache,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -35,8 +34,6 @@ impl Commands {
             .unwrap_or_else(|| GameRow::new(interaction.user.id));
 
         let data_lock = ctx.data::<RwLock<RuntimeState>>();
-
-        cache.check_and_set(interaction.user.id)?;
 
         let mut options = parse_options(options);
 

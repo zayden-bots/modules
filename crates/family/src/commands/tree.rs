@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-use jiff::{SignedDuration, Timestamp};
 use serenity::all::{
     CommandOptionType,
     CreateAttachment,
@@ -15,7 +14,7 @@ use zayden_core::{InvocationCtx, as_i64, optional_option, server_tier};
 use zayden_graphics::Renderer;
 
 use crate::tree::svg::render;
-use crate::tree::{RawGraph, TreeQuota, avatar, compose, cooldown};
+use crate::tree::{RawGraph, TreeQuota, avatar, compose};
 use crate::{FamilyError, Result};
 
 const TREE_FILENAME: &str = "family-tree.png";
@@ -89,12 +88,6 @@ async fn build(
 
     let quota = TreeQuota::for_tier(tier);
 
-    if let Some(left) =
-        cooldown::remaining(guild_id, interaction.user.id, quota.cooldown).await
-    {
-        return Err(FamilyError::TreeCooldown { retry_at: retry_timestamp(left) });
-    }
-
     let raw = RawGraph::fetch(pool, guild_id, target.id, quota).await?;
 
     if raw.len() < 2 {
@@ -112,8 +105,6 @@ async fn build(
     let png = Renderer::shared()?
         .render(svg.markup, svg.canvas, overlays, quota.raster_limits())
         .await?;
-
-    cooldown::record(guild_id, interaction.user.id).await;
 
     Ok(TreeImage {
         png,
@@ -152,8 +143,4 @@ async fn avatars(
         .collect();
 
     avatar::fetch(http, slots, &hashes).await
-}
-
-fn retry_timestamp(left: SignedDuration) -> i64 {
-    Timestamp::now().as_second().saturating_add(left.as_secs())
 }

@@ -11,6 +11,8 @@ use std::collections::HashMap;
 pub use information::collect_sibling_ids;
 use serenity::all::{
     ButtonStyle,
+    CommandDataOption,
+    CommandDataOptionValue,
     CommandOptionType,
     CreateActionRow,
     CreateButton,
@@ -65,6 +67,14 @@ impl Command {
             _ => Err(FamilyError::UnknownSubcommand(name.to_string())),
         }
     }
+}
+
+#[must_use]
+pub fn is_tree(options: &[CommandDataOption]) -> bool {
+    options.first().is_some_and(|option| {
+        option.name == "tree"
+            && matches!(option.value, CommandDataOptionValue::SubCommand(_))
+    })
 }
 
 fn user_option(

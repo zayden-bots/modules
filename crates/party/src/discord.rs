@@ -5,6 +5,8 @@ use async_trait::async_trait;
 use serenity::all::CreateCommand;
 use zayden_app::tasks::Task;
 use zayden_core::{
+    AutocompleteCtx,
+    CommandMetadata,
     ComponentCtx,
     CronResult,
     HandlerError,
@@ -12,6 +14,7 @@ use zayden_core::{
     Identity,
     InvocationCtx,
     Module,
+    ModuleAutocomplete,
     ModuleCommand,
     ModuleComponent,
     OverlapError,
@@ -46,6 +49,7 @@ impl Module for PartyModule {
         for command in Command::ALL {
             b.add_command(PartyCommand { command, state: Arc::clone(&self.state) });
         }
+        b.add_autocomplete(PartyAutocomplete { state: Arc::clone(&self.state) });
         b.add_component(PartyComponent { state: Arc::clone(&self.state) })?;
         Ok(())
     }
@@ -109,10 +113,29 @@ impl ModuleCommand for PartyCommand {
         Some("party")
     }
 
+    fn metadata(&self) -> CommandMetadata {
+        self.command.metadata()
+    }
+
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         games::run_command(self.command, &self.state, cx)
             .await
             .map_err(HandlerError::from)
+    }
+}
+
+struct PartyAutocomplete {
+    state: Arc<PartyState>,
+}
+
+#[async_trait]
+impl ModuleAutocomplete for PartyAutocomplete {
+    fn command(&self) -> Cow<'static, str> {
+        Cow::Borrowed("act")
+    }
+
+    async fn run(&self, cx: &AutocompleteCtx<'_>) -> Result<(), HandlerError> {
+        games::run_autocomplete(&self.state, cx).await.map_err(HandlerError::from)
     }
 }
 

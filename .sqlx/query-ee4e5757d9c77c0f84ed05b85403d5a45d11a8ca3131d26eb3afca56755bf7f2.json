@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO party_gif_blocklist (url, rating, reason, reported_by, guild_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (url) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ee4e5757d9c77c0f84ed05b85403d5a45d11a8ca3131d26eb3afca56755bf7f2"
+}

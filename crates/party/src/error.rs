@@ -86,6 +86,30 @@ pub enum PartyError {
     QotdNotSetUp,
     #[error("I couldn't post in the QOTD channel. Check my permissions there.")]
     QotdPostFailed,
+    #[error("That action isn't available here.")]
+    UnknownAction,
+    #[error("That message has no GIF to report.")]
+    NoGif,
+    #[error("You can only report GIFs posted by /act.")]
+    NotOurMessage,
+    #[error("You can report one GIF a minute.")]
+    ReportCooldown,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum FetchError {
+    #[error("http: {0}")]
+    Http(#[from] reqwest::Error),
+    #[error("json: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("{0} returned no image")]
+    Empty(&'static str),
+    #[error("{0} returned a url outside its host")]
+    BadUrl(&'static str),
+    #[error("nekobot type {0} is not allowlisted")]
+    NotAllowed(&'static str),
+    #[error("response body too large")]
+    TooLarge,
 }
 
 impl Respond for PartyError {
@@ -103,6 +127,10 @@ impl Respond for PartyError {
             | Self::NotManager
             | Self::QotdNotSetUp
             | Self::QotdPostFailed
+            | Self::UnknownAction
+            | Self::NoGif
+            | Self::NotOurMessage
+            | Self::ReportCooldown
             | Self::NotFound => Some(Cow::Owned(self.to_string())),
             Self::Database(_)
             | Self::Discord(_)

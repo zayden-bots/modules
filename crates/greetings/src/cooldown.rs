@@ -1,14 +1,9 @@
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use jiff::{SignedDuration, Timestamp};
-use moka::future::Cache;
 use serenity::all::{GuildId, UserId};
 use zayden_app::config::Cooldowns;
-
-pub const STATE_TTL: Duration = Duration::from_hours(24);
-const USER_CAPACITY: u64 = 100_000;
-const GUILD_CAPACITY: u64 = 10_000;
+use zayden_core::cooldown::{Cooldowns as Limiter, whole_secs};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -17,86 +12,55 @@ pub enum Verdict {
     GuildWait(i64),
 }
 
-#[must_use]
-fn remaining(now: Timestamp, last: Timestamp, secs: i32) -> Option<i64> {
-    if secs <= 0 {
-        return None;
-    }
-
-    let deadline =
-        last.checked_add(SignedDuration::from_secs(i64::from(secs))).ok()?;
-    if deadline <= now {
-        return None;
-    }
-
-    let left = deadline.duration_since(now);
-    let rounded = left.as_secs() + i64::from(left.subsec_nanos() > 0);
-
-    Some(rounded.max(1))
-}
-
-#[must_use]
-pub fn verdict(
-    now: Timestamp,
-    last_user: Option<Timestamp>,
-    last_guild: Option<Timestamp>,
-    limits: Cooldowns,
-) -> Verdict {
-    if let Some(wait) =
-        last_user.and_then(|last| remaining(now, last, limits.user_secs))
-    {
-        return Verdict::UserWait(wait);
-    }
-
-    if let Some(wait) =
-        last_guild.and_then(|last| remaining(now, last, limits.guild_secs))
-    {
-        return Verdict::GuildWait(wait);
-    }
-
-    Verdict::Allowed
+fn period(secs: i32) -> Option<Duration> {
+    u64::try_from(secs).ok().filter(|secs| *secs > 0).map(Duration::from_secs)
 }
 
 pub struct CooldownState {
-    users: Cache<(GuildId, UserId), Timestamp>,
-    guilds: Cache<GuildId, Timestamp>,
+    users: Limiter<(GuildId, UserId)>,
+    guilds: Limiter<GuildId>,
 }
 
 impl CooldownState {
-    fn new() -> Self {
-        Self {
-            users: Cache::builder()
-                .time_to_live(STATE_TTL)
-                .max_capacity(USER_CAPACITY)
-                .build(),
-            guilds: Cache::builder()
-                .time_to_live(STATE_TTL)
-                .max_capacity(GUILD_CAPACITY)
-                .build(),
-        }
+    #[must_use]
+    pub fn new() -> Self {
+        Self { users: Limiter::new(), guilds: Limiter::new() }
     }
 
-    pub async fn check_and_record(
+    #[must_use]
+    pub fn check_and_record(
         &self,
         guild_id: GuildId,
         user_id: UserId,
         limits: Cooldowns,
     ) -> Verdict {
-        let now = Timestamp::now();
+        let user_key = (guild_id, user_id);
+        let user_lease = match period(limits.user_secs) {
+            Some(period) => match self.users.try_acquire(user_key, period) {
+                Ok(lease) => Some(lease),
+                Err(remaining) => {
+                    return Verdict::UserWait(whole_secs(remaining));
+                },
+            },
+            None => None,
+        };
 
-        let verdict = verdict(
-            now,
-            self.users.get(&(guild_id, user_id)).await,
-            self.guilds.get(&guild_id).await,
-            limits,
-        );
-
-        if verdict == Verdict::Allowed {
-            self.users.insert((guild_id, user_id), now).await;
-            self.guilds.insert(guild_id, now).await;
+        if let Some(period) = period(limits.guild_secs)
+            && let Err(remaining) = self.guilds.try_acquire(guild_id, period)
+        {
+            if let Some(lease) = user_lease {
+                self.users.release(user_key, lease);
+            }
+            return Verdict::GuildWait(whole_secs(remaining));
         }
 
-        verdict
+        Verdict::Allowed
+    }
+}
+
+impl Default for CooldownState {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

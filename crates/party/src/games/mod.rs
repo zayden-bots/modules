@@ -1,3 +1,4 @@
+mod act;
 pub(crate) mod most_likely;
 mod nhie;
 mod oracle;
@@ -20,8 +21,18 @@ use serenity::all::{
     MessageId,
 };
 use serenity::http::Http;
-use zayden_core::{ComponentCtx, InvocationCtx, as_i64, edit_if_present};
+use zayden_core::{
+    AutocompleteCtx,
+    CommandMetadata,
+    ComponentCtx,
+    Cooldown,
+    CooldownScope,
+    InvocationCtx,
+    as_i64,
+    edit_if_present,
+};
 
+use crate::action::ACT_COOLDOWN;
 use crate::custom_id::PartyId;
 use crate::error::{PartyError, Result};
 use crate::rating::Rating;
@@ -46,10 +57,12 @@ pub(crate) enum Command {
     Bored,
     Fortune,
     Qotd,
+    Act,
+    ReportGif,
 }
 
 impl Command {
-    pub(crate) const ALL: [Self; 16] = [
+    pub(crate) const ALL: [Self; 18] = [
         Self::Tod,
         Self::Nhie,
         Self::Wyr,
@@ -66,6 +79,8 @@ impl Command {
         Self::Bored,
         Self::Fortune,
         Self::Qotd,
+        Self::Act,
+        Self::ReportGif,
     ];
 
     pub(crate) const fn name(self) -> &'static str {
@@ -86,6 +101,8 @@ impl Command {
             Self::Bored => "bored",
             Self::Fortune => "fortune",
             Self::Qotd => "qotd",
+            Self::Act => "act",
+            Self::ReportGif => "Report GIF",
         }
     }
 
@@ -107,6 +124,37 @@ impl Command {
             Self::Bored => oracle::bored_definition(),
             Self::Fortune => oracle::fortune_definition(),
             Self::Qotd => qotd::definition(),
+            Self::Act => act::definition(),
+            Self::ReportGif => act::report_definition(),
+        }
+    }
+
+    pub(crate) fn metadata(self) -> CommandMetadata {
+        match self {
+            Self::Act => CommandMetadata {
+                cooldown: Some(
+                    Cooldown::new(ACT_COOLDOWN, CooldownScope::GuildUser)
+                        .release_on_error(),
+                ),
+                ..CommandMetadata::default()
+            },
+            Self::Tod
+            | Self::Nhie
+            | Self::Wyr
+            | Self::MostLikely
+            | Self::Trivia
+            | Self::Spin
+            | Self::Ship
+            | Self::EightBall
+            | Self::Rate
+            | Self::Choose
+            | Self::Reverse
+            | Self::PressF
+            | Self::Joke
+            | Self::Bored
+            | Self::Fortune
+            | Self::Qotd
+            | Self::ReportGif => CommandMetadata::default(),
         }
     }
 }
@@ -133,7 +181,16 @@ pub(crate) async fn run_command(
         Command::Bored => oracle::bored(state, cx).await,
         Command::Fortune => oracle::fortune(state, cx).await,
         Command::Qotd => qotd::run(state, cx).await,
+        Command::Act => act::run(state, cx).await,
+        Command::ReportGif => act::report_command(state, cx).await,
     }
+}
+
+pub(crate) async fn run_autocomplete(
+    state: &PartyState,
+    cx: &AutocompleteCtx<'_>,
+) -> Result<()> {
+    act::autocomplete(state, cx).await
 }
 
 pub(crate) async fn run_component(
@@ -166,6 +223,7 @@ pub(crate) async fn run_component(
         PartyId::TriviaNext { round } => trivia::next(state, cx, round).await,
         PartyId::SpinAgain => spin::again(state, cx).await,
         PartyId::PressF { round } => press_f::pay(state, cx, round).await,
+        PartyId::ActReport => act::report_button(state, cx).await,
     }
 }
 

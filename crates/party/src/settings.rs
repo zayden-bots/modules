@@ -2,7 +2,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use jiff::civil::Date;
-use jiff_sqlx::Date;
 use moka::future::Cache;
 use sqlx::PgPool;
 
@@ -44,7 +43,7 @@ struct SettingsRow {
     disabled_kinds: Vec<String>,
     qotd_channel_id: Option<i64>,
     qotd_hour_utc: Option<i16>,
-    qotd_last_posted: Option<Date>,
+    qotd_last_posted: Option<jiff_sqlx::Date>,
 }
 
 impl From<SettingsRow> for PartySettings {
@@ -67,7 +66,7 @@ impl From<SettingsRow> for PartySettings {
             disabled_kinds,
             qotd_channel_id: row.qotd_channel_id,
             qotd_hour_utc: row.qotd_hour_utc,
-            qotd_last_posted: row.qotd_last_posted.map(Date::to_jiff),
+            qotd_last_posted: row.qotd_last_posted.map(jiff_sqlx::Date::to_jiff),
         }
     }
 }

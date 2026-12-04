@@ -24,7 +24,6 @@ use crate::{
     Coins,
     EffectsManager,
     GamblingError,
-    GameCache,
     GameDelta,
     GameRow,
     Result,
@@ -38,7 +37,6 @@ impl Commands {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
-        cache: &GameCache,
     ) -> Result<()> {
         let mut options = parse_options(options);
 
@@ -51,8 +49,6 @@ impl Commands {
             let data = data_lock.read().await;
             data.emojis()
         };
-
-        cache.check_and_set(interaction.user.id)?;
 
         let mut row = GameRow::get(pool, interaction.user.id)
             .await?

@@ -21,15 +21,7 @@ use zayden_core::{FormatNum, RuntimeState, parse_options};
 use super::Commands;
 use crate::events::{Dispatch, Event, GameEvent};
 use crate::utils::effects_summary;
-use crate::{
-    Coins,
-    EffectsManager,
-    GamblingError,
-    GameCache,
-    GameDelta,
-    GameRow,
-    Result,
-};
+use crate::{Coins, EffectsManager, GamblingError, GameDelta, GameRow, Result};
 
 impl Commands {
     pub async fn rps(
@@ -37,7 +29,6 @@ impl Commands {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
-        cache: &GameCache,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -62,7 +53,6 @@ impl Commands {
 
         let before = row.clone();
 
-        cache.check_and_set(interaction.user.id)?;
         EffectsManager::bet_limit(pool, interaction.user.id, bet, row.coins())
             .await?;
         row.bet(bet);

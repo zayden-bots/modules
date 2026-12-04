@@ -1,9 +1,9 @@
 use std::borrow::Cow;
-use std::sync::Arc;
 
 use async_trait::async_trait;
 use serenity::all::CreateCommand;
 use zayden_core::{
+    CommandMetadata,
     ComponentCtx,
     HandlerError,
     IdMatch,
@@ -12,9 +12,10 @@ use zayden_core::{
     ModuleComponent,
 };
 
-use crate::{Commands, GameCache};
+use super::GAME_COOLDOWN;
+use crate::Commands;
 
-pub(super) struct TicTacToe(pub(super) Arc<GameCache>);
+pub(super) struct TicTacToe;
 
 #[async_trait]
 impl ModuleCommand for TicTacToe {
@@ -26,14 +27,20 @@ impl ModuleCommand for TicTacToe {
         Some("gambling")
     }
 
+    fn metadata(&self) -> CommandMetadata {
+        CommandMetadata {
+            cooldown: Some(GAME_COOLDOWN),
+            ..CommandMetadata::default()
+        }
+    }
+
     fn definition(&self) -> CreateCommand<'static> {
         Commands::register_tictactoe()
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.interaction.data.options();
-        Commands::tictactoe(cx.ctx, cx.interaction, options, &cx.app.db, &self.0)
-            .await?;
+        Commands::tictactoe(cx.ctx, cx.interaction, options, &cx.app.db).await?;
         Ok(())
     }
 }

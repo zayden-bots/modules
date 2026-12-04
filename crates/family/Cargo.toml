@@ -17,8 +17,6 @@ zayden-graphics = { workspace = true }
 
 async-trait = { workspace = true }
 futures ={ workspace = true }
-jiff = { workspace = true, features = ["std"] }
-moka = { workspace = true, features = ["future"] }
 reqwest = { workspace = true }
 serenity = { workspace = true }
 sqlx = { workspace = true, features = ["migrate"] }

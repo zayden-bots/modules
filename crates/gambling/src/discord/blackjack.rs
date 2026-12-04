@@ -1,10 +1,10 @@
 use std::borrow::Cow;
-use std::sync::Arc;
 
 use async_trait::async_trait;
 use serenity::all::CreateCommand;
 use tracing::debug;
 use zayden_core::{
+    CommandMetadata,
     ComponentCtx,
     HandlerError,
     IdMatch,
@@ -14,10 +14,11 @@ use zayden_core::{
     message_metadata,
 };
 
+use super::GAME_COOLDOWN;
+use crate::Commands;
 use crate::components::BlackjackCustomId;
-use crate::{Commands, GameCache};
 
-pub(super) struct Blackjack(pub(super) Arc<GameCache>);
+pub(super) struct Blackjack;
 
 #[async_trait]
 impl ModuleCommand for Blackjack {
@@ -29,14 +30,20 @@ impl ModuleCommand for Blackjack {
         Some("gambling")
     }
 
+    fn metadata(&self) -> CommandMetadata {
+        CommandMetadata {
+            cooldown: Some(GAME_COOLDOWN),
+            ..CommandMetadata::default()
+        }
+    }
+
     fn definition(&self) -> CreateCommand<'static> {
         Commands::register_blackjack()
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.interaction.data.options();
-        Commands::blackjack(cx.ctx, cx.interaction, options, &cx.app.db, &self.0)
-            .await?;
+        Commands::blackjack(cx.ctx, cx.interaction, options, &cx.app.db).await?;
         Ok(())
     }
 }

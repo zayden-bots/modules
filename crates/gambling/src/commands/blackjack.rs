@@ -37,7 +37,6 @@ use crate::{
     CARD_DECK,
     EffectsManager,
     GamblingError,
-    GameCache,
     Result,
     ShopCurrency,
     card_deck,
@@ -49,7 +48,6 @@ impl Commands {
         interaction: &CommandInteraction,
         mut options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
-        cache: &GameCache,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -61,7 +59,6 @@ impl Commands {
 
         tx.commit().await?;
 
-        cache.check_and_set(interaction.user.id)?;
         EffectsManager::bet_limit(pool, interaction.user.id, bet, coins).await?;
         if !GamblingManager::bet(pool, interaction.user.id, bet).await? {
             return Err(GamblingError::InsufficientFunds {

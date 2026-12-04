@@ -1,10 +1,10 @@
 use std::borrow::Cow;
-use std::sync::Arc;
 
 use async_trait::async_trait;
 use serenity::all::CreateCommand;
 use tracing::debug;
 use zayden_core::{
+    CommandMetadata,
     ComponentCtx,
     HandlerError,
     IdMatch,
@@ -14,9 +14,10 @@ use zayden_core::{
     message_metadata,
 };
 
-use crate::{Commands, GameCache};
+use super::GAME_COOLDOWN;
+use crate::Commands;
 
-pub(super) struct HigherLower(pub(super) Arc<GameCache>);
+pub(super) struct HigherLower;
 
 #[async_trait]
 impl ModuleCommand for HigherLower {
@@ -28,14 +29,20 @@ impl ModuleCommand for HigherLower {
         Some("gambling")
     }
 
+    fn metadata(&self) -> CommandMetadata {
+        CommandMetadata {
+            cooldown: Some(GAME_COOLDOWN),
+            ..CommandMetadata::default()
+        }
+    }
+
     fn definition(&self) -> CreateCommand<'static> {
         Commands::register_higher_lower()
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.interaction.data.options();
-        Commands::higher_lower(cx.ctx, cx.interaction, options, &cx.app.db, &self.0)
-            .await?;
+        Commands::higher_lower(cx.ctx, cx.interaction, options, &cx.app.db).await?;
         Ok(())
     }
 }

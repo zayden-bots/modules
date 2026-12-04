@@ -4,35 +4,29 @@
 //! server the load profile a Pro server pays for, or refuses a paying one the
 //! setting it bought.
 
-use greetings::cooldown::{STATE_TTL, Verdict, verdict};
-use greetings::{Cooldowns, GreetingsSettingsRow, parse_cooldown};
-use jiff::{SignedDuration, Timestamp};
+use std::time::Duration;
+
+use greetings::cooldown::{CooldownState, Verdict};
+use greetings::{Cooldowns, GreetingsSettingsRow, GuildId, parse_cooldown};
+use serenity::all::UserId;
 use zayden_app::entitlement::Tier;
+use zayden_core::cooldown::whole_secs;
 
 const OFF: Cooldowns = Cooldowns { user_secs: 0, guild_secs: 0 };
 const TEN_AND_FIVE: Cooldowns = Cooldowns { user_secs: 10, guild_secs: 5 };
+const GUILD: GuildId = GuildId::new(1);
+const ALICE: UserId = UserId::new(1);
+const BOB: UserId = UserId::new(2);
 
-/// Offsets from the epoch. The fallback cannot trigger for the small constants
-/// used below, and if it somehow did every offset would collapse to the same
-/// instant and the wait assertions would fail rather than pass wrongly.
-fn at(secs: i64) -> Timestamp {
-    Timestamp::UNIX_EPOCH
-        .checked_add(SignedDuration::from_secs(secs))
-        .unwrap_or(Timestamp::UNIX_EPOCH)
-}
-
-fn at_millis(millis: i64) -> Timestamp {
-    Timestamp::UNIX_EPOCH
-        .checked_add(SignedDuration::from_millis(millis))
-        .unwrap_or(Timestamp::UNIX_EPOCH)
-}
-
-// region: verdict
+// region: limiter
 
 #[test]
 fn a_zero_cooldown_never_blocks() {
+    let state = CooldownState::new();
+
+    assert_eq!(state.check_and_record(GUILD, ALICE, OFF), Verdict::Allowed);
     assert_eq!(
-        verdict(at(100), Some(at(100)), Some(at(100)), OFF),
+        state.check_and_record(GUILD, ALICE, OFF),
         Verdict::Allowed,
         "zero means the limiter is off, even against a use in the same instant"
     );
@@ -40,40 +34,43 @@ fn a_zero_cooldown_never_blocks() {
 
 #[test]
 fn a_first_use_is_always_allowed() {
-    assert_eq!(verdict(at(100), None, None, TEN_AND_FIVE), Verdict::Allowed);
+    let state = CooldownState::new();
+
+    assert_eq!(state.check_and_record(GUILD, ALICE, TEN_AND_FIVE), Verdict::Allowed);
 }
 
 #[test]
 fn a_repeat_inside_the_window_reports_the_remaining_seconds() {
-    assert_eq!(
-        verdict(at(104), Some(at(100)), None, TEN_AND_FIVE),
-        Verdict::UserWait(6)
-    );
+    let state = CooldownState::new();
+
+    assert_eq!(state.check_and_record(GUILD, ALICE, TEN_AND_FIVE), Verdict::Allowed);
+    let Verdict::UserWait(secs) = state.check_and_record(GUILD, ALICE, TEN_AND_FIVE)
+    else {
+        panic!("a repeat inside the window should be refused");
+    };
+    assert!((1..=10).contains(&secs), "{secs}");
 }
 
 #[test]
 fn a_partial_second_rounds_up() {
-    // 6.5s left. Reporting 6 sends the user back a beat too early, which reads
+    // Reporting 1 for 1.5s sends the user back a beat too early, which reads
     // as the bot lying about its own limit.
-    assert_eq!(
-        verdict(at_millis(103_500), Some(at(100)), None, TEN_AND_FIVE),
-        Verdict::UserWait(7)
-    );
-}
-
-#[test]
-fn the_window_reopens_exactly_on_the_deadline() {
-    assert_eq!(
-        verdict(at(110), Some(at(100)), None, TEN_AND_FIVE),
-        Verdict::Allowed
-    );
+    assert_eq!(whole_secs(Duration::from_millis(1500)), 2);
+    assert_eq!(whole_secs(Duration::from_millis(1)), 1);
+    assert_eq!(whole_secs(Duration::ZERO), 1);
+    assert_eq!(whole_secs(Duration::from_secs(3)), 3);
 }
 
 #[test]
 fn the_guild_limiter_catches_a_member_who_has_not_used_it_themselves() {
-    assert_eq!(
-        verdict(at(102), None, Some(at(100)), TEN_AND_FIVE),
-        Verdict::GuildWait(3),
+    let state = CooldownState::new();
+
+    assert_eq!(state.check_and_record(GUILD, ALICE, TEN_AND_FIVE), Verdict::Allowed);
+    assert!(
+        matches!(
+            state.check_and_record(GUILD, BOB, TEN_AND_FIVE),
+            Verdict::GuildWait(_)
+        ),
         "the server-wide limiter exists precisely for the second person"
     );
 }
@@ -82,9 +79,49 @@ fn the_guild_limiter_catches_a_member_who_has_not_used_it_themselves() {
 fn the_member_limit_is_reported_ahead_of_the_server_one() {
     // Both are breached. The member limit is the one they can wait out by
     // themselves, so naming the server-wide one would be unactionable advice.
+    let state = CooldownState::new();
+
+    assert_eq!(state.check_and_record(GUILD, ALICE, TEN_AND_FIVE), Verdict::Allowed);
+    assert!(matches!(
+        state.check_and_record(GUILD, ALICE, TEN_AND_FIVE),
+        Verdict::UserWait(_)
+    ));
+}
+
+#[test]
+fn a_guild_refusal_does_not_consume_the_member_window() {
+    let state = CooldownState::new();
+    let limits = Cooldowns { user_secs: 5, guild_secs: 60 };
+
+    assert_eq!(state.check_and_record(GUILD, ALICE, limits), Verdict::Allowed);
+    assert!(matches!(
+        state.check_and_record(GUILD, BOB, limits),
+        Verdict::GuildWait(_)
+    ));
+    assert!(
+        matches!(state.check_and_record(GUILD, BOB, limits), Verdict::GuildWait(_)),
+        "the refused member must still be waiting on the guild, not on themselves"
+    );
+}
+
+#[test]
+fn a_shortened_cooldown_applies_immediately() {
+    let state = CooldownState::new();
+
     assert_eq!(
-        verdict(at(101), Some(at(100)), Some(at(100)), TEN_AND_FIVE),
-        Verdict::UserWait(9)
+        state.check_and_record(GUILD, ALICE, Cooldowns {
+            user_secs: 60,
+            guild_secs: 0
+        }),
+        Verdict::Allowed
+    );
+    std::thread::sleep(Duration::from_millis(1100));
+    assert_eq!(
+        state.check_and_record(GUILD, ALICE, Cooldowns {
+            user_secs: 1,
+            guild_secs: 0
+        }),
+        Verdict::Allowed
     );
 }
 
@@ -173,17 +210,6 @@ fn the_column_defaults_match_the_free_floor() {
             free.guild_secs
         )),
         "0026 must default guild_cooldown_secs to the free floor"
-    );
-}
-
-/// The limiter's state is evicted on a fixed TTL. Were it shorter than the
-/// longest configurable cooldown, a long cooldown would quietly stop applying
-/// once its entry aged out.
-#[test]
-fn the_state_ttl_covers_the_longest_cooldown() {
-    assert_eq!(
-        i64::try_from(STATE_TTL.as_secs()).unwrap_or(-1),
-        i64::from(GreetingsSettingsRow::MAX_COOLDOWN_SECS),
     );
 }
 

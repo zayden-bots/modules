@@ -15,15 +15,7 @@ use zayden_core::{RuntimeState, parse_options};
 use super::Commands;
 use crate::events::{Dispatch, Event, GameEvent};
 use crate::utils::{GameEmbed, GameResult};
-use crate::{
-    Coins,
-    EffectsManager,
-    GamblingError,
-    GameCache,
-    GameDelta,
-    GameRow,
-    Result,
-};
+use crate::{Coins, EffectsManager, GamblingError, GameDelta, GameRow, Result};
 
 impl Commands {
     pub async fn roll(
@@ -31,7 +23,6 @@ impl Commands {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
-        cache: &GameCache,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -56,8 +47,6 @@ impl Commands {
             .unwrap_or_else(|| GameRow::new(interaction.user.id));
 
         let before = row.clone();
-
-        cache.check_and_set(interaction.user.id)?;
 
         let Some(ResolvedValue::Integer(bet)) = options.remove("bet") else {
             return Err(GamblingError::InvalidAmount);

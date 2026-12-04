@@ -62,7 +62,6 @@ pub enum FamilyError {
     // region tree
     TreeEmpty(UserId),
     TreeRender(zayden_graphics::GraphicsError),
-    TreeCooldown { retry_at: i64 },
     // endregion
 
     // region siblings
@@ -159,10 +158,6 @@ impl Display for FamilyError {
             Self::TreeRender(_) => {
                 write!(f, "I couldn't draw that family tree right now.")
             },
-            Self::TreeCooldown { retry_at } => write!(
-                f,
-                "You've drawn a tree recently. Try again <t:{retry_at}:R>."
-            ),
             Self::NotPrivileged => {
                 write!(f, "You need the Administrator permission to use this.")
             },
@@ -211,7 +206,6 @@ impl Respond for FamilyError {
             | Self::NoSiblings(_)
             | Self::TreeEmpty(_)
             | Self::TreeRender(_)
-            | Self::TreeCooldown { .. }
             | Self::NotPrivileged => Some(Cow::Owned(self.to_string())),
             Self::Internal(_)
             | Self::UnknownSubcommand(_)
@@ -264,8 +258,7 @@ impl std::error::Error for FamilyError {
             | Self::NoSiblings(_)
             | Self::TreeEmpty(_)
             | Self::NotPrivileged
-            | Self::UnknownSubcommand(_)
-            | Self::TreeCooldown { .. } => None,
+            | Self::UnknownSubcommand(_) => None,
         }
     }
 }

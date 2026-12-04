@@ -1,7 +1,8 @@
+use party::action::ACT_COOLDOWN;
 use party::{PartyModule, Rating};
-use zayden_core::{Module, RegistryBuilder};
+use zayden_core::{Cooldown, CooldownScope, Module, RegistryBuilder};
 
-const NAMES: [&str; 16] = [
+const NAMES: [&str; 18] = [
     "tod",
     "nhie",
     "wyr",
@@ -18,6 +19,8 @@ const NAMES: [&str; 16] = [
     "bored",
     "fortune",
     "qotd",
+    "act",
+    "Report GIF",
 ];
 
 fn parts(
@@ -43,9 +46,18 @@ fn commands_are_guild_only_and_well_formed() {
     for (name, command) in &parts.commands {
         assert_eq!(command.module(), Some("party"));
         assert!(name.len() <= 32);
-        assert_eq!(name.to_lowercase(), name.as_ref());
 
         let json = serde_json::to_value(command.definition()).unwrap();
+        if json.get("type").is_none_or(|kind| *kind == 1) {
+            assert_eq!(name.to_lowercase(), name.as_ref());
+        } else {
+            assert_eq!(json["type"], 3, "{name}");
+            assert!(
+                json.get("description")
+                    .is_none_or(|d| d.as_str().is_none_or(str::is_empty)),
+                "{name}"
+            );
+        }
         assert_eq!(json["name"], name.as_ref());
         assert_eq!(json["contexts"], serde_json::json!([0]), "{name}");
     }
@@ -64,6 +76,33 @@ fn spin_player_required(rating: Rating) -> Option<bool> {
 fn adult_spin_requires_a_player() {
     assert_eq!(spin_player_required(Rating::Adult), Some(true));
     assert_eq!(spin_player_required(Rating::Teen), Some(false));
+}
+
+#[test]
+fn act_action_autocompletes() {
+    let parts = parts(Rating::Teen).unwrap();
+    let command = parts.commands.get("act").unwrap();
+    let json = serde_json::to_value(command.definition()).unwrap();
+    let action = &json["options"][0];
+    assert_eq!(action["name"], "action");
+    assert_eq!(action["autocomplete"], true);
+    let user = &json["options"][1];
+    assert_eq!(user["name"], "user");
+    assert_eq!(user["type"], 6);
+    assert_eq!(user["required"], true);
+    assert!(parts.autocompletes.contains_key("act"));
+}
+
+#[test]
+fn act_has_guild_user_cooldown() {
+    let parts = parts(Rating::Teen).unwrap();
+    assert_eq!(
+        parts.commands["act"].metadata().cooldown,
+        Some(
+            Cooldown::new(ACT_COOLDOWN, CooldownScope::GuildUser).release_on_error()
+        )
+    );
+    assert_eq!(parts.commands["tod"].metadata().cooldown, None);
 }
 
 #[test]

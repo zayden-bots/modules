@@ -36,8 +36,7 @@ async fn check_cooldown(
     let tier = server_tier(&cx.ctx.http, &cx.app.entitlements, guild_id).await;
     let limits = config.cooldowns.clamp_to(GreetingsSettingsRow::floors_for(tier));
 
-    match COOLDOWNS.check_and_record(guild_id, cx.interaction.user.id, limits).await
-    {
+    match COOLDOWNS.check_and_record(guild_id, cx.interaction.user.id, limits) {
         Verdict::Allowed => Ok(()),
         Verdict::UserWait(secs) => Err(GreetingsError::UserCooldown(secs)),
         Verdict::GuildWait(secs) => Err(GreetingsError::GuildCooldown(secs)),

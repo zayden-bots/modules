@@ -18,15 +18,7 @@ use zayden_core::{RuntimeState, parse_options};
 use super::Commands;
 use crate::events::{Dispatch, Event, GameEvent};
 use crate::utils::{Emoji, GameEmbed, GameResult};
-use crate::{
-    Coins,
-    EffectsManager,
-    GamblingError,
-    GameCache,
-    GameDelta,
-    GameRow,
-    Result,
-};
+use crate::{Coins, EffectsManager, GamblingError, GameDelta, GameRow, Result};
 
 pub const WIN_MULTIPLIER: i64 = 2;
 pub const JACKPOT_MULTIPLIER: i64 = 1000;
@@ -38,7 +30,6 @@ impl Commands {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
-        cache: &GameCache,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -62,7 +53,6 @@ impl Commands {
 
         let before = row.clone();
 
-        cache.check_and_set(interaction.user.id)?;
         EffectsManager::bet_limit(pool, interaction.user.id, bet, row.coins())
             .await?;
         row.bet(bet);

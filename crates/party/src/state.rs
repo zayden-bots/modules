@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use crate::action::Actions;
 use crate::rating::Rating;
 use crate::recent::RecentDraws;
 use crate::round::RoundStore;
@@ -11,6 +12,7 @@ use crate::settings::SettingsCache;
 use crate::voice::Voice;
 
 pub struct PartyState {
+    pub actions: Actions,
     pub rating: Rating,
     pub voice: &'static Voice,
     pub settings: SettingsCache,
@@ -25,6 +27,7 @@ impl PartyState {
     #[must_use]
     pub fn new(rating: Rating) -> Self {
         Self {
+            actions: Actions::new(),
             rating,
             voice: Voice::for_rating(rating),
             settings: SettingsCache::new(),

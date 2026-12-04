@@ -13,7 +13,6 @@ pub mod components;
 mod discord;
 pub mod error;
 pub mod events;
-pub mod game_cache;
 pub mod games;
 pub mod goals;
 mod level_reward;
@@ -45,7 +44,6 @@ pub use common::{
 };
 pub use discord::GamblingModule;
 pub use error::{GamblingError, Result};
-pub use game_cache::GameCache;
 pub use games::{
     HigherLower,
     HigherLowerManager,

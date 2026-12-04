@@ -1,6 +1,5 @@
 pub mod avatar;
 pub mod compose;
-pub mod cooldown;
 pub mod fetch;
 pub mod layout;
 pub mod model;
@@ -13,7 +12,7 @@ pub use fetch::{RawGraph, RawPerson};
 pub use layout::{Layout, layout};
 pub use model::{Block, FamilyGraph, NodeIdx, Person, Union};
 pub use prune::{Pruned, prune};
-pub use quota::TreeQuota;
+pub use quota::{TREE_COOLDOWN, TreeQuota};
 pub use svg::{AvatarSlot, TreeSvg};
 
 pub const NODE_W: f32 = 168.0;

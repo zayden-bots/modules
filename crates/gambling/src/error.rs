@@ -26,7 +26,6 @@ pub enum GamblingError {
     SelfSend,
     NegativeAmount,
     ZeroAmount,
-    Cooldown(i64),
     InvalidPrediction,
     InvalidAmount,
     InsufficientCapacity(i64),
@@ -87,9 +86,6 @@ impl std::fmt::Display for GamblingError {
             Self::SelfSend => write!(f, "You cannot send funds to yourself"),
             Self::NegativeAmount => write!(f, "Amount cannot be negative"),
             Self::ZeroAmount => write!(f, "Amount cannot be 0"),
-            Self::Cooldown(timestamp) => {
-                write!(f, "You are on a game cooldown. Try again <t:{timestamp}:R>")
-            },
             Self::InvalidPrediction => write!(f, "Invalid prediction value."),
             Self::InvalidAmount => write!(f, "Invalid amount value."),
             Self::InsufficientCapacity(remaining) => write!(
@@ -144,7 +140,6 @@ impl std::error::Error for GamblingError {
             | Self::SelfSend
             | Self::NegativeAmount
             | Self::ZeroAmount
-            | Self::Cooldown(_)
             | Self::InvalidPrediction
             | Self::InvalidAmount
             | Self::InsufficientCapacity(_)
@@ -175,7 +170,6 @@ impl Respond for GamblingError {
             | Self::SelfSend
             | Self::NegativeAmount
             | Self::ZeroAmount
-            | Self::Cooldown(_)
             | Self::InvalidPrediction
             | Self::InvalidAmount
             | Self::InsufficientCapacity(_)
@@ -232,7 +226,6 @@ impl From<GamblingError> for HandlerError {
             | GamblingError::SelfSend
             | GamblingError::NegativeAmount
             | GamblingError::ZeroAmount
-            | GamblingError::Cooldown(_)
             | GamblingError::InvalidPrediction
             | GamblingError::InvalidAmount
             | GamblingError::InsufficientCapacity(_)

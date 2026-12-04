@@ -1,9 +1,20 @@
-use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
-use zayden_core::{CronResult, Identity, Module, OverlapError, RegistryBuilder};
+use zayden_core::{
+    Cooldown,
+    CooldownScope,
+    CronResult,
+    Identity,
+    Module,
+    OverlapError,
+    RegistryBuilder,
+};
 
-use crate::GameCache;
+pub(crate) const GAME_COOLDOWN: Cooldown =
+    Cooldown::new(Duration::from_secs(5), CooldownScope::User)
+        .shared("gambling:games")
+        .with_message("You are on a game cooldown.");
 
 mod blackjack;
 mod coinflip;
@@ -47,22 +58,7 @@ use shop::Shop;
 use tictactoe::TicTacToe;
 use work::Work;
 
-pub struct GamblingModule {
-    cache: Arc<GameCache>,
-}
-
-impl GamblingModule {
-    #[must_use]
-    pub fn new() -> Self {
-        Self { cache: Arc::new(GameCache::default()) }
-    }
-}
-
-impl Default for GamblingModule {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+pub struct GamblingModule;
 
 #[async_trait]
 impl Module for GamblingModule {
@@ -79,17 +75,16 @@ impl Module for GamblingModule {
     }
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
-        let cache = &self.cache;
-        b.add_command(Blackjack(Arc::clone(cache)))
-            .add_component(Blackjack(Arc::clone(cache)))?
-            .add_command(Coinflip(Arc::clone(cache)))
+        b.add_command(Blackjack)
+            .add_component(Blackjack)?
+            .add_command(Coinflip)
             .add_command(Craft)
             .add_command(Daily)
             .add_command(Dig)
             .add_command(Gift)
             .add_command(Goals)
-            .add_command(HigherLower(Arc::clone(cache)))
-            .add_component(HigherLower(Arc::clone(cache)))?
+            .add_command(HigherLower)
+            .add_component(HigherLower)?
             .add_command(Inventory)
             .add_command(Leaderboard)
             .add_component(Leaderboard)?
@@ -98,13 +93,13 @@ impl Module for GamblingModule {
             .add_command(Prestige)
             .add_component(Prestige)?
             .add_command(Profile)
-            .add_command(Roll(Arc::clone(cache)))
-            .add_command(RockPaperScissors(Arc::clone(cache)))
+            .add_command(Roll)
+            .add_command(RockPaperScissors)
             .add_command(SendCmd)
             .add_command(Shop)
             .add_component(Shop)?
-            .add_command(TicTacToe(Arc::clone(cache)))
-            .add_component(TicTacToe(Arc::clone(cache)))?
+            .add_command(TicTacToe)
+            .add_component(TicTacToe)?
             .add_command(Work);
 
         Ok(())

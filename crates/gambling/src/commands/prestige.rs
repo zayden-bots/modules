@@ -463,10 +463,7 @@ impl Commands {
             return Ok(());
         }
 
-        interaction
-            .message
-            .delete(&ctx.http, Some("User canceled prestige"))
-            .await?;
+        interaction.message.delete(&ctx.http).await?;
 
         Ok(())
     }
