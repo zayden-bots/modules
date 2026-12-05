@@ -23,7 +23,6 @@ use zayden_core::{
     edit_if_present,
 };
 
-use crate::counting::{self, ResetReason, Verdict};
 use crate::custom_id::ArcadeId;
 use crate::error::Result;
 use crate::game::Game;
@@ -123,64 +122,6 @@ pub(crate) async fn screen(
     }
 
     let config = state.config.get(&cx.app.db, guild).await?;
-
-    if config.counting_channel_id == Some(as_i64(channel))
-        && let Some(n) = counting::parse_count(&msg.content)
-    {
-        let verdict =
-            counting::apply(&cx.app.db, guild, as_i64(channel), user, n).await?;
-        let reaction = match verdict {
-            Some(Verdict::Counted { .. }) => Some('✅'),
-            Some(Verdict::WrongStart | Verdict::Reset { .. }) => Some('❌'),
-            None => None,
-        };
-        let notice = if let Some(Verdict::Reset { reached, reason, next }) = verdict
-        {
-            let why = match reason {
-                ResetReason::WrongNumber { expected } => {
-                    format!("The next number was {expected}.")
-                },
-                ResetReason::DoubleCount => {
-                    "You can't count twice in a row.".to_owned()
-                },
-            };
-            Some(format!(
-                "💥 <@{author}> broke the count at **{reached}**. {why} Best: **{}**. Start again from **1**.",
-                next.best
-            ))
-        } else {
-            None
-        };
-        tokio::spawn(async move {
-            if let Some(emoji) = reaction
-                && let Err(error) =
-                    channel_id.create_reaction(&http, message_id, emoji).await
-            {
-                tracing::debug!(?error, "arcade counting reaction failed");
-            }
-            if let Some(content) = notice {
-                let sent = channel_id
-                    .send_message(
-                        &http,
-                        CreateMessage::new()
-                            .content(content)
-                            .reference_message(
-                                MessageReference::new(
-                                    MessageReferenceKind::Default,
-                                    channel_id,
-                                )
-                                .message_id(message_id),
-                            )
-                            .allowed_mentions(CreateAllowedMentions::new()),
-                    )
-                    .await;
-                if let Err(error) = sent {
-                    tracing::debug!(?error, "arcade counting notice failed");
-                }
-            }
-        });
-        return Ok(());
-    }
 
     if !config.pie_channel_ids.contains(&as_i64(channel)) {
         return Ok(());

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO counting_user_stats (channel_id, user_id, guild_id, wrong, streak)\n                    VALUES ($1, $2, $3, 1, 0)\n                    ON CONFLICT (channel_id, user_id) DO UPDATE SET\n                        wrong = counting_user_stats.wrong + 1,\n                        streak = 0",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e19e0cca43cc0b7d2855398c6625b24b7443803c86b53526e70184ef35cce716"
+}

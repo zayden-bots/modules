@@ -42,14 +42,7 @@ fn config_is_manager_gated() {
         .iter()
         .map(|option| option["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, [
-        "pie-add",
-        "pie-remove",
-        "pie-rate",
-        "counting",
-        "counting-off",
-        "show"
-    ]);
+    assert_eq!(names, ["pie-add", "pie-remove", "pie-rate", "show"]);
 }
 
 #[test]

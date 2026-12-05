@@ -1,5 +1,4 @@
 mod commands;
-pub mod counting;
 pub mod custom_id;
 mod discord;
 pub mod error;

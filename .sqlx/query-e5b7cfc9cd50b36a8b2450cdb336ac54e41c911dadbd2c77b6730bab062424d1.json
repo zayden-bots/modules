@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE counting_user_saves SET quarters = quarters - $2\n        WHERE user_id = $1 RETURNING quarters",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "quarters",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_user_saves",
+            "name": "quarters"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e5b7cfc9cd50b36a8b2450cdb336ac54e41c911dadbd2c77b6730bab062424d1"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO counting_user_stats (channel_id, user_id, guild_id, wrong, saves_used, streak, last_guild_save_at)\n                    VALUES ($1, $2, $3, 1, 1, 0, CASE WHEN $4 THEN clock_timestamp() END)\n                    ON CONFLICT (channel_id, user_id) DO UPDATE SET\n                        wrong = counting_user_stats.wrong + 1,\n                        saves_used = counting_user_stats.saves_used + 1,\n                        streak = 0,\n                        last_guild_save_at = CASE WHEN $4 THEN clock_timestamp()\n                            ELSE counting_user_stats.last_guild_save_at END",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "95844a4a61bbc99c8b5ee892e7c243d75a03def1a26a0ad767f850a4b90894cf"
+}

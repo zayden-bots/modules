@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            COALESCE(SUM(correct), 0)::bigint AS \"correct!\",\n            COALESCE(SUM(wrong), 0)::bigint AS \"wrong!\",\n            COALESCE(SUM(saves_used), 0)::bigint AS \"saves_used!\",\n            COALESCE(MAX(best_streak), 0)::bigint AS \"best_streak!\",\n            COUNT(*) AS \"channels!\",\n            EXTRACT(EPOCH FROM MAX(last_count_at))::bigint AS \"last_count_secs?\"\n        FROM counting_user_stats WHERE guild_id = $1 AND user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "correct!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "wrong!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "saves_used!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "best_streak!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "channels!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "last_count_secs?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "4b84435fae5d3f4148d19a1e79420b51e6162d8f176a837d00f9ac74df7cf5fc"
+}

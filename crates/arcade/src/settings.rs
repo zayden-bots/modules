@@ -11,15 +11,13 @@ use crate::scores;
 pub struct ArcadeConfig {
     pub pie_channel_ids: Vec<i64>,
     pub pie_rate: i16,
-    pub counting_channel_id: Option<i64>,
 }
 
 pub async fn load(pool: &PgPool, guild_id: i64) -> Result<ArcadeConfig> {
     let row = sqlx::query!(
         r#"SELECT
             (SELECT pie_channel_ids FROM arcade_settings WHERE guild_id = $1) AS "pie_channel_ids?",
-            (SELECT pie_rate FROM arcade_settings WHERE guild_id = $1) AS "pie_rate?",
-            (SELECT channel_id FROM arcade_counting WHERE guild_id = $1) AS "counting_channel_id?""#,
+            (SELECT pie_rate FROM arcade_settings WHERE guild_id = $1) AS "pie_rate?""#,
         guild_id
     )
     .fetch_one(pool)
@@ -27,7 +25,6 @@ pub async fn load(pool: &PgPool, guild_id: i64) -> Result<ArcadeConfig> {
     Ok(ArcadeConfig {
         pie_channel_ids: row.pie_channel_ids.unwrap_or_default(),
         pie_rate: row.pie_rate.unwrap_or(0),
-        counting_channel_id: row.counting_channel_id,
     })
 }
 

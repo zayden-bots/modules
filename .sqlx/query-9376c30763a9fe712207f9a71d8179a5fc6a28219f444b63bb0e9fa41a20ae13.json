@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            (SELECT pie_channel_ids FROM arcade_settings WHERE guild_id = $1) AS \"pie_channel_ids?\",\n            (SELECT pie_rate FROM arcade_settings WHERE guild_id = $1) AS \"pie_rate?\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pie_channel_ids?",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "pie_rate?",
+        "type_info": "Int2",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "9376c30763a9fe712207f9a71d8179a5fc6a28219f444b63bb0e9fa41a20ae13"
+}

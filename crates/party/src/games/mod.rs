@@ -124,7 +124,7 @@ impl Command {
             Self::Bored => oracle::bored_definition(),
             Self::Fortune => oracle::fortune_definition(),
             Self::Qotd => qotd::definition(),
-            Self::Emote => emote::definition(),
+            Self::Emote => emote::definition(rating),
             Self::ReportGif => emote::report_definition(),
         }
     }

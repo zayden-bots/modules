@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE counting_guild_saves SET quarters = quarters + $2\n        WHERE guild_id = $1 RETURNING quarters, cap",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "quarters",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_guild_saves",
+            "name": "quarters"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "cap",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "counting_guild_saves",
+            "name": "cap"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "9ec65a0d2f3448285f9b809fd21625661eee16f80393af396a9ee1078002dc78"
+}

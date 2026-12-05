@@ -42,8 +42,6 @@ pub enum ArcadeError {
     InvalidRate,
     #[error("You're not on this leaderboard yet.")]
     NotRanked,
-    #[error("Counting isn't set up here. An admin can use /arcade-config counting.")]
-    CountingNotSetUp,
 }
 
 impl Respond for ArcadeError {
@@ -61,8 +59,7 @@ impl Respond for ArcadeError {
             | Self::PieTaken
             | Self::TooManyPieChannels
             | Self::InvalidRate
-            | Self::NotRanked
-            | Self::CountingNotSetUp => Some(Cow::Owned(self.to_string())),
+            | Self::NotRanked => Some(Cow::Owned(self.to_string())),
             Self::Database(_)
             | Self::Discord(_)
             | Self::Json(_)

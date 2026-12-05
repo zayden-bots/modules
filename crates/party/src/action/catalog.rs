@@ -1,16 +1,42 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Style {
+    Anime,
+    Irl,
+}
+
+impl Style {
+    pub const ALL: [Self; 2] = [Self::Anime, Self::Irl];
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Anime => "anime",
+            Self::Irl => "irl",
+        }
+    }
+
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|style| style.name().eq_ignore_ascii_case(name))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Provider {
     NekosBest,
     PurrbotSfw,
     PurrbotNsfw,
     Nekobot,
     NekosLife,
+    NsfwHub,
+    SexCom,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Source {
     pub provider: Provider,
     pub path: &'static str,
+    pub style: Style,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +47,13 @@ pub struct Action {
     pub pool: bool,
 }
 
+impl Action {
+    #[must_use]
+    pub fn has_style(&self, style: Style) -> bool {
+        self.sources.iter().any(|source| source.style == style)
+    }
+}
+
 pub const NEKOBOT_BANNED: [&str; 2] = ["kanna", "lolice"];
 pub const NEKOBOT_TYPES: &[&str] = &[
     "hentai", "hneko", "hkitsune", "hmidriff", "hass", "hthigh", "hboobs", "hanal",
@@ -28,24 +61,71 @@ pub const NEKOBOT_TYPES: &[&str] = &[
     "thigh", "boobs", "anal",
 ];
 
+pub const NEKOBOT_IRL: &[&str] =
+    &["pgif", "4k", "gonewild", "ass", "pussy", "thigh", "boobs", "anal"];
+// 57 = Celebrity: likely non-consensual or faked imagery.
+pub const SEXCOM_BANNED: [&str; 1] = ["57"];
+pub const SEXCOM_TAGS: &[&str] = &[
+    "straight/135",
+    "straight/42",
+    "straight/77",
+    "straight/8",
+    "gay/135",
+    "straight/158",
+    "straight/163",
+    "straight/90",
+    "straight/254",
+];
+pub const NSFWHUB_BANNED: [&str; 2] = ["tiny", "extreme"];
+pub const NSFWHUB_TYPES: &[&str] = &[
+    "fuck",
+    "suck",
+    "cum",
+    "anal",
+    "lick",
+    "gay",
+    "finger",
+    "dick",
+    "phgif",
+    "boobs",
+    "ass",
+    "pussy",
+    "sixtynine",
+    "dp",
+    "pegged",
+    "toys",
+];
+
 const fn nb(path: &'static str) -> Source {
-    Source { provider: Provider::NekosBest, path }
+    Source { provider: Provider::NekosBest, path, style: Style::Anime }
 }
 
 const fn ps(path: &'static str) -> Source {
-    Source { provider: Provider::PurrbotSfw, path }
+    Source { provider: Provider::PurrbotSfw, path, style: Style::Anime }
 }
 
 const fn pn(path: &'static str) -> Source {
-    Source { provider: Provider::PurrbotNsfw, path }
+    Source { provider: Provider::PurrbotNsfw, path, style: Style::Anime }
 }
 
 const fn nk(path: &'static str) -> Source {
-    Source { provider: Provider::Nekobot, path }
+    Source { provider: Provider::Nekobot, path, style: Style::Anime }
+}
+
+const fn nkr(path: &'static str) -> Source {
+    Source { provider: Provider::Nekobot, path, style: Style::Irl }
+}
+
+const fn nh(path: &'static str) -> Source {
+    Source { provider: Provider::NsfwHub, path, style: Style::Irl }
+}
+
+const fn sx(path: &'static str) -> Source {
+    Source { provider: Provider::SexCom, path, style: Style::Irl }
 }
 
 const fn nl(path: &'static str) -> Source {
-    Source { provider: Provider::NekosLife, path }
+    Source { provider: Provider::NekosLife, path, style: Style::Anime }
 }
 
 macro_rules! teen {
@@ -141,14 +221,31 @@ pub const TEEN: &[Action] = &[
 ];
 
 pub const ADULT: &[Action] = &[
-    adult!("fuck", "$actor fucks $target", false, [pn("fuck")]),
-    adult!("blowjob", "$actor gives $target a blowjob", false, [pn("blowjob")]),
-    adult!("cum", "$actor cums on $target", false, [pn("cum")]),
+    adult!("fuck", "$actor fucks $target", false, [
+        pn("fuck"),
+        nh("fuck"),
+        sx("straight/135")
+    ]),
+    adult!("blowjob", "$actor gives $target a blowjob", false, [
+        pn("blowjob"),
+        nh("suck"),
+        sx("straight/42")
+    ]),
+    adult!("cum", "$actor cums on $target", false, [
+        pn("cum"),
+        nh("cum"),
+        sx("straight/77")
+    ]),
     adult!("anal", "$actor takes $target from behind", true, [
         pn("anal"),
-        nk("hanal")
+        nk("hanal"),
+        nh("anal"),
+        sx("straight/8")
     ]),
-    adult!("pussylick", "$actor goes down on $target", false, [pn("pussylick")]),
+    adult!("pussylick", "$actor goes down on $target", false, [
+        pn("pussylick"),
+        nh("lick")
+    ]),
     adult!("threesome_fff", "$actor pulls $target into a threesome", false, [pn(
         "threesome_fff"
     )]),
@@ -160,13 +257,23 @@ pub const ADULT: &[Action] = &[
     )]),
     adult!("yaoi", "$actor gets steamy with $target", true, [
         pn("yaoi"),
-        nk("yaoi")
+        nk("yaoi"),
+        nh("gay"),
+        sx("gay/135")
     ]),
-    adult!("yuri", "$actor gets steamy with $target", false, [pn("yuri")]),
-    adult!("solo", "$actor thinks about $target alone", false, [pn("solo")]),
-    adult!("solo_male", "$actor thinks about $target alone", false, [pn(
-        "solo_male"
-    )]),
+    adult!("yuri", "$actor gets steamy with $target", false, [
+        pn("yuri"),
+        sx("straight/158")
+    ]),
+    adult!("solo", "$actor thinks about $target alone", false, [
+        pn("solo"),
+        nh("finger"),
+        sx("straight/163")
+    ]),
+    adult!("solo_male", "$actor thinks about $target alone", false, [
+        pn("solo_male"),
+        nh("dick")
+    ]),
     adult!("spank", "$actor spanks $target", false, [nl("spank")]),
     adult!("lewd", "$actor gets lewd with $target", true, [
         nl("lewd"),
@@ -182,13 +289,27 @@ pub const ADULT: &[Action] = &[
     adult!("paizuri", "$actor gives $target a paizuri", false, [nk("paizuri")]),
     adult!("tentacle", "$actor sics tentacles on $target", false, [nk("tentacle")]),
     adult!("flash", "$actor flashes $target", true, [
-        nk("pgif"),
-        nk("4k"),
-        nk("gonewild"),
-        nk("ass"),
-        nk("pussy"),
-        nk("thigh"),
-        nk("boobs"),
-        nk("anal")
+        nkr("pgif"),
+        nkr("4k"),
+        nkr("gonewild"),
+        nkr("ass"),
+        nkr("pussy"),
+        nkr("thigh"),
+        nkr("boobs"),
+        nkr("anal"),
+        nh("phgif"),
+        nh("boobs"),
+        nh("ass"),
+        nh("pussy")
+    ]),
+    adult!("sixtynine", "$actor sixty-nines with $target", false, [nh("sixtynine")]),
+    adult!("dp", "$actor double-teams $target", false, [
+        nh("dp"),
+        sx("straight/90")
+    ]),
+    adult!("peg", "$actor pegs $target", false, [nh("pegged")]),
+    adult!("toy", "$actor plays with toys on $target", false, [
+        nh("toys"),
+        sx("straight/254")
     ]),
 ];

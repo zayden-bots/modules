@@ -1,0 +1,155 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT guild_id, idx, current, best, fails, recent_user_ids, start, step, consecutive, fail_role_id, fail_role_secs,\n            (best_at IS NOT NULL AND best_at >= run_started_at) AS \"record_run!\"\n        FROM counting_channels WHERE channel_id = $1 AND enabled FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guild_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "guild_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "idx",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "idx"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "current",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "current"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "best",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "best"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "fails",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "fails"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "recent_user_ids",
+        "type_info": "Int8Array",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "recent_user_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "start",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "start"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "step",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "step"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "consecutive",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "consecutive"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "fail_role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "fail_role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "fail_role_secs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "fail_role_secs"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "record_run!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "eb736a6cce4f990434bbbaac7f929272e6fa42ffcfab0642e7163aca7b21e317"
+}

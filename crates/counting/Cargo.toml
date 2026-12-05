@@ -1,0 +1,30 @@
+[package]
+name = "counting"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+jiff = { workspace = true, features = ["std"] }
+moka = { workspace = true, features = ["future", "sync"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true, features = ["std"] }
+serenity = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+zayden-app = { workspace = true }
+zayden-core = { workspace = true }
+
+[dev-dependencies]
+schema = { workspace = true }
+sqlx = { workspace = true, features = ["migrate"] }
+tokio = { workspace = true, features = ["macros", "rt"] }

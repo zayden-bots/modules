@@ -96,6 +96,8 @@ pub enum PartyError {
     QotdPostFailed,
     #[error("That action isn't available here.")]
     UnknownAction,
+    #[error("That action has no GIFs in that style.")]
+    StyleUnavailable,
     #[error("That message has no GIF to report.")]
     NoGif,
     #[error("You can only report GIFs posted by /emote.")]
@@ -114,8 +116,10 @@ pub enum FetchError {
     Empty(&'static str),
     #[error("{0} returned a url outside its host")]
     BadUrl(&'static str),
-    #[error("nekobot type {0} is not allowlisted")]
-    NotAllowed(&'static str),
+    #[error("{0} type {1} is not allowlisted")]
+    NotAllowed(&'static str, &'static str),
+    #[error("{0} is not configured")]
+    Unconfigured(&'static str),
     #[error("response body too large")]
     TooLarge,
 }
@@ -139,6 +143,7 @@ impl Respond for PartyError {
             | Self::QotdNotSetUp
             | Self::QotdPostFailed
             | Self::UnknownAction
+            | Self::StyleUnavailable
             | Self::NoGif
             | Self::NotOurMessage
             | Self::ReportCooldown

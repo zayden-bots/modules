@@ -34,33 +34,48 @@ use zayden_core::{
     parse_options,
 };
 
-use crate::action;
+use crate::action::{self, Style};
 use crate::blocklist::{self, GifReport};
 use crate::custom_id::PartyId;
 use crate::error::{PartyError, Result};
+use crate::rating::Rating;
 use crate::state::PartyState;
 
 const REPORTED: &str = "Thanks. That GIF is blocked and queued for review.";
 
-pub(super) fn definition() -> CreateCommand<'static> {
-    zayden_core::guild_command("emote", "Do something to someone, with a GIF")
-        .add_option(
+pub(super) fn definition(rating: Rating) -> CreateCommand<'static> {
+    let command =
+        zayden_core::guild_command("emote", "Do something to someone, with a GIF")
+            .add_option(
+                CreateCommandOption::new(
+                    CommandOptionType::String,
+                    "action",
+                    "What to do",
+                )
+                .required(true)
+                .set_autocomplete(true),
+            )
+            .add_option(
+                CreateCommandOption::new(
+                    CommandOptionType::User,
+                    "user",
+                    "Who to do it to",
+                )
+                .required(true),
+            );
+    if rating == Rating::Adult {
+        command.add_option(
             CreateCommandOption::new(
                 CommandOptionType::String,
-                "action",
-                "What to do",
+                "style",
+                "Anime or IRL; leave empty for both",
             )
-            .required(true)
-            .set_autocomplete(true),
+            .add_string_choice("Anime", "anime")
+            .add_string_choice("IRL", "irl"),
         )
-        .add_option(
-            CreateCommandOption::new(
-                CommandOptionType::User,
-                "user",
-                "Who to do it to",
-            )
-            .required(true),
-        )
+    } else {
+        command
+    }
 }
 
 pub(super) fn report_definition() -> CreateCommand<'static> {
@@ -119,11 +134,21 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
     let action =
         action::find(state.rating, name).ok_or(PartyError::UnknownAction)?;
 
+    let style = match options.get("style") {
+        Some(ResolvedValue::String(name)) => {
+            Some(Style::from_name(name).ok_or(PartyError::StyleUnavailable)?)
+        },
+        _ => None,
+    };
+    if style.is_some_and(|s| !action.has_style(s)) {
+        return Err(PartyError::StyleUnavailable);
+    }
+
     cx.interaction.defer(&cx.ctx.http).await?;
 
     let gif = action::first_unblocked(
         |attempt| async move {
-            let source = action::source_for(action, attempt)?;
+            let source = action::source_for(action, style, attempt)?;
             match action::fetch(&cx.app.http, &state.actions, source).await {
                 Ok(gif) => Some(gif),
                 Err(error) => {
@@ -265,8 +290,12 @@ pub(crate) async fn autocomplete(
     let Some(focused) = cx.interaction.data.autocomplete() else {
         return Ok(());
     };
+    let style = match parse_options(cx.interaction.data.options()).get("style") {
+        Some(ResolvedValue::String(name)) => Style::from_name(name),
+        _ => None,
+    };
     let choices: Vec<AutocompleteChoice<'static>> =
-        action::matching(state.rating, focused.value)
+        action::matching(state.rating, style, focused.value)
             .into_iter()
             .map(|a| AutocompleteChoice::new(a.name, a.name))
             .collect();

@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT reached, ruined_by, reason FROM counting_runs WHERE channel_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "reached",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_runs",
+            "name": "reached"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "ruined_by",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_runs",
+            "name": "ruined_by"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_runs",
+            "name": "reason"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "14181379454c84498bb4421cc4517e5a76a1426fd5ff6844a134002087c00a57"
+}

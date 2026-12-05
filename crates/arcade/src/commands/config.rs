@@ -18,8 +18,8 @@ use zayden_core::{
 
 use super::{can_manage, guild_id};
 use crate::error::{ArcadeError, Result};
+use crate::settings;
 use crate::state::ArcadeState;
-use crate::{counting, settings};
 
 fn channel_option(
     name: &'static str,
@@ -59,12 +59,6 @@ pub(super) fn definition() -> CreateCommand<'static> {
                 .max_int_value(100),
             ),
         )
-        .add_option(channel_option("counting", "Set the counting channel."))
-        .add_option(CreateCommandOption::new(
-            CommandOptionType::SubCommand,
-            "counting-off",
-            "Turn the counting channel off.",
-        ))
         .add_option(CreateCommandOption::new(
             CommandOptionType::SubCommand,
             "show",
@@ -130,25 +124,10 @@ pub(super) async fn run(state: &ArcadeState, cx: &InvocationCtx<'_>) -> Result<(
                 "Each message in a pie channel now has a {percent}% chance to spawn a pie (at most one every 2 minutes per channel)."
             )
         },
-        "counting" => {
-            let channel: &GenericInteractionChannel =
-                optional_option(&mut options, "channel")
-                    .ok_or(ArcadeError::MissingOption("channel"))?;
-            let id = channel.id().get();
-            counting::set_channel(pool, guild, as_i64(id)).await?;
-            format!("Counting is on in <#{id}>. Start from 1.")
-        },
-        "counting-off" => {
-            counting::disable(pool, guild).await?;
-            "Counting is off. Best and fails are kept.".to_owned()
-        },
         "show" => {
             let config = settings::load(pool, guild).await?;
-            let counting = config
-                .counting_channel_id
-                .map_or_else(|| "off".to_owned(), |id| format!("<#{id}>"));
             format!(
-                "Pie channels: {}\nPie chance: {}%\nCounting: {counting}",
+                "Pie channels: {}\nPie chance: {}%",
                 mention_list(&config.pie_channel_ids),
                 config.pie_rate
             )

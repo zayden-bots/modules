@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT correct FROM counting_user_stats WHERE channel_id = $1 AND user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "correct",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_user_stats",
+            "name": "correct"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "757f68913a69c4f30f1146dd63b84c7a552163b51bc14eca987ad6c4d7ebdc83"
+}

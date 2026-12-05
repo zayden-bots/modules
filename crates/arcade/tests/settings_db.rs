@@ -1,5 +1,5 @@
+use arcade::ArcadeError;
 use arcade::settings::{self, ArcadeConfig, ConfigCache};
-use arcade::{ArcadeError, counting};
 use sqlx::PgPool;
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
@@ -51,17 +51,6 @@ async fn pie_rate_validation(pool: PgPool) {
     assert_eq!(settings::load(&pool, 1).await.unwrap().pie_rate, 100);
     settings::set_pie_rate(&pool, 1, 0).await.unwrap();
     assert_eq!(settings::load(&pool, 1).await.unwrap().pie_rate, 0);
-}
-
-#[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn load_reflects_counting_channel(pool: PgPool) {
-    counting::set_channel(&pool, 1, 77).await.unwrap();
-    assert_eq!(
-        settings::load(&pool, 1).await.unwrap().counting_channel_id,
-        Some(77)
-    );
-    counting::disable(&pool, 1).await.unwrap();
-    assert_eq!(settings::load(&pool, 1).await.unwrap().counting_channel_id, None);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]

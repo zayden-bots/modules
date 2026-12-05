@@ -1,9 +1,7 @@
 use serenity::all::{
-    Colour,
     CommandOptionType,
     CreateCommand,
     CreateCommandOption,
-    CreateEmbed,
     ResolvedValue,
 };
 use zayden_core::{
@@ -21,7 +19,7 @@ use super::guild_id;
 use crate::custom_id::LbNav;
 use crate::error::{ArcadeError, Result};
 use crate::game::Game;
-use crate::{counting, leaderboard, scores};
+use crate::{leaderboard, scores};
 
 pub(super) fn definition() -> CreateCommand<'static> {
     let mut game =
@@ -30,25 +28,19 @@ pub(super) fn definition() -> CreateCommand<'static> {
     for game_kind in Game::ALL {
         game = game.add_string_choice(game_kind.label(), game_kind.as_str());
     }
-    guild_command("arcade", "Arcade leaderboards and stats.")
-        .add_option(
-            CreateCommandOption::new(
-                CommandOptionType::SubCommand,
-                "leaderboard",
-                "Show an arcade leaderboard.",
-            )
-            .add_sub_option(game)
-            .add_sub_option(CreateCommandOption::new(
-                CommandOptionType::Boolean,
-                "global",
-                "Show scores from every server",
-            )),
-        )
-        .add_option(CreateCommandOption::new(
+    guild_command("arcade", "Arcade leaderboards and stats.").add_option(
+        CreateCommandOption::new(
             CommandOptionType::SubCommand,
-            "counting",
-            "Show this server's counting stats.",
-        ))
+            "leaderboard",
+            "Show an arcade leaderboard.",
+        )
+        .add_sub_option(game)
+        .add_sub_option(CreateCommandOption::new(
+            CommandOptionType::Boolean,
+            "global",
+            "Show scores from every server",
+        )),
+    )
 }
 
 pub(super) async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
@@ -80,25 +72,6 @@ pub(super) async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
             let scope = if global { None } else { Some(guild) };
             let page = scores::page(pool, game, scope, 1).await?;
             leaderboard::render(game, global, 1, &page)
-        },
-        "counting" => {
-            let row = counting::get(pool, guild)
-                .await?
-                .ok_or(ArcadeError::CountingNotSetUp)?;
-            let channel = row.channel_id.ok_or(ArcadeError::CountingNotSetUp)?;
-            let last = row
-                .state
-                .last_user_id
-                .map_or_else(|| "-".to_owned(), |id| format!("<@{id}>"));
-            let embed = CreateEmbed::new()
-                .title("🔢 Counting")
-                .colour(Colour::TEAL)
-                .field("Channel", format!("<#{channel}>"), true)
-                .field("Next number", (row.state.current + 1).to_string(), true)
-                .field("Best", row.state.best.to_string(), true)
-                .field("Fails", row.state.fails.to_string(), true)
-                .field("Last counter", last, true);
-            (embed, Vec::new())
         },
         _ => return Err(ArcadeError::MissingOption("subcommand")),
     };

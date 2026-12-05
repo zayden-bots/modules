@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT channel_id AS \"id!\", SUM(correct)::bigint AS \"value!\"\n            FROM counting_monthly\n            WHERE guild_id = $1 AND ($2::bigint IS NULL OR channel_id = $2)\n                AND month = date_trunc('month', now() AT TIME ZONE 'UTC')::date\n            GROUP BY channel_id\n            ORDER BY 2 DESC, 1 LIMIT $3 OFFSET $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_monthly",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "f2bcb0885349102199fc6246da2bdd46425ae723ff8c2202272cea0fe247d124"
+}

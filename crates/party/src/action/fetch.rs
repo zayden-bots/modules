@@ -6,11 +6,23 @@ use reqwest::{Client, header};
 use serde::Deserialize;
 use zayden_core::text::truncate;
 
-use super::{Actions, Gif, Provider, Source, allowed_url, nekobot_allowed};
+use super::{
+    Actions,
+    Gif,
+    Provider,
+    Source,
+    allowed_url,
+    nekobot_allowed,
+    nsfwhub_allowed,
+    sexcom_allowed,
+};
 use crate::error::FetchError;
 
 const USER_AGENT: &str = "ZaydenParty (https://github.com/zayden-bots)";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
+const NSFWHUB_TIMEOUT: Duration = Duration::from_secs(10);
+const SEXCOM_MEDIA: &str = "https://imagex1.sx.cdn.live";
+const SEXCOM_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BODY: usize = 1 << 20;
 const MAX_ANIME_LEN: usize = 200;
 
@@ -41,14 +53,45 @@ struct NekosLifeResponse {
     url: String,
 }
 
-async fn get(http: &Client, url: &str) -> Result<Vec<u8>, FetchError> {
-    let mut response = http
-        .get(url)
-        .header(header::USER_AGENT, USER_AGENT)
-        .timeout(REQUEST_TIMEOUT)
-        .send()
-        .await?
-        .error_for_status()?;
+#[derive(Deserialize)]
+struct NsfwHubResponse {
+    status: String,
+    image: Option<NsfwHubImage>,
+}
+
+#[derive(Deserialize)]
+struct NsfwHubImage {
+    url: String,
+}
+
+#[derive(Deserialize)]
+struct SexComPage {
+    data: Vec<SexComItem>,
+}
+
+#[derive(Deserialize)]
+struct SexComItem {
+    uri: String,
+}
+
+async fn get(
+    http: &Client,
+    url: &str,
+    timeout: Duration,
+) -> Result<Vec<u8>, FetchError> {
+    read(http.get(url).header(header::USER_AGENT, USER_AGENT).timeout(timeout)).await
+}
+
+async fn get_anonymous(
+    http: &Client,
+    url: &str,
+    timeout: Duration,
+) -> Result<Vec<u8>, FetchError> {
+    read(http.get(url).timeout(timeout)).await
+}
+
+async fn read(request: reqwest::RequestBuilder) -> Result<Vec<u8>, FetchError> {
+    let mut response = request.send().await?.error_for_status()?;
     if response.content_length().is_some_and(|len| len > MAX_BODY as u64) {
         return Err(FetchError::TooLarge);
     }
@@ -62,30 +105,60 @@ async fn get(http: &Client, url: &str) -> Result<Vec<u8>, FetchError> {
     Ok(body)
 }
 
+async fn pick_cached<F, Fut>(
+    actions: &Actions,
+    key: String,
+    name: &'static str,
+    load: F,
+) -> Result<String, FetchError>
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = Result<Vec<String>, FetchError>>,
+{
+    let list = actions
+        .lists
+        .try_get_with(key, async {
+            let list = load().await?;
+            if list.is_empty() {
+                return Err(FetchError::Empty(name));
+            }
+            Ok::<Arc<[String]>, FetchError>(list.into())
+        })
+        .await
+        .map_err(|error| {
+            tracing::debug!(%error, name, "list fetch failed");
+            FetchError::Empty(name)
+        })?;
+    list.choose(&mut rand::rng()).cloned().ok_or(FetchError::Empty(name))
+}
+
 async fn purrbot(
     http: &Client,
     actions: &Actions,
     url: String,
 ) -> Result<String, FetchError> {
-    let links = actions
-        .lists
-        .try_get_with(url.clone(), async {
-            let bytes = get(http, &url).await?;
-            let list: PurrbotList = serde_json::from_slice(&bytes)?;
-            if list.links.is_empty() {
-                return Err(FetchError::Empty("purrbot"));
-            }
-            Ok::<Arc<[String]>, FetchError>(list.links.into())
-        })
-        .await
-        .map_err(|error| {
-            tracing::debug!(%error, "purrbot list fetch failed");
-            FetchError::Empty("purrbot")
-        })?;
-    links.choose(&mut rand::rng()).cloned().ok_or(FetchError::Empty("purrbot"))
+    pick_cached(actions, url.clone(), "purrbot", || async {
+        let bytes = get(http, &url, REQUEST_TIMEOUT).await?;
+        let list: PurrbotList = serde_json::from_slice(&bytes)?;
+        Ok(list.links)
+    })
+    .await
 }
 
-pub(crate) async fn fetch(
+pub fn sexcom_media_urls(body: &[u8]) -> Result<Vec<String>, FetchError> {
+    let page: SexComPage = serde_json::from_slice(body)?;
+    Ok(page
+        .data
+        .into_iter()
+        .filter(|item| item.uri.starts_with('/'))
+        .filter_map(|item| {
+            let stem = item.uri.strip_suffix(".webp")?;
+            Some(format!("{SEXCOM_MEDIA}{stem}.gif"))
+        })
+        .collect())
+}
+
+pub async fn fetch(
     http: &Client,
     actions: &Actions,
     source: Source,
@@ -95,6 +168,7 @@ pub(crate) async fn fetch(
             let bytes = get(
                 http,
                 &format!("https://nekos.best/api/v2/{}?amount=1", source.path),
+                REQUEST_TIMEOUT,
             )
             .await?;
             let response: NekosBestResponse = serde_json::from_slice(&bytes)?;
@@ -131,11 +205,12 @@ pub(crate) async fn fetch(
         },
         Provider::Nekobot => {
             if !nekobot_allowed(source.path) {
-                return Err(FetchError::NotAllowed(source.path));
+                return Err(FetchError::NotAllowed("nekobot", source.path));
             }
             let bytes = get(
                 http,
                 &format!("https://nekobot.xyz/api/image?type={}", source.path),
+                REQUEST_TIMEOUT,
             )
             .await?;
             let response: NekobotResponse = serde_json::from_slice(&bytes)?;
@@ -144,10 +219,52 @@ pub(crate) async fn fetch(
             }
             ("nekobot", response.message, "nekobot.xyz".to_owned())
         },
+        Provider::NsfwHub => {
+            if !nsfwhub_allowed(source.path) {
+                return Err(FetchError::NotAllowed("nsfwhub", source.path));
+            }
+            let bytes = get(
+                http,
+                &format!("https://nsfwhub.onrender.com/nsfw?type={}", source.path),
+                NSFWHUB_TIMEOUT,
+            )
+            .await?;
+            let response: NsfwHubResponse = serde_json::from_slice(&bytes)?;
+            let image = response
+                .image
+                .filter(|_| response.status.eq_ignore_ascii_case("ok"))
+                .ok_or(FetchError::Empty("nsfwhub"))?;
+            ("nsfwhub", image.url, "nsfwhub".to_owned())
+        },
+        Provider::SexCom => {
+            if !sexcom_allowed(source.path) {
+                return Err(FetchError::NotAllowed("sex.com", source.path));
+            }
+            let client = actions
+                .sexcom
+                .as_ref()
+                .ok_or(FetchError::Unconfigured("sex.com"))?;
+            let (orientation, tag) = source
+                .path
+                .split_once('/')
+                .ok_or(FetchError::NotAllowed("sex.com", source.path))?;
+            let url = format!(
+                "https://www.sex.com/portal/api/tags/{tag}/gifs?sexual-orientation={orientation}&order=likeCount&page=1&limit=100"
+            );
+            let media = pick_cached(actions, url.clone(), "sex.com", || async {
+                let body = get_anonymous(client, &url, SEXCOM_TIMEOUT).await?;
+                sexcom_media_urls(&body)
+            })
+            .await?;
+            ("sex.com", media, "sex.com".to_owned())
+        },
         Provider::NekosLife => {
-            let bytes =
-                get(http, &format!("https://nekos.life/api/v2/img/{}", source.path))
-                    .await?;
+            let bytes = get(
+                http,
+                &format!("https://nekos.life/api/v2/img/{}", source.path),
+                REQUEST_TIMEOUT,
+            )
+            .await?;
             let response: NekosLifeResponse = serde_json::from_slice(&bytes)?;
             ("nekos.life", response.url, "nekos.life".to_owned())
         },

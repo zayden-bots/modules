@@ -6,14 +6,20 @@ pub use catalog::{
     ADULT,
     Action,
     NEKOBOT_BANNED,
+    NEKOBOT_IRL,
     NEKOBOT_TYPES,
+    NSFWHUB_BANNED,
+    NSFWHUB_TYPES,
     Provider,
+    SEXCOM_BANNED,
+    SEXCOM_TAGS,
     Source,
+    Style,
     TEEN,
 };
-pub(crate) use fetch::fetch;
-pub use limits::{Actions, EMOTE_COOLDOWN, REPORT_COOLDOWN};
-use rand::seq::IndexedRandom;
+pub use fetch::{fetch, sexcom_media_urls};
+pub use limits::{Actions, EMOTE_COOLDOWN, REPORT_COOLDOWN, SEXCOM_PROXY_ENV};
+use rand::{rng, seq::{IndexedRandom, IteratorRandom}};
 use serenity::all::{Mentionable, UserId};
 
 use crate::rating::Rating;
@@ -42,14 +48,21 @@ pub fn find(rating: Rating, name: &str) -> Option<&'static Action> {
 }
 
 #[must_use]
-pub fn matching(rating: Rating, query: &str) -> Vec<&'static Action> {
+pub fn matching(
+    rating: Rating,
+    style: Option<Style>,
+    query: &str,
+) -> Vec<&'static Action> {
     let query = query.trim().to_lowercase();
+    let styled = || {
+        available(rating)
+            .filter(move |action| style.is_none_or(|s| action.has_style(s)))
+    };
     if query.is_empty() {
-        return available(rating).take(AUTOCOMPLETE_LIMIT).collect();
+        return styled().take(AUTOCOMPLETE_LIMIT).collect();
     }
-    let prefixed =
-        available(rating).filter(|action| action.name.starts_with(&query));
-    let contained = available(rating).filter(|action| {
+    let prefixed = styled().filter(|action| action.name.starts_with(&query));
+    let contained = styled().filter(|action| {
         !action.name.starts_with(&query) && action.name.contains(&query)
     });
     prefixed.chain(contained).take(AUTOCOMPLETE_LIMIT).collect()
@@ -61,12 +74,25 @@ pub fn nekobot_allowed(kind: &str) -> bool {
 }
 
 #[must_use]
+pub fn nsfwhub_allowed(kind: &str) -> bool {
+    NSFWHUB_TYPES.contains(&kind) && !NSFWHUB_BANNED.contains(&kind)
+}
+
+#[must_use]
+pub fn sexcom_allowed(path: &str) -> bool {
+    SEXCOM_TAGS.contains(&path)
+        && path.split_once('/').is_some_and(|(_, tag)| !SEXCOM_BANNED.contains(&tag))
+}
+
+#[must_use]
 pub fn allowed_url(provider: Provider, url: &str) -> bool {
     let suffix = match provider {
         Provider::NekosBest => "nekos.best",
         Provider::PurrbotSfw | Provider::PurrbotNsfw => "purrbot.site",
         Provider::Nekobot => "nekobot.xyz",
         Provider::NekosLife => "nekos.life",
+        Provider::NsfwHub => "boob.bot",
+        Provider::SexCom => "sx.cdn.live",
     };
     let Ok(parsed) = reqwest::Url::parse(url) else {
         return false;
@@ -87,12 +113,24 @@ pub fn line(action: &Action, actor: UserId, target: UserId) -> String {
 }
 
 #[must_use]
-pub fn source_for(action: &Action, attempt: usize) -> Option<Source> {
+pub fn source_for(
+    action: &Action,
+    style: Option<Style>,
+    attempt: usize,
+) -> Option<Source> {
+    let style = match style {
+        Some(style) => style,
+        None => Style::ALL
+            .into_iter()
+            .filter(|s| action.has_style(*s))
+            .choose(&mut rng())?,
+    };
+    let candidates: Vec<Source> =
+        action.sources.iter().filter(|s| s.style == style).copied().collect();
     if action.pool {
-        return action.sources.choose(&mut rand::rng()).copied();
+        return candidates.choose(&mut rng()).copied();
     }
-    let index = attempt.checked_rem(action.sources.len())?;
-    action.sources.get(index).copied()
+    candidates.get(attempt.checked_rem(candidates.len())?).copied()
 }
 
 pub async fn first_unblocked<F, FFut, B, BFut>(
