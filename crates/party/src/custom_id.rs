@@ -45,7 +45,7 @@ pub enum PartyId {
     TriviaNext { round: u64 },
     SpinAgain,
     PressF { round: u64 },
-    ActReport,
+    EmoteReport,
 }
 
 impl fmt::Display for PartyId {
@@ -84,7 +84,7 @@ impl fmt::Display for PartyId {
             },
             Self::SpinAgain => f.write_str("party:spin:again"),
             Self::PressF { round } => write!(f, "party:f:{round:016x}"),
-            Self::ActReport => f.write_str("party:act:report"),
+            Self::EmoteReport => f.write_str("party:emote:report"),
         }
     }
 }
@@ -134,7 +134,7 @@ fn parse_parts(parts: &[&str]) -> Option<PartyId> {
         ["party", "f", round] => {
             Some(PartyId::PressF { round: parse_round(round)? })
         },
-        ["party", "act", "report"] => Some(PartyId::ActReport),
+        ["party", "emote", "report"] => Some(PartyId::EmoteReport),
         _ => None,
     }
 }

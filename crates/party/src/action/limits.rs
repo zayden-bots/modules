@@ -4,7 +4,7 @@ use std::time::Duration;
 use moka::future::Cache;
 use zayden_core::cooldown::Cooldowns;
 
-pub const ACT_COOLDOWN: Duration = Duration::from_secs(5);
+pub const EMOTE_COOLDOWN: Duration = Duration::from_secs(5);
 pub const REPORT_COOLDOWN: Duration = Duration::from_secs(60);
 const LIST_TTL: Duration = Duration::from_hours(6);
 const LIST_CAPACITY: u64 = 256;

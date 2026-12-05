@@ -22,7 +22,7 @@ fn all(round: u64) -> Vec<PartyId> {
         PartyId::TriviaNext { round },
         PartyId::SpinAgain,
         PartyId::PressF { round },
-        PartyId::ActReport,
+        PartyId::EmoteReport,
     ]
 }
 
@@ -55,7 +55,7 @@ fn exact_strings() {
         "party:trivia:000000001234abcd:3"
     );
     assert_eq!(PartyId::PressF { round: r }.to_string(), "party:f:000000001234abcd");
-    assert_eq!(PartyId::ActReport.to_string(), "party:act:report");
+    assert_eq!(PartyId::EmoteReport.to_string(), "party:emote:report");
 }
 
 #[test]

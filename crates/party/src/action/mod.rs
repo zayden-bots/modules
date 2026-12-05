@@ -12,7 +12,7 @@ pub use catalog::{
     TEEN,
 };
 pub(crate) use fetch::fetch;
-pub use limits::{ACT_COOLDOWN, Actions, REPORT_COOLDOWN};
+pub use limits::{Actions, EMOTE_COOLDOWN, REPORT_COOLDOWN};
 use rand::seq::IndexedRandom;
 use serenity::all::{Mentionable, UserId};
 

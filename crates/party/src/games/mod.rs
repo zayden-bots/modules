@@ -1,4 +1,4 @@
-mod act;
+mod emote;
 pub(crate) mod most_likely;
 mod nhie;
 mod oracle;
@@ -32,7 +32,7 @@ use zayden_core::{
     edit_if_present,
 };
 
-use crate::action::ACT_COOLDOWN;
+use crate::action::EMOTE_COOLDOWN;
 use crate::custom_id::PartyId;
 use crate::error::{PartyError, Result};
 use crate::rating::Rating;
@@ -57,7 +57,7 @@ pub(crate) enum Command {
     Bored,
     Fortune,
     Qotd,
-    Act,
+    Emote,
     ReportGif,
 }
 
@@ -79,7 +79,7 @@ impl Command {
         Self::Bored,
         Self::Fortune,
         Self::Qotd,
-        Self::Act,
+        Self::Emote,
         Self::ReportGif,
     ];
 
@@ -101,7 +101,7 @@ impl Command {
             Self::Bored => "bored",
             Self::Fortune => "fortune",
             Self::Qotd => "qotd",
-            Self::Act => "act",
+            Self::Emote => "emote",
             Self::ReportGif => "Report GIF",
         }
     }
@@ -124,16 +124,16 @@ impl Command {
             Self::Bored => oracle::bored_definition(),
             Self::Fortune => oracle::fortune_definition(),
             Self::Qotd => qotd::definition(),
-            Self::Act => act::definition(),
-            Self::ReportGif => act::report_definition(),
+            Self::Emote => emote::definition(),
+            Self::ReportGif => emote::report_definition(),
         }
     }
 
     pub(crate) fn metadata(self) -> CommandMetadata {
         match self {
-            Self::Act => CommandMetadata {
+            Self::Emote => CommandMetadata {
                 cooldown: Some(
-                    Cooldown::new(ACT_COOLDOWN, CooldownScope::GuildUser)
+                    Cooldown::new(EMOTE_COOLDOWN, CooldownScope::GuildUser)
                         .release_on_error(),
                 ),
                 ..CommandMetadata::default()
@@ -181,8 +181,8 @@ pub(crate) async fn run_command(
         Command::Bored => oracle::bored(state, cx).await,
         Command::Fortune => oracle::fortune(state, cx).await,
         Command::Qotd => qotd::run(state, cx).await,
-        Command::Act => act::run(state, cx).await,
-        Command::ReportGif => act::report_command(state, cx).await,
+        Command::Emote => emote::run(state, cx).await,
+        Command::ReportGif => emote::report_command(state, cx).await,
     }
 }
 
@@ -190,7 +190,7 @@ pub(crate) async fn run_autocomplete(
     state: &PartyState,
     cx: &AutocompleteCtx<'_>,
 ) -> Result<()> {
-    act::autocomplete(state, cx).await
+    emote::autocomplete(state, cx).await
 }
 
 pub(crate) async fn run_component(
@@ -223,7 +223,7 @@ pub(crate) async fn run_component(
         PartyId::TriviaNext { round } => trivia::next(state, cx, round).await,
         PartyId::SpinAgain => spin::again(state, cx).await,
         PartyId::PressF { round } => press_f::pay(state, cx, round).await,
-        PartyId::ActReport => act::report_button(state, cx).await,
+        PartyId::EmoteReport => emote::report_button(state, cx).await,
     }
 }
 

@@ -89,7 +89,8 @@ async fn draw_once(
             p.guild_id = $3
             OR (p.guild_id IS NULL
                 AND NOT EXISTS (SELECT 1 FROM party_prompt_hidden h WHERE h.guild_id = $3 AND h.prompt_id = p.id)
-                AND NOT EXISTS (SELECT 1 FROM party_prompts r WHERE r.guild_id = $3 AND r.replaces_id = p.id AND r.active))
+                AND NOT EXISTS (SELECT 1 FROM party_prompts r WHERE r.guild_id = $3 AND r.replaces_id = p.id AND r.active)
+                AND NOT EXISTS (SELECT 1 FROM party_prompts o WHERE o.guild_id = $3 AND o.promoted_id = p.id AND o.active))
           )
         ORDER BY random()
         LIMIT 1"#,

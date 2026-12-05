@@ -1,7 +1,7 @@
 mod common;
 
 use common::{globals, new_prompt};
-use party::{PromptKind, Rating, deck};
+use party::{PromptKind, Rating, deck, review};
 use sqlx::PgPool;
 
 const KIND: PromptKind = PromptKind::Truth;
@@ -95,4 +95,33 @@ async fn exclude_is_honoured_with_fallback(pool: PgPool) {
         assert_eq!(drawn.as_deref(), Some("two"));
     }
     assert!(body(&pool, None, Rating::Teen, &ids).await.unwrap().is_some());
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn promoted_row_is_not_drawn_twice_by_its_guild(pool: PgPool) {
+    let own = deck::add(&pool, 1, Rating::Teen, KIND, new_prompt("shared"), 9)
+        .await
+        .unwrap();
+    let revision = review::pending(&pool, None, None, 10, 0)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|item| item.prompt.id == own.id)
+        .unwrap()
+        .revision;
+    let global = review::promote(&pool, own.id, &revision).await.unwrap();
+
+    for _ in 0..10 {
+        let drawn = deck::draw(&pool, Some(1), Rating::Teen, KIND, &[own.id])
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(drawn.id, own.id);
+    }
+    let other = deck::draw(&pool, Some(2), Rating::Teen, KIND, &[]).await.unwrap();
+    assert_eq!(other.map(|prompt| prompt.id), Some(global.id));
+
+    deck::set_active(&pool, 1, Rating::Teen, own.id, false).await.unwrap();
+    let after = deck::draw(&pool, Some(1), Rating::Teen, KIND, &[]).await.unwrap();
+    assert_eq!(after.map(|prompt| prompt.id), Some(global.id));
 }

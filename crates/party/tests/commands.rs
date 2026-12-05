@@ -1,4 +1,4 @@
-use party::action::ACT_COOLDOWN;
+use party::action::EMOTE_COOLDOWN;
 use party::{PartyModule, Rating};
 use zayden_core::{Cooldown, CooldownScope, Module, RegistryBuilder};
 
@@ -19,7 +19,7 @@ const NAMES: [&str; 18] = [
     "bored",
     "fortune",
     "qotd",
-    "act",
+    "emote",
     "Report GIF",
 ];
 
@@ -79,9 +79,9 @@ fn adult_spin_requires_a_player() {
 }
 
 #[test]
-fn act_action_autocompletes() {
+fn emote_action_autocompletes() {
     let parts = parts(Rating::Teen).unwrap();
-    let command = parts.commands.get("act").unwrap();
+    let command = parts.commands.get("emote").unwrap();
     let json = serde_json::to_value(command.definition()).unwrap();
     let action = &json["options"][0];
     assert_eq!(action["name"], "action");
@@ -90,16 +90,17 @@ fn act_action_autocompletes() {
     assert_eq!(user["name"], "user");
     assert_eq!(user["type"], 6);
     assert_eq!(user["required"], true);
-    assert!(parts.autocompletes.contains_key("act"));
+    assert!(parts.autocompletes.contains_key("emote"));
 }
 
 #[test]
-fn act_has_guild_user_cooldown() {
+fn emote_has_guild_user_cooldown() {
     let parts = parts(Rating::Teen).unwrap();
     assert_eq!(
-        parts.commands["act"].metadata().cooldown,
+        parts.commands["emote"].metadata().cooldown,
         Some(
-            Cooldown::new(ACT_COOLDOWN, CooldownScope::GuildUser).release_on_error()
+            Cooldown::new(EMOTE_COOLDOWN, CooldownScope::GuildUser)
+                .release_on_error()
         )
     );
     assert_eq!(parts.commands["tod"].metadata().cooldown, None);

@@ -131,7 +131,7 @@ struct PartyAutocomplete {
 #[async_trait]
 impl ModuleAutocomplete for PartyAutocomplete {
     fn command(&self) -> Cow<'static, str> {
-        Cow::Borrowed("act")
+        Cow::Borrowed("emote")
     }
 
     async fn run(&self, cx: &AutocompleteCtx<'_>) -> Result<(), HandlerError> {

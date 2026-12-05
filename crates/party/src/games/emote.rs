@@ -43,7 +43,7 @@ use crate::state::PartyState;
 const REPORTED: &str = "Thanks. That GIF is blocked and queued for review.";
 
 pub(super) fn definition() -> CreateCommand<'static> {
-    zayden_core::guild_command("act", "Do something to someone, with a GIF")
+    zayden_core::guild_command("emote", "Do something to someone, with a GIF")
         .add_option(
             CreateCommandOption::new(
                 CommandOptionType::String,
@@ -86,7 +86,7 @@ fn gif_url(embed: Option<&Embed>) -> Result<String> {
 }
 
 fn has_report_button(message: &Message) -> bool {
-    let report_id = PartyId::ActReport.to_string();
+    let report_id = PartyId::EmoteReport.to_string();
     message.components.iter().any(|component| {
         let Component::ActionRow(row) = component else {
             return false;
@@ -147,7 +147,7 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
     let embed = CreateEmbed::new().colour(state.voice.colour);
     let (embed, components) = match gif {
         Some(gif) => (embed.image(gif.url, None), vec![button_row(vec![button(
-            PartyId::ActReport,
+            PartyId::EmoteReport,
             "Report GIF",
             ButtonStyle::Secondary,
         )])]),

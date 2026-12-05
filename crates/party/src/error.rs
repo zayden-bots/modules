@@ -98,7 +98,7 @@ pub enum PartyError {
     UnknownAction,
     #[error("That message has no GIF to report.")]
     NoGif,
-    #[error("You can only report GIFs posted by /act.")]
+    #[error("You can only report GIFs posted by /emote.")]
     NotOurMessage,
     #[error("You can report one GIF a minute.")]
     ReportCooldown,

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, p.kind, p.rating, p.body, p.choices, p.answer\n        FROM party_prompts p\n        WHERE p.kind = $1 AND p.rating = $2 AND p.active AND p.id <> ALL($4::bigint[])\n          AND (\n            p.guild_id = $3\n            OR (p.guild_id IS NULL\n                AND NOT EXISTS (SELECT 1 FROM party_prompt_hidden h WHERE h.guild_id = $3 AND h.prompt_id = p.id)\n                AND NOT EXISTS (SELECT 1 FROM party_prompts r WHERE r.guild_id = $3 AND r.replaces_id = p.id AND r.active))\n          )\n        ORDER BY random()\n        LIMIT 1",
+  "query": "SELECT p.id, p.kind, p.rating, p.body, p.choices, p.answer\n        FROM party_prompts p\n        WHERE p.kind = $1 AND p.rating = $2 AND p.active AND p.id <> ALL($4::bigint[])\n          AND (\n            p.guild_id = $3\n            OR (p.guild_id IS NULL\n                AND NOT EXISTS (SELECT 1 FROM party_prompt_hidden h WHERE h.guild_id = $3 AND h.prompt_id = p.id)\n                AND NOT EXISTS (SELECT 1 FROM party_prompts r WHERE r.guild_id = $3 AND r.replaces_id = p.id AND r.active)\n                AND NOT EXISTS (SELECT 1 FROM party_prompts o WHERE o.guild_id = $3 AND o.promoted_id = p.id AND o.active))\n          )\n        ORDER BY random()\n        LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -87,5 +87,5 @@
       true
     ]
   },
-  "hash": "29c4733adcf2b4faeedb1e4147243d64b56c278c00275a31d071ac906ee959c4"
+  "hash": "9ce725fd479a8e2e0b1bf9b2b4b8ac8d8f7030eb6a24a99e53b07f1703971fbe"
 }
