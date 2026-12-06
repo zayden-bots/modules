@@ -112,9 +112,6 @@ pub(crate) async fn screen(
     match applied.verdict {
         Verdict::Counted { new_record, .. } => {
             reactions.push("✅");
-            if evaluated.used_math {
-                reactions.push("🧮");
-            }
             if new_record {
                 reactions.push("🎉");
             }
