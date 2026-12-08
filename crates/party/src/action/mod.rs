@@ -19,7 +19,8 @@ pub use catalog::{
 };
 pub use fetch::{fetch, sexcom_media_urls};
 pub use limits::{Actions, EMOTE_COOLDOWN, REPORT_COOLDOWN, SEXCOM_PROXY_ENV};
-use rand::{rng, seq::{IndexedRandom, IteratorRandom}};
+use rand::rng;
+use rand::seq::{IndexedRandom, IteratorRandom};
 use serenity::all::{Mentionable, UserId};
 
 use crate::rating::Rating;
