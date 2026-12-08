@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT guild_id, idx, current, best, fails, recent_user_ids, start, step, consecutive, fail_role_id, fail_role_secs,\n            (best_at IS NOT NULL AND best_at >= run_started_at) AS \"record_run!\"\n        FROM counting_channels WHERE channel_id = $1 AND enabled FOR UPDATE",
+  "query": "SELECT guild_id, idx, current, best, fails, recent_user_ids, system, sequence, start, step, consecutive,\n            fail_action, checkpoint_every, cooldown_secs, checkpoint_idx, checkpoint_value, fail_role_id, fail_role_secs,\n            (best_at IS NOT NULL AND best_at >= run_started_at) AS \"record_run!\"\n        FROM counting_channels WHERE channel_id = $1 AND enabled FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -71,6 +71,28 @@
       },
       {
         "ordinal": 6,
+        "name": "system",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "system"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "sequence",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "sequence"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "start",
         "type_info": "Int8",
         "origin": {
@@ -81,7 +103,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 9,
         "name": "step",
         "type_info": "Int8",
         "origin": {
@@ -92,7 +114,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 10,
         "name": "consecutive",
         "type_info": "Int2",
         "origin": {
@@ -103,7 +125,62 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 11,
+        "name": "fail_action",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "fail_action"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "checkpoint_every",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "checkpoint_every"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "cooldown_secs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "cooldown_secs"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "checkpoint_idx",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "checkpoint_idx"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "checkpoint_value",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "checkpoint_value"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
         "name": "fail_role_id",
         "type_info": "Int8",
         "origin": {
@@ -114,7 +191,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 17,
         "name": "fail_role_secs",
         "type_info": "Int4",
         "origin": {
@@ -125,7 +202,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 18,
         "name": "record_run!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -146,10 +223,17 @@
       false,
       false,
       false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
       true,
       false,
       null
     ]
   },
-  "hash": "eb736a6cce4f990434bbbaac7f929272e6fa42ffcfab0642e7163aca7b21e317"
+  "hash": "97054fe78eea41ec214d1d930bc42e606b0021c287e93e49542a6351578122a6"
 }

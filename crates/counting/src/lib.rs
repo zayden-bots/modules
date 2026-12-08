@@ -9,11 +9,14 @@ pub mod leaderboard;
 pub mod math;
 pub mod saves;
 mod screen;
+pub mod sequence;
 pub mod settings;
 pub mod state;
 pub mod stats;
 pub mod store;
+pub mod system;
 pub mod tasks;
+mod webhook;
 
 pub use commands::can_manage;
 pub use discord::CountingModule;

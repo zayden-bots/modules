@@ -4,27 +4,34 @@ use jiff::SignedDuration;
 use serenity::all::{
     CreateAllowedMentions,
     CreateMessage,
+    GenericChannelId,
     GuildId,
+    Http,
     Message,
+    MessageId,
     MessageReference,
     MessageReferenceKind,
     ReactionType,
     RoleId,
 };
 use serenity::small_fixed_array::FixedString;
-use zayden_core::{EventCtx, after_now, as_i64, as_u64};
+use tokio::sync::Mutex;
+use zayden_app::entitlement::Tier;
+use zayden_core::{EventCtx, after_now, as_i64, as_u64, server_tier};
 
 use crate::attempt::{self, Attempt};
-use crate::engine::{FailReason, SaveSource, format_saves};
+use crate::engine::{self, FailReason, SaveSource, format_saves};
 use crate::error::Result;
 use crate::state::CountingState;
-use crate::store::{self, FailRole, Verdict};
+use crate::store::{self, FailRole, Submission, Verdict};
+use crate::system::NumberSystem;
 use crate::tasks::{self, FailRolePayload};
+use crate::webhook::{self, RepostJob};
 
-fn why(reason: FailReason) -> String {
+fn why(reason: FailReason, system: NumberSystem) -> String {
     match reason {
         FailReason::WrongNumber { expected } => {
-            format!("The next number was {expected}.")
+            format!("The next number was {}.", system.format(expected))
         },
         FailReason::DoubleCount => "You can't count twice in a row.".to_owned(),
     }
@@ -32,6 +39,39 @@ fn why(reason: FailReason) -> String {
 
 fn reaction(emoji: &'static str) -> ReactionType {
     ReactionType::Unicode(FixedString::from_static_trunc(emoji))
+}
+
+pub(crate) async fn react(
+    http: &Http,
+    channel_id: GenericChannelId,
+    message_id: MessageId,
+    emoji: &'static str,
+) {
+    if let Err(error) =
+        channel_id.create_reaction(http, message_id, reaction(emoji)).await
+    {
+        tracing::debug!(?error, "counting reaction failed");
+    }
+}
+
+async fn delete(http: &Http, channel_id: GenericChannelId, message_id: MessageId) {
+    if let Err(error) = http.delete_message(channel_id, message_id).await {
+        tracing::debug!(status = ?webhook::status(&error), "counting delete failed");
+    }
+}
+
+async fn is_pro(
+    state: &CountingState,
+    cx: &EventCtx<'_>,
+    guild_id: GuildId,
+) -> bool {
+    if let Some(pro) = state.pro.get(&guild_id.get()).await {
+        return pro;
+    }
+    let tier = server_tier(&cx.ctx.http, &cx.app.entitlements, guild_id).await;
+    let pro = tier >= Tier::Pro;
+    state.pro.insert(guild_id.get(), pro).await;
+    pro
 }
 
 pub(crate) async fn counting_enabled(cx: &EventCtx<'_>, guild_id: GuildId) -> bool {
@@ -47,7 +87,7 @@ pub(crate) async fn counting_enabled(cx: &EventCtx<'_>, guild_id: GuildId) -> bo
 }
 
 pub(crate) async fn screen(
-    state: &CountingState,
+    state: &Arc<CountingState>,
     cx: &EventCtx<'_>,
     msg: &Message,
 ) -> Result<()> {
@@ -76,95 +116,168 @@ pub(crate) async fn screen(
     let author = msg.author.id;
     let http = Arc::clone(&cx.ctx.http);
 
-    let evaluated =
-        match attempt::classify(&msg.content, config.talking, config.math) {
-            Attempt::Ignore => return Ok(()),
-            Attempt::Error(_) => {
-                tokio::spawn(async move {
-                    if let Err(error) = channel_id
-                        .create_reaction(&http, message_id, reaction("❓"))
-                        .await
-                    {
-                        tracing::debug!(?error, "counting reaction failed");
-                    }
-                });
-                return Ok(());
-            },
-            Attempt::Value(evaluated) => evaluated,
-        };
+    let roles: Vec<i64> = msg.member.as_ref().map_or_else(Vec::new, |member| {
+        member.roles.iter().map(|role| as_i64(role.get())).collect()
+    });
+    if engine::is_bypass(&msg.content, &roles, &config.bypass_role_ids) {
+        return Ok(());
+    }
 
-    let Some(applied) = store::apply(
-        &cx.app.db,
-        channel,
-        as_i64(author.get()),
-        as_i64(message_id.get()),
-        evaluated.value,
-    )
-    .await?
-    else {
+    let (value, lenient) = match attempt::classify(
+        &msg.content,
+        config.system,
+        config.talking,
+        config.math,
+    ) {
+        Attempt::Ignore => {
+            if config.delete_wrong {
+                tokio::spawn(async move {
+                    delete(&http, channel_id, message_id).await;
+                });
+            }
+            return Ok(());
+        },
+        Attempt::Error(_) => {
+            let delete_wrong = config.delete_wrong;
+            tokio::spawn(async move {
+                if delete_wrong {
+                    delete(&http, channel_id, message_id).await;
+                } else {
+                    react(&http, channel_id, message_id, "❓").await;
+                }
+            });
+            return Ok(());
+        },
+        Attempt::Value(evaluated) => (evaluated.value, false),
+        Attempt::Guess(value) => (value, true),
+    };
+
+    let webhook_mode = config.webhook && is_pro(state, cx, guild_id).await;
+    let _order_guard = if webhook_mode {
+        let lock = state.apply_locks.get_with(channel, || Arc::new(Mutex::new(())));
+        Some(lock.lock_owned().await)
+    } else {
+        None
+    };
+
+    let submission = Submission {
+        user_id: as_i64(author.get()),
+        message_id: as_i64(message_id.get()),
+        value,
+        lenient,
+        system: config.system,
+    };
+    let Some(applied) = store::apply(&cx.app.db, channel, submission).await? else {
         state.config.invalidate(channel).await;
         return Ok(());
     };
 
+    if applied.system != config.system {
+        state.config.invalidate(channel).await;
+        return Ok(());
+    }
+    let system = applied.system;
+    let fmt = |n: i64| system.format(n);
     let mut reactions = Vec::new();
     let mut notice = None;
     let mut fail_role = None;
+    let mut delete_user = false;
     match applied.verdict {
-        Verdict::Counted { new_record, .. } => {
+        Verdict::Counted { value, new_record, .. } => {
+            let job = RepostJob::new(msg, fmt(value), new_record);
+            if !(webhook_mode && webhook::enqueue(state, &http, &cx.app.db, job)) {
+                reactions.push("✅");
+                if new_record {
+                    reactions.push("🎉");
+                }
+            }
+        },
+        Verdict::Completed { value, reached, restart, new_record } => {
             reactions.push("✅");
             if new_record {
                 reactions.push("🎉");
             }
+            notice = Some(format!(
+                "🏁 <@{author}> finished the sequence at **{}** after {reached} counts! Start again from **{}**.",
+                fmt(value),
+                fmt(restart)
+            ));
         },
+        Verdict::Ignored => delete_user = config.delete_wrong,
         Verdict::Saved { source, reason, quarters_left, next } => {
+            delete_user = config.delete_wrong;
             reactions.push("☑️");
             let kind = match source {
                 SaveSource::Personal => "personal",
                 SaveSource::Guild => "server",
             };
             notice = Some(format!(
-                "☑️ <@{author}> {} A {kind} save was used ({} left). The next number is still **{next}**.",
-                why(reason),
-                format_saves(quarters_left)
+                "☑️ <@{author}> {} A {kind} save was used ({} left). The next number is still **{}**.",
+                why(reason, system),
+                format_saves(quarters_left),
+                fmt(next)
             ));
         },
-        Verdict::Failed { reason, reached, best, restart, fail_role: role } => {
+        Verdict::Failed {
+            reason,
+            last_value,
+            best,
+            restart,
+            checkpoint,
+            fail_role: role,
+            ..
+        } => {
+            delete_user = config.delete_wrong;
             reactions.push("❌");
-            notice = Some(format!(
-                "💥 <@{author}> ruined the count at **{reached}**. {} Best: **{best}**. Start again from **{restart}**.",
-                why(reason)
-            ));
+            notice = Some(if checkpoint {
+                format!(
+                    "💥 <@{author}> ruined the count at **{}**. {} Back to the last checkpoint: the next number is **{}**.",
+                    fmt(last_value),
+                    why(reason, system),
+                    fmt(restart)
+                )
+            } else {
+                format!(
+                    "💥 <@{author}> ruined the count at **{}**. {} Best: **{best}**. Start again from **{}**.",
+                    fmt(last_value),
+                    why(reason, system),
+                    fmt(restart)
+                )
+            });
             fail_role = role.filter(|role| role.role_id > 0);
         },
-        Verdict::WrongStart { .. } => reactions.push("❌"),
+        Verdict::WrongStart { .. } => {
+            delete_user = config.delete_wrong;
+            reactions.push("❌");
+        },
+        Verdict::Cooldown { .. } => {
+            delete_user = config.delete_wrong;
+            reactions.push("⏳");
+        },
+    }
+    if delete_user {
+        reactions.clear();
     }
 
     let pool = cx.app.db.clone();
     tokio::spawn(async move {
+        if delete_user {
+            delete(&http, channel_id, message_id).await;
+        }
         for emoji in reactions {
-            if let Err(error) =
-                channel_id.create_reaction(&http, message_id, reaction(emoji)).await
-            {
-                tracing::debug!(?error, "counting reaction failed");
-            }
+            react(&http, channel_id, message_id, emoji).await;
         }
         if let Some(content) = notice {
-            let sent = channel_id
-                .send_message(
-                    &http,
-                    CreateMessage::new()
-                        .content(content)
-                        .reference_message(
-                            MessageReference::new(
-                                MessageReferenceKind::Default,
-                                channel_id,
-                            )
-                            .message_id(message_id),
-                        )
-                        .allowed_mentions(CreateAllowedMentions::new()),
-                )
-                .await;
-            if let Err(error) = sent {
+            let mut builder = CreateMessage::new()
+                .content(content)
+                .allowed_mentions(CreateAllowedMentions::new());
+            if !delete_user {
+                builder = builder.reference_message(
+                    MessageReference::new(MessageReferenceKind::Default, channel_id)
+                        .message_id(message_id),
+                );
+            }
+            if let Err(error) = channel_id.send_message(&http, builder).await {
                 tracing::debug!(?error, "counting notice failed");
             }
         }

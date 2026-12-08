@@ -46,6 +46,26 @@ pub enum CountingError {
         "Pick a plain role for the fail role: not @everyone, not a bot or integration role, and without moderation or admin permissions."
     )]
     UnsafeFailRole,
+    #[error("That number isn't in this channel's sequence.")]
+    NotInSequence,
+    #[error("That number is too large to set for this sequence.")]
+    CountTooLarge,
+    #[error("That sequence can't be written in this channel's number system.")]
+    Unrepresentable,
+    #[error("Step can't be 0.")]
+    InvalidStep,
+    #[error("Checkpoints must be every 0 to 1000000 counts.")]
+    InvalidCheckpoint,
+    #[error("Cooldown must be from 0 to 86400 seconds.")]
+    InvalidCooldown,
+    #[error("A channel can have at most 25 bypass roles.")]
+    BypassRoleLimit,
+    #[error("Webhook reposts need Zayden Pro.")]
+    WebhookNeedsPro,
+    #[error("I need the Manage Webhooks permission in that channel.")]
+    NeedManageWebhooks,
+    #[error("I couldn't create a webhook in that channel. It may already have 15.")]
+    WebhookCreateFailed,
 }
 
 impl Respond for CountingError {
@@ -68,7 +88,17 @@ impl Respond for CountingError {
             | Self::InvalidConsecutive
             | Self::InvalidDuration
             | Self::NeedManageRoles
-            | Self::UnsafeFailRole => Some(Cow::Owned(self.to_string())),
+            | Self::UnsafeFailRole
+            | Self::NotInSequence
+            | Self::CountTooLarge
+            | Self::Unrepresentable
+            | Self::InvalidStep
+            | Self::InvalidCheckpoint
+            | Self::InvalidCooldown
+            | Self::BypassRoleLimit
+            | Self::WebhookNeedsPro
+            | Self::NeedManageWebhooks
+            | Self::WebhookCreateFailed => Some(Cow::Owned(self.to_string())),
         }
     }
 }

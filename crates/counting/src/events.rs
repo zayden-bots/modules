@@ -13,13 +13,14 @@ use crate::error::Result;
 use crate::screen::counting_enabled;
 use crate::state::CountingState;
 use crate::store::{self, LastCount};
+use crate::system::NumberSystem;
 
 async fn last_for(
     state: &CountingState,
     cx: &EventCtx<'_>,
     channel_id: GenericChannelId,
     message_id: MessageId,
-) -> Result<Option<(LastCount, bool, bool)>> {
+) -> Result<Option<(LastCount, NumberSystem, bool, bool)>> {
     let channel = as_i64(channel_id.get());
     let Some(config) = state.config.get(&cx.app.db, channel).await? else {
         return Ok(None);
@@ -27,7 +28,7 @@ async fn last_for(
     let last = store::last_count(&cx.app.db, channel)
         .await?
         .filter(|last| last.message_id == as_i64(message_id.get()));
-    Ok(last.map(|last| (last, config.talking, config.math)))
+    Ok(last.map(|last| (last, config.system, config.talking, config.math)))
 }
 
 async fn announce(
@@ -67,7 +68,9 @@ pub(crate) async fn on_delete(
         channel_id,
         format!(
             "⚠️ <@{}> deleted their count of **{}**. The next number is **{}**.",
-            last.user_id, last.value, last.next
+            last.user_id,
+            last.system.format(last.value),
+            last.system.format(last.next)
         ),
     )
     .await
@@ -87,14 +90,17 @@ pub(crate) async fn on_update(
     if !counting_enabled(cx, guild_id).await {
         return Ok(());
     }
-    let Some((last, talking, math)) =
+    let Some((last, system, talking, math)) =
         last_for(state, cx, msg.channel_id, msg.id).await?
     else {
         return Ok(());
     };
-    if let Attempt::Value(e) = attempt::classify(&msg.content, talking, math)
-        && e.value == last.value
-    {
+    let edited = match attempt::classify(&msg.content, system, talking, math) {
+        Attempt::Value(e) => Some(e.value),
+        Attempt::Guess(value) => Some(value),
+        Attempt::Ignore | Attempt::Error(_) => None,
+    };
+    if edited == Some(last.value) {
         return Ok(());
     }
     if !state.edit_reposts.entry(msg.id.get()).or_insert(()).is_fresh() {
@@ -105,7 +111,9 @@ pub(crate) async fn on_update(
         msg.channel_id,
         format!(
             "✏️ <@{}> edited their count of **{}**. The next number is **{}**.",
-            last.user_id, last.value, last.next
+            last.user_id,
+            last.system.format(last.value),
+            last.system.format(last.next)
         ),
     )
     .await

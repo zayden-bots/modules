@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO counting_webhooks (channel_id, webhook_id, token)\n            VALUES ($1, $2, $3) ON CONFLICT (channel_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d695c9032aeaeb0eeb9b48abfa1a3620a539e8be246bd7ed4dde431ac2133950"
+}

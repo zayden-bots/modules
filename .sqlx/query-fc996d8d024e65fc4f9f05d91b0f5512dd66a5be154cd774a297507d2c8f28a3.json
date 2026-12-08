@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE counting_channels SET webhook = FALSE WHERE channel_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fc996d8d024e65fc4f9f05d91b0f5512dd66a5be154cd774a297507d2c8f28a3"
+}

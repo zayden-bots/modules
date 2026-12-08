@@ -203,7 +203,7 @@ pub(super) async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
                 .iter()
                 .map(|row| {
                     let next = engine::expected(&row.state, row.rules)
-                        .map_or_else(|| "-".to_owned(), |n| n.to_string());
+                        .map_or_else(|| "-".to_owned(), |n| row.system.format(n));
                     format!(
                         "<#{}> — next **{next}**, best **{}**, fails **{}**",
                         row.channel_id, row.state.best, row.state.fails
@@ -260,7 +260,7 @@ pub(super) async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
             .map(|channel| as_i64(channel.id().get()));
             let row = resolve_channel(cx, guild, explicit).await?;
             let next = engine::expected(&row.state, row.rules)
-                .map_or_else(|| "-".to_owned(), |n| n.to_string());
+                .map_or_else(|| "-".to_owned(), |n| row.system.format(n));
             let last = row
                 .state
                 .recent
@@ -271,6 +271,15 @@ pub(super) async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
                 .colour(Colour::TEAL)
                 .field("Channel", format!("<#{}>", row.channel_id), true)
                 .field("Next number", next, true)
+                .field(
+                    "Mode",
+                    format!(
+                        "{} · {}",
+                        row.system.label(),
+                        row.rules.sequence.describe()
+                    ),
+                    true,
+                )
                 .field("Best", row.state.best.to_string(), true)
                 .field("Fails", row.state.fails.to_string(), true)
                 .field("Last counter", last, true);

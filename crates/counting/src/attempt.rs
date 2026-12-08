@@ -1,23 +1,20 @@
 use crate::math::{self, Evaluated, MathError};
+use crate::system::{self, NumberSystem};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Attempt {
     Ignore,
     Value(Evaluated),
+    Guess(i64),
     Error(MathError),
 }
 
+const TRAILING: [char; 6] = ['.', ',', '?', '!', ':', ';'];
+
 const WRAPPERS: [&str; 7] = ["**", "__", "~~", "||", "*", "_", "`"];
 
-fn is_plain_literal(candidate: &str) -> bool {
-    !candidate.is_empty()
-        && candidate.bytes().all(|b| b.is_ascii_digit())
-        && !(candidate.starts_with('0') && candidate != "0")
-}
-
-fn plain_value(candidate: &str) -> Option<i64> {
-    if is_plain_literal(candidate) { candidate.parse().ok() } else { None }
-}
+const MAX_OTHER_BYTES: usize = 512;
+const MAX_WORD_TOKENS: usize = 64;
 
 fn unwrap_markdown(mut s: &str) -> &str {
     for _ in 0..3 {
@@ -52,8 +49,50 @@ fn retry_prefixes(candidate: &str) -> Attempt {
         .map_or(Attempt::Ignore, Attempt::Value)
 }
 
+fn classify_other(content: &str, system: NumberSystem, talking: bool) -> Attempt {
+    let text = unwrap_markdown(content.trim());
+    if text.is_empty() || text.len() > MAX_OTHER_BYTES {
+        return Attempt::Ignore;
+    }
+    let attempt = |candidate: &str| {
+        system.parse(candidate).map(|value| {
+            if candidate.bytes().any(|b| b.is_ascii_digit()) {
+                plain(value)
+            } else {
+                Attempt::Guess(value)
+            }
+        })
+    };
+    if !talking {
+        return attempt(text.trim_end_matches('!').trim_end())
+            .unwrap_or(Attempt::Ignore);
+    }
+    let tokens: Vec<&str> = text.split_whitespace().take(MAX_WORD_TOKENS).collect();
+    let words = system == NumberSystem::Words;
+    let max_tokens = if words { MAX_WORD_TOKENS } else { 1 };
+    (1..=tokens.len().min(max_tokens))
+        .rev()
+        .filter(|&n| {
+            !words
+                || tokens.get(n).is_none_or(|next| !system::continues_number(next))
+        })
+        .filter_map(|n| tokens.get(..n))
+        .find_map(|prefix| {
+            attempt(prefix.join(" ").trim_end_matches(TRAILING).trim_end())
+        })
+        .unwrap_or(Attempt::Ignore)
+}
+
 #[must_use]
-pub fn classify(content: &str, talking: bool, math: bool) -> Attempt {
+pub fn classify(
+    content: &str,
+    system: NumberSystem,
+    talking: bool,
+    math: bool,
+) -> Attempt {
+    if !system.allows_math() {
+        return classify_other(content, system, talking);
+    }
     let text = unwrap_markdown(content.trim());
     if !text.bytes().any(|b| b.is_ascii_digit()) {
         return Attempt::Ignore;
@@ -65,7 +104,8 @@ pub fn classify(content: &str, talking: bool, math: bool) -> Attempt {
         } else {
             text
         };
-        return plain_value(candidate.trim_end_matches('!'))
+        return NumberSystem::Decimal
+            .parse(candidate.trim_end_matches('!'))
             .map_or(Attempt::Ignore, plain);
     }
 
@@ -87,8 +127,10 @@ pub fn classify(content: &str, talking: bool, math: bool) -> Attempt {
     };
 
     let literal = candidate.trim_end_matches('!');
-    if literal.len() < candidate.len() && is_plain_literal(literal) {
-        return plain_value(literal).map_or(Attempt::Ignore, plain);
+    if literal.len() < candidate.len()
+        && let Some(value) = NumberSystem::Decimal.parse(literal)
+    {
+        return plain(value);
     }
 
     if !candidate.bytes().any(|b| b.is_ascii_digit())

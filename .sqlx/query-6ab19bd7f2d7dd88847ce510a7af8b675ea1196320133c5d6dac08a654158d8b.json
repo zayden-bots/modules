@@ -1,0 +1,235 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE counting_channels SET fail_role_id = $3, fail_role_secs = $4\n        WHERE guild_id = $1 AND channel_id = $2 AND enabled\n        RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,\n            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "guild_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "guild_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "consecutive",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "consecutive"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "talking",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "talking"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "ignore_bots",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "ignore_bots"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "math",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "math"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "fail_role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "fail_role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "fail_role_secs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "fail_role_secs"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "system",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "system"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "sequence",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "sequence"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "start",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "start"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "step",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "step"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "delete_wrong",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "delete_wrong"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "cooldown_secs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "cooldown_secs"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "fail_action",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "fail_action"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "checkpoint_every",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "checkpoint_every"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "bypass_role_ids",
+        "type_info": "Int8Array",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "bypass_role_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "webhook",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "webhook"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6ab19bd7f2d7dd88847ce510a7af8b675ea1196320133c5d6dac08a654158d8b"
+}

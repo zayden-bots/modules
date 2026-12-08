@@ -19,7 +19,7 @@ serde_json = { workspace = true, features = ["std"] }
 serenity = { workspace = true }
 sqlx = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["rt", "sync"] }
 tracing = { workspace = true }
 zayden-app = { workspace = true }
 zayden-core = { workspace = true }

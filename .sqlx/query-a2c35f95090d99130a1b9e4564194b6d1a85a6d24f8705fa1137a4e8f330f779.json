@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM counting_webhooks WHERE channel_id = $1 AND webhook_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a2c35f95090d99130a1b9e4564194b6d1a85a6d24f8705fa1137a4e8f330f779"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE counting_channels SET last_message_id = $3\n        WHERE channel_id = $1 AND last_message_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "212b86e5165d540133d3060c50e8d23316c580ab015fdf4297f47b6d05f68f01"
+}

@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE counting_channels SET idx = $2, current = $3, best = $4,\n                    best_at = CASE WHEN $4 > best THEN clock_timestamp() ELSE best_at END,\n                    recent_user_ids = $5, last_message_id = $6,\n                    checkpoint_idx = $7, checkpoint_value = $8\n                WHERE channel_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8Array",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6fcd12f7637c3ad6ec4aa7945c1eb4547c49d8f54f190f7162d9abdc8c69295c"
+}

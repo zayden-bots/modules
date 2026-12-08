@@ -4,6 +4,9 @@ pub const PERSONAL_CAP_QUARTERS: i32 = 12;
 pub const GUILD_CAP_MIN: i16 = 1;
 pub const GUILD_CAP_MAX: i16 = 5;
 
+use crate::sequence::Sequence;
+use crate::system::NumberSystem;
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CountState {
     pub idx: i64,
@@ -12,18 +15,36 @@ pub struct CountState {
     pub fails: i64,
     pub recent: Vec<i64>,
     pub record_run: bool,
+    pub checkpoint_idx: i64,
+    pub checkpoint_value: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rules {
-    pub start: i64,
-    pub step: i64,
+    pub system: NumberSystem,
+    pub sequence: Sequence,
     pub consecutive: u8,
+    pub checkpoint_every: i64,
+    pub cooldown_secs: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Turn {
+    pub user_id: i64,
+    pub value: i64,
+    pub since_last_secs: Option<i64>,
+    pub lenient: bool,
 }
 
 impl Default for Rules {
     fn default() -> Self {
-        Self { start: 1, step: 1, consecutive: 1 }
+        Self {
+            system: NumberSystem::default(),
+            sequence: Sequence::default(),
+            consecutive: 1,
+            checkpoint_every: 0,
+            cooldown_secs: 0,
+        }
     }
 }
 
@@ -36,8 +57,11 @@ pub enum FailReason {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Judgement {
     Correct { next: CountState, new_record: bool },
+    Completed { next: CountState, reached: i64, new_record: bool },
     Wrong(FailReason),
     WrongStart { expected: i64 },
+    Cooldown { remaining_secs: i64 },
+    Ignored,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,20 +71,34 @@ pub enum SaveSource {
 }
 
 #[must_use]
-pub fn expected(state: &CountState, rules: Rules) -> Option<i64> {
-    state
-        .idx
-        .checked_mul(rules.step)
-        .and_then(|offset| rules.start.checked_add(offset))
+pub fn next_valid(rules: Rules, idx: i64, current: i64) -> Option<i64> {
+    rules
+        .sequence
+        .successor(idx, current)
+        .filter(|&next| rules.system.represents(next))
 }
 
 #[must_use]
-pub fn judge(
-    state: &CountState,
-    rules: Rules,
-    user_id: i64,
-    value: i64,
-) -> Judgement {
+pub fn expected(state: &CountState, rules: Rules) -> Option<i64> {
+    next_valid(rules, state.idx, state.current)
+}
+
+#[must_use]
+pub fn judge(state: &CountState, rules: Rules, turn: Turn) -> Judgement {
+    let Turn { user_id, value, since_last_secs, lenient } = turn;
+    let Some(expected) = expected(state, rules) else {
+        return Judgement::WrongStart { expected: state.current };
+    };
+    if lenient && value != expected {
+        return Judgement::Ignored;
+    }
+    let cooldown = i64::from(rules.cooldown_secs);
+    if cooldown > 0
+        && let Some(since) = since_last_secs
+        && since.max(0) < cooldown
+    {
+        return Judgement::Cooldown { remaining_secs: cooldown - since.max(0) };
+    }
     if rules.consecutive > 0
         && state
             .recent
@@ -68,28 +106,48 @@ pub fn judge(
             .take(usize::from(rules.consecutive))
             .any(|&u| u == user_id)
     {
-        return Judgement::Wrong(FailReason::DoubleCount);
+        return if lenient {
+            Judgement::Ignored
+        } else {
+            Judgement::Wrong(FailReason::DoubleCount)
+        };
     }
-    let Some(expected) = expected(state, rules) else {
-        return Judgement::WrongStart { expected: state.current };
-    };
     if value == expected {
         let idx = state.idx.saturating_add(1);
         let mut recent = Vec::with_capacity(RECENT_CAP);
         recent.push(user_id);
         recent.extend_from_slice(&state.recent);
         recent.truncate(RECENT_CAP);
-        return Judgement::Correct {
-            next: CountState {
-                idx,
-                current: value,
-                best: state.best.max(idx),
-                fails: state.fails,
-                recent,
-                record_run: state.record_run || idx > state.best,
-            },
-            new_record: !state.record_run && state.best > 0 && idx > state.best,
+        let on_checkpoint =
+            rules.checkpoint_every > 0 && idx % rules.checkpoint_every == 0;
+        let (checkpoint_idx, checkpoint_value) = if on_checkpoint {
+            (idx, value)
+        } else {
+            (state.checkpoint_idx, state.checkpoint_value)
         };
+        let next = CountState {
+            idx,
+            current: value,
+            best: state.best.max(idx),
+            fails: state.fails,
+            recent,
+            record_run: state.record_run || idx > state.best,
+            checkpoint_idx,
+            checkpoint_value,
+        };
+        let new_record = !state.record_run && state.best > 0 && idx > state.best;
+        if next_valid(rules, idx, value).is_none() {
+            return Judgement::Completed {
+                reached: idx,
+                new_record,
+                next: CountState {
+                    best: next.best,
+                    fails: state.fails,
+                    ..CountState::default()
+                },
+            };
+        }
+        return Judgement::Correct { next, new_record };
     }
     if state.idx == 0 {
         return Judgement::WrongStart { expected };
@@ -98,15 +156,38 @@ pub fn judge(
 }
 
 #[must_use]
-pub const fn after_fail(state: &CountState) -> CountState {
+pub const fn after_fail(state: &CountState, rules: Rules) -> CountState {
+    let (idx, current, checkpoint_idx, checkpoint_value) = if rules.checkpoint_every
+        > 0
+        && 0 < state.checkpoint_idx
+        && state.checkpoint_idx <= state.idx
+    {
+        (
+            state.checkpoint_idx,
+            state.checkpoint_value,
+            state.checkpoint_idx,
+            state.checkpoint_value,
+        )
+    } else {
+        (0, 0, 0, 0)
+    };
     CountState {
-        idx: 0,
-        current: 0,
+        idx,
+        current,
         best: state.best,
         fails: state.fails.saturating_add(1),
         recent: Vec::new(),
         record_run: false,
+        checkpoint_idx,
+        checkpoint_value,
     }
+}
+
+#[must_use]
+pub fn is_bypass(content: &str, member_roles: &[i64], bypass_roles: &[i64]) -> bool {
+    !bypass_roles.is_empty()
+        && content.trim_start().starts_with('!')
+        && member_roles.iter().any(|role| bypass_roles.contains(role))
 }
 
 #[must_use]
