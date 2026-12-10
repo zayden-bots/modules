@@ -127,7 +127,7 @@ impl Rational {
 
     pub(crate) fn root(self, n: u32) -> Result<Self, MathError> {
         if self.is_negative() {
-            if n % 2 == 0 {
+            if n.is_multiple_of(2) {
                 return Err(MathError::Domain);
             }
             return Ok(self.neg().root(n)?.neg());
