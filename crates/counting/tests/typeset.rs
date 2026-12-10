@@ -51,6 +51,12 @@ fn typesets_expressions() {
         ("5--3", r"5-\left(-3\right)=8"),
         ("-(-5)", r"-\left(-5\right)=5"),
         ("10-15", "10-15=-5"),
+        ("10%4+3", r"\left(10\;\mathrm{mod}\;4\right)+3=5"),
+        ("3+10%4", r"3+\left(10\;\mathrm{mod}\;4\right)=5"),
+        ("3*10%7", r"\left(3\cdot 10\right)\;\mathrm{mod}\;7=2"),
+        ("$3!!$", r"\left(3!\right)!=720"),
+        (r"\sqrt[\sqrt[3]{8}]{64}", r"\sqrt[{\sqrt[3]{8}}]{64}=8"),
+        (r"\sqrt[[2]]{4}", r"\sqrt[{\left[2\right]}]{4}=2"),
     ];
     for (input, expected) in cases {
         let out = latex(input);

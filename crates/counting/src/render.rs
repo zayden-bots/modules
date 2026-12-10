@@ -7,7 +7,7 @@ use crate::error::CountingError;
 
 const FONT_SIZE_PT: i64 = 36;
 const PAD_PX: u32 = 16;
-const LIMITS: RasterLimits = RasterLimits { max_pixels: 4_000_000, max_dim: 4096 };
+const LIMITS: RasterLimits = RasterLimits { max_pixels: 1_000_000, max_dim: 2048 };
 
 fn font() -> Option<&'static MathFont> {
     static FONT: OnceLock<Option<MathFont>> = OnceLock::new();

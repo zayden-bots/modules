@@ -93,43 +93,43 @@ fn write_frac(out: &mut String, numer: &Expr, denom: &Expr) {
     out.push('}');
 }
 
+fn write_operand(out: &mut String, expr: &Expr, wrap: bool) {
+    if wrap {
+        wrapped(out, expr);
+    } else {
+        write(out, expr);
+    }
+}
+
+const fn is_rem(expr: &Expr) -> bool {
+    matches!(expr, Expr::Binary { op: BinOp::Rem, .. })
+}
+
 fn write_binary(out: &mut String, op: BinOp, lhs: &Expr, rhs: &Expr) {
-    match op {
+    let sep = match op {
         BinOp::Div => return write_frac(out, lhs, rhs),
         BinOp::Pow => {
-            if needs_wrap(lhs) {
-                wrapped(out, lhs);
-            } else {
-                write(out, lhs);
-            }
+            write_operand(out, lhs, needs_wrap(lhs));
             out.push_str("^{");
             write(out, rhs);
             out.push('}');
             return;
         },
-        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Rem => {},
-    }
-    write(out, lhs);
-    out.push_str(match op {
         BinOp::Add => "+",
         BinOp::Sub => "-",
         BinOp::Mul => "\\cdot ",
-        BinOp::Rem | BinOp::Div | BinOp::Pow => "\\;\\mathrm{mod}\\;",
-    });
-    if is_signed(rhs) {
-        wrapped(out, rhs);
-    } else {
-        write(out, rhs);
-    }
+        BinOp::Rem => "\\;\\mathrm{mod}\\;",
+    };
+    let mul_into_rem = matches!(op, BinOp::Rem)
+        && matches!(lhs, Expr::Binary { op: BinOp::Mul, .. });
+    write_operand(out, lhs, is_rem(lhs) || mul_into_rem);
+    out.push_str(sep);
+    write_operand(out, rhs, is_signed(rhs) || is_rem(rhs));
 }
 
 fn write_signed(out: &mut String, sign: char, inner: &Expr) {
     out.push(sign);
-    if is_signed(inner) {
-        wrapped(out, inner);
-    } else {
-        write(out, inner);
-    }
+    write_operand(out, inner, is_signed(inner));
 }
 
 fn write_group(out: &mut String, delim: Delim, inner: &Expr) {
@@ -145,9 +145,10 @@ fn write_group(out: &mut String, delim: Delim, inner: &Expr) {
 fn write_root(out: &mut String, index: Option<&Expr>, radicand: &Expr) {
     out.push_str("\\sqrt");
     if let Some(index) = index {
-        out.push('[');
+        let plain = matches!(index, Expr::Num { form: NumForm::Int(_), .. });
+        out.push_str(if plain { "[" } else { "[{" });
         write(out, index);
-        out.push(']');
+        out.push_str(if plain { "]" } else { "}]" });
     }
     out.push('{');
     write(out, radicand);
@@ -163,11 +164,8 @@ fn write(out: &mut String, expr: &Expr) {
         Expr::Binary { op, lhs, rhs } => write_binary(out, *op, lhs, rhs),
         Expr::Frac { numer, denom } => write_frac(out, numer, denom),
         Expr::Factorial(inner) => {
-            if needs_wrap(inner) {
-                wrapped(out, inner);
-            } else {
-                write(out, inner);
-            }
+            let wrap = needs_wrap(inner) || matches!(**inner, Expr::Factorial(_));
+            write_operand(out, inner, wrap);
             out.push('!');
         },
         Expr::Call { func, args } => write_call(out, *func, args),

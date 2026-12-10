@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use jiff::SignedDuration;
 use serenity::all::{
@@ -30,6 +31,8 @@ use crate::system::NumberSystem;
 use crate::tasks::{self, FailRolePayload};
 use crate::webhook::{self, RepostJob};
 
+const ECHO_TIMEOUT: Duration = Duration::from_secs(2);
+
 fn why(reason: FailReason, system: NumberSystem) -> String {
     match reason {
         FailReason::WrongNumber { expected } => {
@@ -57,10 +60,14 @@ pub(crate) async fn react(
 }
 
 pub(crate) async fn render_echo(latex: &str) -> Option<Vec<u8>> {
-    match render::render_math(latex).await {
-        Ok(png) => Some(png),
-        Err(error) => {
+    match tokio::time::timeout(ECHO_TIMEOUT, render::render_math(latex)).await {
+        Ok(Ok(png)) => Some(png),
+        Ok(Err(error)) => {
             tracing::debug!(?error, "counting math render failed");
+            None
+        },
+        Err(_elapsed) => {
+            tracing::debug!("counting math render timed out");
             None
         },
     }

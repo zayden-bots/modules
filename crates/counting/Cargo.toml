@@ -22,7 +22,7 @@ serde_json = { workspace = true, features = ["std"] }
 serenity = { workspace = true }
 sqlx = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["rt", "sync"] }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
 tracing = { workspace = true }
 zayden-app = { workspace = true }
 zayden-core = { workspace = true }
