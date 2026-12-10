@@ -70,7 +70,18 @@ fn write_args(out: &mut String, args: &[Expr]) {
     }
 }
 
+fn write_binom(out: &mut String, n: &Expr, k: &Expr) {
+    out.push_str("\\binom{");
+    write(out, n);
+    out.push_str("}{");
+    write(out, k);
+    out.push('}');
+}
+
 fn write_call(out: &mut String, func: Func, args: &[Expr]) {
+    if let (Func::Binom, [n, k]) = (func, args) {
+        return write_binom(out, n, k);
+    }
     let (open, close) = match func {
         Func::Sqrt => ("\\sqrt{", "}"),
         Func::Cbrt => ("\\sqrt[3]{", "}"),
@@ -94,6 +105,26 @@ fn write_call(out: &mut String, func: Func, args: &[Expr]) {
         Func::Sinh => ("\\sinh\\left(", "\\right)"),
         Func::Cosh => ("\\cosh\\left(", "\\right)"),
         Func::Tanh => ("\\tanh\\left(", "\\right)"),
+        Func::Sec => ("\\sec\\left(", "\\right)"),
+        Func::Csc => ("\\csc\\left(", "\\right)"),
+        Func::Cot => ("\\cot\\left(", "\\right)"),
+        Func::Coth => ("\\coth\\left(", "\\right)"),
+        Func::Gamma => ("\\Gamma\\left(", "\\right)"),
+        Func::Zeta => ("\\zeta\\left(", "\\right)"),
+        Func::Beta => ("\\mathrm{B}\\left(", "\\right)"),
+        Func::Asec => ("\\operatorname{arcsec}\\left(", "\\right)"),
+        Func::Acsc => ("\\operatorname{arccsc}\\left(", "\\right)"),
+        Func::Acot => ("\\operatorname{arccot}\\left(", "\\right)"),
+        Func::Asinh => ("\\operatorname{arsinh}\\left(", "\\right)"),
+        Func::Acosh => ("\\operatorname{arcosh}\\left(", "\\right)"),
+        Func::Atanh => ("\\operatorname{artanh}\\left(", "\\right)"),
+        Func::Sech => ("\\operatorname{sech}\\left(", "\\right)"),
+        Func::Csch => ("\\operatorname{csch}\\left(", "\\right)"),
+        Func::Asech => ("\\operatorname{arsech}\\left(", "\\right)"),
+        Func::Acsch => ("\\operatorname{arcsch}\\left(", "\\right)"),
+        Func::Acoth => ("\\operatorname{arcoth}\\left(", "\\right)"),
+        Func::LambertW => ("\\operatorname{W}\\left(", "\\right)"),
+        Func::Binom => ("\\operatorname{binom}\\left(", "\\right)"),
     };
     out.push_str(open);
     write_args(out, args);
@@ -123,6 +154,7 @@ const fn is_rem(expr: &Expr) -> bool {
 fn write_binary(out: &mut String, op: BinOp, lhs: &Expr, rhs: &Expr) {
     let sep = match op {
         BinOp::Div => return write_frac(out, lhs, rhs),
+        BinOp::Choose => return write_binom(out, lhs, rhs),
         BinOp::Pow => {
             write_operand(out, lhs, needs_wrap(lhs));
             out.push_str("^{");
@@ -148,6 +180,11 @@ fn write_signed(out: &mut String, sign: char, inner: &Expr) {
 }
 
 fn write_group(out: &mut String, delim: Delim, inner: &Expr) {
+    if delim == Delim::Brace
+        && matches!(inner, Expr::Binary { op: BinOp::Choose, .. })
+    {
+        return write(out, inner);
+    }
     let (open, close) = match delim {
         Delim::Bracket => ("\\left[", "\\right]"),
         Delim::Curly => ("\\left\\{", "\\right\\}"),

@@ -29,6 +29,26 @@ pub(super) enum Func {
     Floor,
     Ceil,
     Round,
+    Sec,
+    Csc,
+    Cot,
+    Asec,
+    Acsc,
+    Acot,
+    Asinh,
+    Acosh,
+    Atanh,
+    Sech,
+    Csch,
+    Coth,
+    Asech,
+    Acsch,
+    Acoth,
+    Gamma,
+    Beta,
+    Zeta,
+    Binom,
+    LambertW,
 }
 
 impl Func {
@@ -47,6 +67,21 @@ impl Func {
                 | Self::Sinh
                 | Self::Cosh
                 | Self::Tanh
+                | Self::Sec
+                | Self::Csc
+                | Self::Cot
+                | Self::Asec
+                | Self::Acsc
+                | Self::Acot
+                | Self::Asinh
+                | Self::Acosh
+                | Self::Atanh
+                | Self::Sech
+                | Self::Csch
+                | Self::Coth
+                | Self::Asech
+                | Self::Acsch
+                | Self::Acoth
         )
     }
 }
@@ -96,6 +131,8 @@ pub(super) enum Token {
     LVert,
     RVert,
     Frac,
+    Binom,
+    Choose,
     Root,
     Const(Const),
     Underscore,
@@ -310,6 +347,26 @@ fn func_word(word: &str) -> Option<Func> {
         "floor" => Some(Func::Floor),
         "ceil" => Some(Func::Ceil),
         "round" => Some(Func::Round),
+        "sec" => Some(Func::Sec),
+        "csc" | "cosec" => Some(Func::Csc),
+        "cot" => Some(Func::Cot),
+        "asec" | "arcsec" => Some(Func::Asec),
+        "acsc" | "arccsc" => Some(Func::Acsc),
+        "acot" | "arccot" => Some(Func::Acot),
+        "asinh" | "arsinh" | "arcsinh" => Some(Func::Asinh),
+        "acosh" | "arcosh" | "arccosh" => Some(Func::Acosh),
+        "atanh" | "artanh" | "arctanh" => Some(Func::Atanh),
+        "sech" => Some(Func::Sech),
+        "csch" => Some(Func::Csch),
+        "coth" => Some(Func::Coth),
+        "asech" | "arsech" | "arcsech" => Some(Func::Asech),
+        "acsch" | "arcsch" | "arccsch" => Some(Func::Acsch),
+        "acoth" | "arcoth" | "arccoth" => Some(Func::Acoth),
+        "gamma" => Some(Func::Gamma),
+        "beta" => Some(Func::Beta),
+        "zeta" => Some(Func::Zeta),
+        "binom" => Some(Func::Binom),
+        "lambertw" | "productlog" => Some(Func::LambertW),
         _ => None,
     }
 }
@@ -324,6 +381,7 @@ fn lex_word(first: char, chars: &mut Chars<'_>) -> Option<Token> {
         "mod" => Some(Token::Percent),
         "pi" => Some(Token::Const(Const::Pi)),
         "e" => Some(Token::Const(Const::E)),
+        "choose" => Some(Token::Choose),
         word => func_word(word).map(Token::Func),
     }
 }
@@ -334,7 +392,8 @@ fn operator_name(rest: &str) -> Option<(Func, usize)> {
     if letters == 0 || !body.get(letters..)?.starts_with('}') {
         return None;
     }
-    let func = func_word(&body.get(..letters)?.to_ascii_lowercase())?;
+    let word = body.get(..letters)?.to_ascii_lowercase();
+    let func = if word == "w" { Func::LambertW } else { func_word(&word)? };
     Some((func, letters + 2))
 }
 
@@ -497,17 +556,27 @@ impl<'a> Lexer<'a> {
             "div" => Some(Token::Slash),
             "lvert" => Some(Token::LVert),
             "rvert" => Some(Token::RVert),
-            "min" | "max" | "gcd" | "log" | "ln" | "exp" | "sin" | "cos" | "tan"
-            | "arcsin" | "arccos" | "arctan" | "sinh" | "cosh" | "tanh" => {
-                func_word(name).map(Token::Command)
+            "binom" | "dbinom" | "tbinom" => {
+                let depth = self.brace_depth;
+                self.frac_slots.push(FracSlot { depth, remaining: 2 });
+                Some(Token::Binom)
             },
+            "choose" => Some(Token::Choose),
+            "min" | "max" | "gcd" => func_word(name).map(Token::Command),
+            "Gamma" => Some(Token::Command(Func::Gamma)),
+            "zeta" => Some(Token::Command(Func::Zeta)),
             "pi" => Some(Token::Const(Const::Pi)),
             "mathrm" => {
-                if !self.rest(end).starts_with("{e}") {
-                    return None;
+                let rest = self.rest(end);
+                if rest.starts_with("{e}") {
+                    self.advance_to(end + 3);
+                    Some(Token::Const(Const::E))
+                } else if rest.starts_with("{B}") {
+                    self.advance_to(end + 3);
+                    Some(Token::Command(Func::Beta))
+                } else {
+                    None
                 }
-                self.advance_to(end + 3);
-                Some(Token::Const(Const::E))
             },
             "lfloor" => Some(Token::LFloor),
             "rfloor" => Some(Token::RFloor),
@@ -520,7 +589,7 @@ impl<'a> Lexer<'a> {
                 self.advance_to(end + len);
                 Some(Token::Command(func))
             },
-            _ => None,
+            _ => func_word(name).filter(|f| f.is_prefix()).map(Token::Command),
         }
     }
 

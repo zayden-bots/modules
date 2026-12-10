@@ -65,6 +65,15 @@ fn typesets_expressions() {
         ("round(5/2)", r"\operatorname{round}\left(\frac{5}{2}\right)=3"),
         (r"\lceil 7/2\rceil", r"\left\lceil \frac{7}{2}\right\rceil=4"),
         (r"4*\arctan(1)/\pi", r"\frac{4\cdot \arctan\left(1\right)}{\pi}=1"),
+        (r"\binom{5}{2}", r"\binom{5}{2}=10"),
+        (r"{5 \choose 2}", r"\binom{5}{2}=10"),
+        (r"\Gamma(5)", r"\Gamma\left(5\right)=24"),
+        (
+            "3*arcsec(2)/pi",
+            r"\frac{3\cdot \operatorname{arcsec}\left(2\right)}{\pi}=1",
+        ),
+        (r"-1/\zeta(-1)", r"\frac{-1}{\zeta\left(-1\right)}=12"),
+        ("beta(1/2,1)", r"\mathrm{B}\left(\frac{1}{2},1\right)=2"),
     ];
     for (input, expected) in cases {
         let out = latex(input);

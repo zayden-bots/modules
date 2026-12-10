@@ -318,6 +318,120 @@ fn reports_function_errors() {
 }
 
 #[test]
+fn evaluates_reciprocal_trig() {
+    let cases: &[(&str, i64)] = &[
+        (r"\sec(\pi/3)", 2),
+        (r"\csc(\pi/6)", 2),
+        ("cot(pi/4)", 1),
+        ("cot(pi/2)", 0),
+        ("3*arcsec(2)/pi", 1),
+        ("4*arccot(-1)/pi", -1),
+        ("2*arccot(0)/pi", 1),
+    ];
+    for &(input, expected) in cases {
+        assert_eq!(value(input), Ok(expected), "{input}");
+    }
+    assert_eq!(value("cot(0)"), Err(MathError::Domain));
+    assert_eq!(value("sec(pi/2)"), Err(MathError::Domain));
+    assert_eq!(value("arcsec(1/2)"), Err(MathError::Domain));
+}
+
+#[test]
+fn evaluates_inverse_and_reciprocal_hyperbolic() {
+    let cases: &[(&str, i64)] = &[
+        (r"e^{arsinh(3/4)}", 2),
+        ("exp(arcosh(5/4))", 2),
+        ("exp(artanh(3/5))", 2),
+        ("arcsinh(0)", 0),
+        (r"5*\operatorname{sech}(\ln 2)", 4),
+        (r"coth(\ln 3)*4", 5),
+        ("exp(arcoth(5/3))", 2),
+    ];
+    for &(input, expected) in cases {
+        assert_eq!(value(input), Ok(expected), "{input}");
+    }
+    assert_eq!(value("arcosh(0)"), Err(MathError::Domain));
+    assert_eq!(value("artanh(1)"), Err(MathError::Domain));
+    assert_eq!(value("artanh(1/3)"), Err(MathError::Irrational));
+    assert_eq!(value("csch(0)"), Err(MathError::Domain));
+}
+
+#[test]
+fn evaluates_binomials() {
+    let cases: &[(&str, i64)] = &[
+        (r"\binom{5}{2}", 10),
+        (r"\binom52", 10),
+        (r"{5 \choose 2}", 10),
+        ("binom(10,3)", 120),
+        ("10 choose 2 + 1", 120),
+        ("binom(-1, 3)", -1),
+        ("binom(1/2, 2)*8", -1),
+        ("binom(3, 5)", 0),
+    ];
+    for &(input, expected) in cases {
+        assert_eq!(value(input), Ok(expected), "{input}");
+    }
+    assert_eq!(value("binom(10^18, 5*10^17)"), Err(MathError::Overflow));
+    assert!(matches!(value("binom(-1, 10^18)"), Ok(1) | Err(MathError::Overflow)));
+    assert_eq!(value("binom(5, 1/2)"), Err(MathError::NotExact));
+    assert_eq!(value("2 choose"), Err(MathError::Syntax));
+}
+
+#[test]
+fn evaluates_gamma_beta_zeta() {
+    let cases: &[(&str, i64)] = &[
+        (r"\Gamma(5)", 24),
+        (r"\Gamma(1/2)^2/\pi", 1),
+        (r"\Gamma(3/2)^2*4/pi", 1),
+        ("beta(1/2,1/2)/pi", 1),
+        ("beta(1/2,1)", 2),
+        ("1/beta(2,3)", 12),
+        (r"-1/\zeta(-1)", 12),
+        ("zeta(0)*-2", 1),
+        ("zeta(-2)", 0),
+        ("6*zeta(2)/pi^2", 1),
+        ("90*zeta(4)/pi^4", 1),
+    ];
+    for &(input, expected) in cases {
+        assert_eq!(value(input), Ok(expected), "{input}");
+    }
+    assert_eq!(value("gamma(0)"), Err(MathError::Domain));
+    assert_eq!(value("gamma(1/3)"), Err(MathError::Irrational));
+    assert_eq!(value("zeta(1)"), Err(MathError::Domain));
+    assert_eq!(value("zeta(3)"), Err(MathError::Irrational));
+    assert_eq!(value("beta(1,2,3)"), Err(MathError::Arity));
+    assert_eq!(value(r"\gamma(2)"), Err(MathError::Lex));
+}
+
+#[test]
+fn evaluates_lambert_w() {
+    let cases: &[(&str, i64)] = &[
+        ("lambertw(e)", 1),
+        ("lambertw(2*e^2)", 2),
+        ("lambertw(-1/e)", -1),
+        ("lambertw(0)", 0),
+    ];
+    for &(input, expected) in cases {
+        assert_eq!(value(input), Ok(expected), "{input}");
+    }
+    assert_eq!(value("lambertw(-1)"), Err(MathError::Domain));
+    assert_eq!(value("lambertw(-pi^100)"), Err(MathError::Irrational));
+    assert_eq!(value("lambertw(-e^{-200})"), Err(MathError::Irrational));
+    assert_eq!(value("asech(1/e)"), Err(MathError::Irrational));
+    assert_eq!(value("gamma(40)"), Err(MathError::Overflow));
+    assert_eq!(value(r"\operatorname{W}(e)"), Ok(1));
+    assert_eq!(value("lambertw(1)"), Err(MathError::Irrational));
+}
+
+#[test]
+fn evaluates_monomials() {
+    assert_eq!(value("floor(1/e)"), Ok(0));
+    assert_eq!(value("floor(pi^2)"), Ok(9));
+    assert_eq!(value("-e+e"), Ok(0));
+    assert_eq!(value("2e"), Err(MathError::Syntax));
+}
+
+#[test]
 fn rejects_function_bombs() {
     let nested_ln = format!("{}2", r"\ln ".repeat(17));
     assert_eq!(value(&nested_ln), Err(MathError::TooComplex));

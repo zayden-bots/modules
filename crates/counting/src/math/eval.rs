@@ -1,10 +1,9 @@
 use super::lex::{Const, Func};
 use super::parse::{BinOp, Expr};
 use super::rational::{MAX_EXPONENT, Rational};
+use super::special::factorial;
 use super::value::Value;
-use super::{MathError, transcendental};
-
-const MAX_FACTORIAL: i128 = 33;
+use super::{MathError, special, transcendental};
 
 const fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
     while b != 0 {
@@ -42,16 +41,6 @@ fn nth_root(
         .filter(|n| (1..=MAX_EXPONENT).contains(n))
         .ok_or(MathError::Exponent)?;
     if n == 1 { Ok(radicand) } else { radicand.root(n) }
-}
-
-fn factorial(n: Rational) -> Result<Rational, MathError> {
-    let n = n
-        .as_integer()
-        .filter(|n| (0..=MAX_FACTORIAL).contains(n))
-        .ok_or(MathError::Factorial)?;
-    let product =
-        (1..=n).try_fold(1_i128, i128::checked_mul).ok_or(MathError::Overflow)?;
-    Rational::integer(product)
 }
 
 fn exact_unary(
@@ -126,14 +115,48 @@ fn apply(func: Func, args: &[Value]) -> Result<Value, MathError> {
         Func::Floor => unary(args, transcendental::floor),
         Func::Ceil => unary(args, transcendental::ceil),
         Func::Round => unary(args, transcendental::round),
+        Func::Sec => unary(args, transcendental::sec),
+        Func::Csc => unary(args, transcendental::csc),
+        Func::Cot => unary(args, transcendental::cot),
+        Func::Asec => unary(args, transcendental::asec),
+        Func::Acsc => unary(args, transcendental::acsc),
+        Func::Acot => unary(args, transcendental::acot),
+        Func::Asinh => unary(args, transcendental::asinh),
+        Func::Acosh => unary(args, transcendental::acosh),
+        Func::Atanh => unary(args, transcendental::atanh),
+        Func::Sech => unary(args, transcendental::sech),
+        Func::Csch => unary(args, transcendental::csch),
+        Func::Coth => unary(args, transcendental::coth),
+        Func::Asech => unary(args, transcendental::asech),
+        Func::Acsch => unary(args, transcendental::acsch),
+        Func::Acoth => unary(args, transcendental::acoth),
+        Func::Gamma => unary(args, special::gamma),
+        Func::Zeta => unary(args, special::zeta),
+        Func::LambertW => unary(args, special::lambert_w),
+        Func::Beta => {
+            let [a, b] = *args else {
+                return Err(MathError::Arity);
+            };
+            special::beta(a, b)
+        },
+        Func::Binom => {
+            let [n, k] = *args else {
+                return Err(MathError::Arity);
+            };
+            special::binomial(n, k)
+        },
     }
 }
 
 pub(super) fn eval(expr: &Expr) -> Result<Value, MathError> {
     match expr {
         Expr::Num { value, .. } => Ok(Value::Rational(*value)),
-        Expr::Const(Const::Pi) => Ok(Value::pi(Rational::ONE)),
-        Expr::Const(Const::E) => Ok(Value::exp(Rational::ONE)),
+        Expr::Const(Const::Pi) => {
+            Ok(Value::mono(Rational::ONE, Rational::ONE, Rational::ZERO))
+        },
+        Expr::Const(Const::E) => {
+            Ok(Value::mono(Rational::ONE, Rational::ZERO, Rational::ONE))
+        },
         Expr::Pos(inner) | Expr::Group { inner, .. } => eval(inner),
         Expr::Neg(inner) => eval(inner)?.neg(),
         Expr::Frac { numer, denom } => eval(numer)?.div(eval(denom)?),
@@ -148,6 +171,7 @@ pub(super) fn eval(expr: &Expr) -> Result<Value, MathError> {
                     Ok(Value::Rational(lhs.rational()?.rem(rhs.rational()?)?))
                 },
                 BinOp::Pow => lhs.pow(rhs),
+                BinOp::Choose => special::binomial(lhs, rhs),
             }
         },
         Expr::Factorial(inner) => {

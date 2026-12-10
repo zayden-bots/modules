@@ -33,6 +33,7 @@ pub(super) enum BinOp {
     Div,
     Rem,
     Pow,
+    Choose,
 }
 
 const fn closer_for(open: Token) -> Token {
@@ -177,6 +178,10 @@ impl Parser<'_> {
                 let denom = self.brace_arg(depth)?;
                 Expr::Frac { numer: Box::new(numer), denom: Box::new(denom) }
             },
+            Token::Binom => Expr::Call {
+                func: Func::Binom,
+                args: vec![self.brace_arg(depth)?, self.brace_arg(depth)?],
+            },
             Token::Root => {
                 let index = if self.tokens.get(self.pos) == Some(&Token::LBracket) {
                     self.pos += 1;
@@ -208,6 +213,7 @@ impl Parser<'_> {
                 args: vec![self.group(Token::RCeil, depth)?],
             },
             Token::Underscore
+            | Token::Choose
             | Token::RCurly
             | Token::RFloor
             | Token::RCeil
@@ -232,6 +238,7 @@ impl Parser<'_> {
                 Token::Percent => (20, 21, Some(BinOp::Rem)),
                 Token::Plus => (10, 11, Some(BinOp::Add)),
                 Token::Minus => (10, 11, Some(BinOp::Sub)),
+                Token::Choose => (5, 6, Some(BinOp::Choose)),
                 Token::Num { .. }
                 | Token::LParen
                 | Token::RParen
@@ -246,6 +253,7 @@ impl Parser<'_> {
                 | Token::LVert
                 | Token::RVert
                 | Token::Frac
+                | Token::Binom
                 | Token::Root
                 | Token::Const(_)
                 | Token::Underscore

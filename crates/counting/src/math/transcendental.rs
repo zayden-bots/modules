@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 use super::rational::{MAX_EXPONENT, Rational};
 use super::value::Value;
 use super::{MathError, bounds};
@@ -6,17 +8,19 @@ type Bracket = Result<(Rational, Rational), MathError>;
 
 pub(super) const fn exp(x: Value) -> Result<Value, MathError> {
     match x {
-        Value::Rational(q) => Ok(Value::exp(q)),
+        Value::Rational(q) => Ok(Value::mono(Rational::ONE, Rational::ZERO, q)),
         Value::Ln(a) => Ok(Value::Rational(a)),
-        Value::Pi(_) | Value::Exp(_) => Err(MathError::Irrational),
+        Value::Mono { .. } => Err(MathError::Irrational),
     }
 }
 
 pub(super) fn ln(x: Value) -> Result<Value, MathError> {
     match x {
         Value::Rational(a) => Value::ln(a),
-        Value::Exp(q) => Ok(Value::Rational(q)),
-        Value::Pi(_) | Value::Ln(_) => Err(MathError::Irrational),
+        Value::Mono { c, pi, e } if c == Rational::ONE && pi.is_zero() => {
+            Ok(Value::Rational(e))
+        },
+        Value::Mono { .. } | Value::Ln(_) => Err(MathError::Irrational),
     }
 }
 
@@ -52,11 +56,11 @@ pub(super) fn log_ratio(a: Rational, b: Rational) -> Result<Rational, MathError>
     if ca == cb { Rational::new(ma, mb) } else { Err(MathError::Irrational) }
 }
 
-const fn pi_multiple(x: Value) -> Result<Rational, MathError> {
+fn pi_multiple(x: Value) -> Result<Rational, MathError> {
     match x {
         Value::Rational(q) if q.is_zero() => Ok(Rational::ZERO),
-        Value::Pi(q) => Ok(q),
-        Value::Rational(_) | Value::Exp(_) | Value::Ln(_) => {
+        Value::Mono { c, pi, e } if pi == Rational::ONE && e.is_zero() => Ok(c),
+        Value::Rational(_) | Value::Mono { .. } | Value::Ln(_) => {
             Err(MathError::Irrational)
         },
     }
@@ -108,7 +112,7 @@ fn unit_argument(x: Value) -> Result<Rational, MathError> {
 }
 
 fn pi_of(numer: i128, denom: i128) -> Result<Value, MathError> {
-    Ok(Value::pi(Rational::new(numer, denom)?))
+    Ok(Value::mono(Rational::new(numer, denom)?, Rational::ONE, Rational::ZERO))
 }
 
 pub(super) fn asin(x: Value) -> Result<Value, MathError> {
@@ -152,9 +156,7 @@ pub(super) fn sinh(x: Value) -> Result<Value, MathError> {
             let half = Rational::new(1, 2)?;
             Ok(Value::Rational(a.sub(a.recip()?)?.mul(half)?))
         },
-        Value::Rational(_) | Value::Pi(_) | Value::Exp(_) => {
-            Err(MathError::Irrational)
-        },
+        Value::Rational(_) | Value::Mono { .. } => Err(MathError::Irrational),
     }
 }
 
@@ -165,9 +167,7 @@ pub(super) fn cosh(x: Value) -> Result<Value, MathError> {
             let half = Rational::new(1, 2)?;
             Ok(Value::Rational(a.add(a.recip()?)?.mul(half)?))
         },
-        Value::Rational(_) | Value::Pi(_) | Value::Exp(_) => {
-            Err(MathError::Irrational)
-        },
+        Value::Rational(_) | Value::Mono { .. } => Err(MathError::Irrational),
     }
 }
 
@@ -179,30 +179,176 @@ pub(super) fn tanh(x: Value) -> Result<Value, MathError> {
             let numer = square.sub(Rational::ONE)?;
             Ok(Value::Rational(numer.div(square.add(Rational::ONE)?)?))
         },
-        Value::Rational(_) | Value::Pi(_) | Value::Exp(_) => {
-            Err(MathError::Irrational)
-        },
+        Value::Rational(_) | Value::Mono { .. } => Err(MathError::Irrational),
     }
+}
+
+fn reciprocal(v: Value) -> Result<Value, MathError> {
+    if v == Value::Rational(Rational::ZERO) {
+        return Err(MathError::Domain);
+    }
+    v.recip()
+}
+
+pub(super) fn sec(x: Value) -> Result<Value, MathError> {
+    reciprocal(cos(x)?)
+}
+
+pub(super) fn csc(x: Value) -> Result<Value, MathError> {
+    reciprocal(sin(x)?)
+}
+
+pub(super) fn cot(x: Value) -> Result<Value, MathError> {
+    let r = modulo(pi_multiple(x)?, Rational::ONE)?;
+    match (r.numer(), r.denom()) {
+        (0, 1) => Err(MathError::Domain),
+        (1, 4) => rational(1, 1),
+        (1, 2) => rational(0, 1),
+        (3, 4) => rational(-1, 1),
+        _ => Err(MathError::Irrational),
+    }
+}
+
+fn outside_unit(x: Value) -> Result<Value, MathError> {
+    let q = x.rational()?;
+    if q.abs() < Rational::ONE {
+        return Err(MathError::Domain);
+    }
+    Ok(Value::Rational(q.recip()?))
+}
+
+pub(super) fn asec(x: Value) -> Result<Value, MathError> {
+    acos(outside_unit(x)?)
+}
+
+pub(super) fn acsc(x: Value) -> Result<Value, MathError> {
+    asin(outside_unit(x)?)
+}
+
+pub(super) fn acot(x: Value) -> Result<Value, MathError> {
+    let q = x.rational()?;
+    if q.is_zero() {
+        return pi_of(1, 2);
+    }
+    atan(Value::Rational(q.recip()?))
+}
+
+fn sqrt_exact(q: Rational) -> Result<Rational, MathError> {
+    q.root(2).map_err(|e| {
+        if e == MathError::NotExact { MathError::Irrational } else { e }
+    })
+}
+
+pub(super) fn asinh(x: Value) -> Result<Value, MathError> {
+    let q = x.rational()?;
+    let root = sqrt_exact(q.mul(q)?.add(Rational::ONE)?)?;
+    Value::ln(q.add(root)?)
+}
+
+pub(super) fn acosh(x: Value) -> Result<Value, MathError> {
+    let q = x.rational()?;
+    if q < Rational::ONE {
+        return Err(MathError::Domain);
+    }
+    let root = sqrt_exact(q.mul(q)?.sub(Rational::ONE)?)?;
+    Value::ln(q.add(root)?)
+}
+
+pub(super) fn atanh(x: Value) -> Result<Value, MathError> {
+    let q = x.rational()?;
+    if q.abs() >= Rational::ONE {
+        return Err(MathError::Domain);
+    }
+    let ratio = Rational::ONE.add(q)?.div(Rational::ONE.sub(q)?)?;
+    Value::ln(ratio)?.div(Value::Rational(Rational::integer(2)?))
+}
+
+pub(super) fn sech(x: Value) -> Result<Value, MathError> {
+    reciprocal(cosh(x)?)
+}
+
+pub(super) fn csch(x: Value) -> Result<Value, MathError> {
+    reciprocal(sinh(x)?)
+}
+
+pub(super) fn coth(x: Value) -> Result<Value, MathError> {
+    let s = sinh(x)?;
+    if s == Value::Rational(Rational::ZERO) {
+        return Err(MathError::Domain);
+    }
+    cosh(x)?.div(s)
+}
+
+pub(super) fn asech(x: Value) -> Result<Value, MathError> {
+    let q = x.rational()?;
+    if !q.is_positive() || q > Rational::ONE {
+        return Err(MathError::Domain);
+    }
+    acosh(Value::Rational(q.recip()?))
+}
+
+pub(super) fn acsch(x: Value) -> Result<Value, MathError> {
+    let q = x.rational()?;
+    if q.is_zero() {
+        return Err(MathError::Domain);
+    }
+    asinh(Value::Rational(q.recip()?))
+}
+
+pub(super) fn acoth(x: Value) -> Result<Value, MathError> {
+    let q = x.rational()?;
+    if q.abs() <= Rational::ONE {
+        return Err(MathError::Domain);
+    }
+    atanh(Value::Rational(q.recip()?))
 }
 
 fn ordered(a: Rational, b: Rational) -> (Rational, Rational) {
     (a.min(b), a.max(b))
 }
 
-fn pi_brackets(q: Rational) -> impl Iterator<Item = Bracket> {
-    bounds::brackets(&bounds::PI)
-        .map(move |(lo, hi)| Ok(ordered(q.mul(lo)?, q.mul(hi)?)))
+fn integer_exponent(q: Rational) -> Result<i128, MathError> {
+    let k = q.as_integer().ok_or(MathError::Irrational)?;
+    if k.unsigned_abs() > u128::from(MAX_EXPONENT) {
+        return Err(MathError::Exponent);
+    }
+    Ok(k)
 }
 
-fn exp_brackets(k: i128) -> Result<impl Iterator<Item = Bracket>, MathError> {
-    let n = u32::try_from(k.unsigned_abs())
-        .ok()
-        .filter(|&n| n <= MAX_EXPONENT)
-        .ok_or(MathError::Exponent)?;
-    Ok(bounds::brackets(&bounds::E).map(move |(lo, hi)| {
-        let (lo, hi) = (lo.pow_int(n)?, hi.pow_int(n)?);
-        if k < 0 { Ok(ordered(hi.recip()?, lo.recip()?)) } else { Ok((lo, hi)) }
+fn power_bracket(
+    lo: Rational,
+    hi: Rational,
+    k: i128,
+) -> Result<(Rational, Rational), MathError> {
+    let n = u32::try_from(k.unsigned_abs()).ok().ok_or(MathError::Exponent)?;
+    let (lo, hi) = (lo.pow_int(n)?, hi.pow_int(n)?);
+    if k < 0 { Ok((hi.recip()?, lo.recip()?)) } else { Ok((lo, hi)) }
+}
+
+fn mono_brackets(
+    c: Rational,
+    pi: Rational,
+    e: Rational,
+) -> Result<impl Iterator<Item = Bracket>, MathError> {
+    let (kp, ke) = (integer_exponent(pi)?, integer_exponent(e)?);
+    let windows = bounds::brackets(&bounds::PI).zip(bounds::brackets(&bounds::E));
+    Ok(windows.map(move |((plo, phi), (elo, ehi))| {
+        let (plo, phi) = power_bracket(plo, phi, kp)?;
+        let (elo, ehi) = power_bracket(elo, ehi, ke)?;
+        let (lo, hi) = (plo.mul(elo)?, phi.mul(ehi)?);
+        Ok(ordered(c.mul(lo)?, c.mul(hi)?))
     }))
+}
+
+const fn bracket_at(
+    i: usize,
+    bracket: Bracket,
+) -> Result<(Rational, Rational), MathError> {
+    match bracket {
+        Ok(pair) => Ok(pair),
+        Err(e) if i == 0 => Err(e),
+        Err(_) => Err(MathError::Irrational),
+    }
 }
 
 fn settle(
@@ -210,11 +356,7 @@ fn settle(
     f: fn(Rational) -> Result<Rational, MathError>,
 ) -> Result<Value, MathError> {
     for (i, bracket) in brackets.enumerate() {
-        let (min, max) = match bracket {
-            Ok(pair) => pair,
-            Err(e) if i == 0 => return Err(e),
-            Err(_) => return Err(MathError::Irrational),
-        };
+        let (min, max) = bracket_at(i, bracket)?;
         let (low, high) = (f(min)?, f(max)?);
         if low == high {
             return Ok(Value::Rational(low));
@@ -223,17 +365,32 @@ fn settle(
     Err(MathError::Irrational)
 }
 
+pub(super) fn compare(x: Value, r: Rational) -> Result<Ordering, MathError> {
+    match x {
+        Value::Rational(q) => Ok(q.cmp(&r)),
+        Value::Mono { c, pi, e } => {
+            for (i, bracket) in mono_brackets(c, pi, e)?.enumerate() {
+                let (min, max) = bracket_at(i, bracket)?;
+                if max < r {
+                    return Ok(Ordering::Less);
+                }
+                if min > r {
+                    return Ok(Ordering::Greater);
+                }
+            }
+            Err(MathError::Irrational)
+        },
+        Value::Ln(_) => Err(MathError::Irrational),
+    }
+}
+
 fn to_integer(
     x: Value,
     f: fn(Rational) -> Result<Rational, MathError>,
 ) -> Result<Value, MathError> {
     match x {
         Value::Rational(q) => Ok(Value::Rational(f(q)?)),
-        Value::Pi(q) => settle(pi_brackets(q), f),
-        Value::Exp(q) => {
-            let k = q.as_integer().ok_or(MathError::Irrational)?;
-            settle(exp_brackets(k)?, f)
-        },
+        Value::Mono { c, pi, e } => settle(mono_brackets(c, pi, e)?, f),
         Value::Ln(_) => Err(MathError::Irrational),
     }
 }

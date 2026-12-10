@@ -3,6 +3,7 @@ mod eval;
 mod lex;
 mod parse;
 mod rational;
+mod special;
 mod transcendental;
 mod typeset;
 mod value;
