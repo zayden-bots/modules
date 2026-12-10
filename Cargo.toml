@@ -177,6 +177,8 @@ rayon = { version = "*", default-features = false }
 
 # -- Randomness and numerics
 bigdecimal = { version = "*", default-features = false }
+num-rational = { version = "*", default-features = false }
+num-traits = { version = "*", default-features = false }
 rand = { version = "0.10", default-features = false }
 rand_distr = { version = "*", default-features = false }
 

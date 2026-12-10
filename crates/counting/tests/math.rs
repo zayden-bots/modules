@@ -8,6 +8,7 @@ fn value(input: &str) -> Result<i64, MathError> {
 fn plain_number_is_not_math() {
     assert_eq!(evaluate("5"), Ok(Evaluated { value: 5, used_math: false }));
     assert_eq!(evaluate("0x1F"), Ok(Evaluated { value: 31, used_math: true }));
+    assert_eq!(evaluate("5.0"), Ok(Evaluated { value: 5, used_math: true }));
 }
 
 #[test]
@@ -42,6 +43,31 @@ fn evaluates_expressions() {
         ("gcd(12,18)", 6),
         ("lcm(4,6)", 12),
         ("lcm(0,5)", 0),
+        ("(-9223372036854775807-1)%-1", 0),
+        ("7/2+1/2", 4),
+        ("1.5*2", 3),
+        ("0.25*8", 2),
+        (".5*4", 2),
+        ("0.(3)*3", 1),
+        ("1.2(34)*495", 611),
+        ("2^-1*4", 2),
+        ("8^(1/3)", 2),
+        ("4^(3/2)", 8),
+        ("(-8)^(1/3)", -2),
+        ("sqrt(9/4)*2", 3),
+        ("cbrt(27/8)*2", 3),
+        ("\u{bd}+\u{bd}", 1),
+        ("1\u{bd}*2", 3),
+        ("7.5%2*2", 3),
+        ("-7%3", -1),
+        ("7%-3", 1),
+        ("abs(-1/2)*2", 1),
+        ("min(1/2,1/3)*6", 2),
+        ("21!/20!", 21),
+        ("33!/32!", 33),
+        ("0^0", 1),
+        ("5.0", 5),
+        ("2^126/2^125", 2),
     ];
     for &(input, expected) in cases {
         assert_eq!(value(input), Ok(expected), "{input}");
@@ -57,10 +83,10 @@ fn reports_errors() {
         ("sqrt(2)", MathError::NotExact),
         ("sqrt(-4)", MathError::Domain),
         ("cbrt(2)", MathError::NotExact),
-        ("21!", MathError::Factorial),
+        ("21!", MathError::Overflow),
         ("(-1)!", MathError::Factorial),
-        ("2^64", MathError::Exponent),
-        ("2^-1", MathError::Exponent),
+        ("2^64", MathError::Overflow),
+        ("2^-1", MathError::NotExact),
         ("9^9^9", MathError::Exponent),
         ("3037000500*3037000500", MathError::Overflow),
         ("9223372036854775807+1", MathError::Overflow),
@@ -79,10 +105,27 @@ fn reports_errors() {
         ("sqrt(4,9)", MathError::Arity),
         ("hello", MathError::Lex),
         ("0x8000000000000000", MathError::Lex),
-        ("(-9223372036854775807-1)%-1", MathError::Overflow),
         ("gcd(-9223372036854775807-1,0)", MathError::Overflow),
         ("lcm(-9223372036854775807-1,1)", MathError::Overflow),
         ("\u{661}\u{662}", MathError::Lex),
+        ("1/3", MathError::NotExact),
+        ("gcd(1/2,1)", MathError::NotExact),
+        ("(1/2)!", MathError::Factorial),
+        ("34!", MathError::Factorial),
+        ("0^-1", MathError::DivideByZero),
+        ("(-4)^(1/2)", MathError::Domain),
+        ("2^(1/2)", MathError::NotExact),
+        ("2^128", MathError::Exponent),
+        ("2^127", MathError::Overflow),
+        ("2^(1/128)", MathError::Exponent),
+        ("5.", MathError::Lex),
+        ("1.5.2", MathError::Syntax),
+        ("05.5", MathError::Lex),
+        ("0.1234567890123456789", MathError::Lex),
+        ("1.(", MathError::Lex),
+        ("1.5\u{bd}", MathError::Lex),
+        (".5\u{bd}", MathError::Lex),
+        ("0x1\u{bd}", MathError::Lex),
     ];
     for &(input, expected) in cases {
         assert_eq!(value(input), Err(expected), "{input}");

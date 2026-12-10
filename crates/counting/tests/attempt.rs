@@ -44,6 +44,9 @@ fn classifies_messages() {
         ("4 yay", true, false, val(4, false)),
         ("04", false, false, Attempt::Ignore),
         ("0", false, false, val(0, false)),
+        ("3.5+0.5", false, true, val(4, true)),
+        ("1.5*2 nice", true, true, val(3, true)),
+        ("7/2+1/2", false, true, val(4, true)),
     ];
     for &(content, talking, math, expected) in cases {
         assert_eq!(
