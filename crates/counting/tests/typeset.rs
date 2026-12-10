@@ -57,6 +57,14 @@ fn typesets_expressions() {
         ("$3!!$", r"\left(3!\right)!=720"),
         (r"\sqrt[\sqrt[3]{8}]{64}", r"\sqrt[{\sqrt[3]{8}}]{64}=8"),
         (r"\sqrt[[2]]{4}", r"\sqrt[{\left[2\right]}]{4}=2"),
+        (r"\log_2 256", r"\log_{2}\left(256\right)=8"),
+        (r"\lfloor\pi\rfloor", r"\left\lfloor \pi\right\rfloor=3"),
+        (r"\sin(\pi/6)*2", r"\sin\left(\frac{\pi}{6}\right)\cdot 2=1"),
+        (r"\left\{1\right\}", r"\left\{1\right\}=1"),
+        (r"e^{\ln 7}", r"e^{\left(\ln\left(7\right)\right)}=7"),
+        ("round(5/2)", r"\operatorname{round}\left(\frac{5}{2}\right)=3"),
+        (r"\lceil 7/2\rceil", r"\left\lceil \frac{7}{2}\right\rceil=4"),
+        (r"4*\arctan(1)/\pi", r"\frac{4\cdot \arctan\left(1\right)}{\pi}=1"),
     ];
     for (input, expected) in cases {
         let out = latex(input);

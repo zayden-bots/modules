@@ -3,6 +3,8 @@ use num_traits::{CheckedAdd, CheckedMul, CheckedSub};
 
 use super::MathError;
 
+pub(crate) const MAX_EXPONENT: u32 = 127;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Rational(Ratio<i128>);
 
@@ -25,6 +27,7 @@ fn exact_root(x: u128, n: u32) -> Result<u128, MathError> {
 
 impl Rational {
     pub(crate) const ONE: Self = Self(Ratio::new_raw(1, 1));
+    pub(crate) const ZERO: Self = Self(Ratio::new_raw(0, 1));
 
     const fn checked(ratio: Ratio<i128>) -> Result<Self, MathError> {
         if *ratio.denom() <= 0 || *ratio.numer() == i128::MIN {
@@ -135,6 +138,48 @@ impl Rational {
             i128::try_from(numer).ok().ok_or(MathError::Overflow)?,
             i128::try_from(denom).ok().ok_or(MathError::Overflow)?,
         )
+    }
+
+    pub(crate) fn pow(self, exp: Self) -> Result<Self, MathError> {
+        let p = u32::try_from(exp.numer().unsigned_abs())
+            .ok()
+            .filter(|&p| p <= MAX_EXPONENT)
+            .ok_or(MathError::Exponent)?;
+        let q = u32::try_from(exp.denom())
+            .ok()
+            .filter(|&q| q <= MAX_EXPONENT)
+            .ok_or(MathError::Exponent)?;
+        let base = if q > 1 { self.root(q)? } else { self };
+        let powered = base.pow_int(p)?;
+        if exp.is_negative() { powered.recip() } else { Ok(powered) }
+    }
+
+    pub(crate) const fn is_positive(self) -> bool {
+        self.numer() > 0
+    }
+
+    pub(crate) const fn is_zero(self) -> bool {
+        self.numer() == 0
+    }
+
+    pub(crate) fn floor(self) -> Result<Self, MathError> {
+        let whole = self
+            .numer()
+            .checked_div_euclid(self.denom())
+            .ok_or(MathError::Overflow)?;
+        Self::integer(whole)
+    }
+
+    pub(crate) fn ceil(self) -> Result<Self, MathError> {
+        let floor = self.floor()?;
+        let exact = self.numer().checked_rem_euclid(self.denom()) == Some(0);
+        if exact { Ok(floor) } else { floor.add(Self::ONE) }
+    }
+
+    pub(crate) fn round(self) -> Result<Self, MathError> {
+        let half = Self::new(1, 2)?;
+        let rounded = self.abs().add(half)?.floor()?;
+        if self.is_negative() { Ok(rounded.neg()) } else { Ok(rounded) }
     }
 
     pub(crate) fn to_i64(self) -> Result<i64, MathError> {

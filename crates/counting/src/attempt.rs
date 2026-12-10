@@ -142,7 +142,9 @@ pub fn classify(
     match math::evaluate(candidate) {
         Ok(e) => Attempt::Value(e),
         Err(MathError::TooComplex) => Attempt::Ignore,
-        Err(MathError::Syntax) if talking => retry_prefixes(candidate),
+        Err(MathError::Syntax | MathError::Irrational) if talking => {
+            retry_prefixes(candidate)
+        },
         Err(e) => Attempt::Error(e),
     }
 }

@@ -1,8 +1,11 @@
+mod bounds;
 mod eval;
 mod lex;
 mod parse;
 mod rational;
+mod transcendental;
 mod typeset;
+mod value;
 
 use self::eval::eval;
 use self::lex::{NumForm, Token, lex};
@@ -20,6 +23,8 @@ pub enum MathError {
     DivideByZero,
     #[error("not a whole number")]
     NotExact,
+    #[error("no exact value")]
+    Irrational,
     #[error("exponent out of range")]
     Exponent,
     #[error("factorial needs 0 to 33")]
@@ -74,7 +79,7 @@ pub fn evaluate(input: &str) -> Result<Evaluated, MathError> {
         return Err(MathError::TooComplex);
     }
     let expr = parse(&tokens)?;
-    let value = eval(&expr)?.to_i64()?;
+    let value = eval(&expr)?.rational()?.to_i64()?;
     let used_math =
         !matches!(tokens.as_slice(), [Token::Num { form: NumForm::Int(_), .. }]);
     Ok(Evaluated { value, expr: used_math.then_some(Expression(expr)) })

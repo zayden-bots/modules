@@ -64,6 +64,11 @@ fn classifies_messages() {
         ("3.5+0.5", false, true, val(4, true)),
         ("1.5*2 nice", true, true, val(3, true)),
         ("7/2+1/2", false, true, val(4, true)),
+        ("5 e", false, true, Want::Error(MathError::Syntax)),
+        ("5 e", true, true, val(5, false)),
+        (r"\log_2 256", false, true, val(8, true)),
+        ("log 10 minutes left", true, true, Want::Ignore),
+        ("7 - e", true, true, val(7, false)),
     ];
     for (content, talking, math, expected) in cases {
         assert_eq!(

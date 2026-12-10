@@ -1,4 +1,4 @@
-use super::lex::{Func, NumForm};
+use super::lex::{Const, Func, NumForm};
 use super::parse::{BinOp, Delim, Expr};
 
 fn wrapped(out: &mut String, expr: &Expr) {
@@ -79,6 +79,21 @@ fn write_call(out: &mut String, func: Func, args: &[Expr]) {
         Func::Max => ("\\max(", ")"),
         Func::Gcd => ("\\gcd(", ")"),
         Func::Lcm => ("\\operatorname{lcm}(", ")"),
+        Func::Floor => ("\\left\\lfloor ", "\\right\\rfloor"),
+        Func::Ceil => ("\\left\\lceil ", "\\right\\rceil"),
+        Func::Round => ("\\operatorname{round}\\left(", "\\right)"),
+        Func::Log => ("\\log\\left(", "\\right)"),
+        Func::Ln => ("\\ln\\left(", "\\right)"),
+        Func::Exp => ("\\exp\\left(", "\\right)"),
+        Func::Sin => ("\\sin\\left(", "\\right)"),
+        Func::Cos => ("\\cos\\left(", "\\right)"),
+        Func::Tan => ("\\tan\\left(", "\\right)"),
+        Func::Asin => ("\\arcsin\\left(", "\\right)"),
+        Func::Acos => ("\\arccos\\left(", "\\right)"),
+        Func::Atan => ("\\arctan\\left(", "\\right)"),
+        Func::Sinh => ("\\sinh\\left(", "\\right)"),
+        Func::Cosh => ("\\cosh\\left(", "\\right)"),
+        Func::Tanh => ("\\tanh\\left(", "\\right)"),
     };
     out.push_str(open);
     write_args(out, args);
@@ -135,6 +150,7 @@ fn write_signed(out: &mut String, sign: char, inner: &Expr) {
 fn write_group(out: &mut String, delim: Delim, inner: &Expr) {
     let (open, close) = match delim {
         Delim::Bracket => ("\\left[", "\\right]"),
+        Delim::Curly => ("\\left\\{", "\\right\\}"),
         Delim::Paren | Delim::Brace => ("\\left(", "\\right)"),
     };
     out.push_str(open);
@@ -155,8 +171,25 @@ fn write_root(out: &mut String, index: Option<&Expr>, radicand: &Expr) {
     out.push('}');
 }
 
+fn write_log(out: &mut String, base: Option<&Expr>, arg: &Expr) {
+    out.push_str("\\log");
+    if let Some(base) = base {
+        out.push_str("_{");
+        if let Expr::Group { delim: Delim::Brace, inner } = base {
+            write(out, inner);
+        } else {
+            write(out, base);
+        }
+        out.push('}');
+    }
+    wrapped(out, arg);
+}
+
 fn write(out: &mut String, expr: &Expr) {
     match expr {
+        Expr::Const(Const::Pi) => out.push_str("\\pi"),
+        Expr::Const(Const::E) => out.push('e'),
+        Expr::Log { base, arg } => write_log(out, base.as_deref(), arg),
         Expr::Num { form, .. } => write_form(out, *form),
         Expr::Pos(inner) => write_signed(out, '+', inner),
         Expr::Neg(inner) => write_signed(out, '-', inner),

@@ -248,6 +248,91 @@ fn evaluates_latex() {
 }
 
 #[test]
+fn evaluates_functions() {
+    let cases: &[(&str, i64)] = &[
+        (r"\left(\log_2 256\right)\cdot 5 + 1", 41),
+        (r"$\log_{10} 1000$", 3),
+        ("log(100)", 2),
+        ("log_4(8) * 2", 3),
+        (r"\log_{1/2} 8", -3),
+        ("ln(e^5)", 5),
+        (r"e^{\ln 7}", 7),
+        ("exp(ln(3))", 3),
+        (r"\ln 2 + \ln 3 - \ln 6", 0),
+        (r"\ln 8 / \ln 2", 3),
+        (r"2\cdot\sin(\pi/6)", 1),
+        (r"\cos\pi", -1),
+        ("tan(pi/4)", 1),
+        (r"\sin(\pi)", 0),
+        (r"6*\arcsin(1/2)/\pi", 1),
+        (r"4*\arctan(1)/\pi", 1),
+        (r"4*\cosh(\ln 2)", 5),
+        (r"\sinh(0)", 0),
+        (r"3*\arccos(1/2)/\pi", 1),
+        ("\u{3c0}/pi", 1),
+        (r"\mathrm{e}/e", 1),
+        (r"\operatorname{floor}(7/2)", 3),
+        (r"\lfloor \pi \rfloor", 3),
+        ("floor(e^3)", 20),
+        ("floor(e^-1)", 0),
+        ("ceil(7/2)", 4),
+        ("round(5/2)", 3),
+        ("round(-5/2)", -3),
+        (r"\left\lceil 2\cdot\pi \right\rceil", 7),
+        (r"\left\{3+4\right\}\cdot 2", 14),
+        (r"\left\{5\right\}", 5),
+        ("e-e", 0),
+        ("pi^0", 1),
+    ];
+    for &(input, expected) in cases {
+        assert_eq!(value(input), Ok(expected), "{input}");
+    }
+}
+
+#[test]
+fn reports_function_errors() {
+    let cases: &[(&str, MathError)] = &[
+        ("sin(1)", MathError::Irrational),
+        ("pi+1", MathError::Irrational),
+        ("log_2(3)", MathError::Irrational),
+        ("e*pi", MathError::Irrational),
+        ("pi", MathError::Irrational),
+        ("-e", MathError::Irrational),
+        ("log(0)", MathError::Domain),
+        ("ln(-1)", MathError::Domain),
+        ("log_1(5)", MathError::Domain),
+        ("log 10", MathError::Syntax),
+        ("sin pi", MathError::Syntax),
+        ("tan(pi/2)", MathError::Domain),
+        ("arcsin(2)", MathError::Domain),
+        (r"\log_2", MathError::Syntax),
+        ("2_3", MathError::Syntax),
+        ("sin(2,3)", MathError::Arity),
+        ("floor(1,2)", MathError::Arity),
+        (r"\_", MathError::Lex),
+        (r"\mathrm{x}", MathError::Lex),
+    ];
+    for &(input, expected) in cases {
+        assert_eq!(value(input), Err(expected), "{input}");
+    }
+}
+
+#[test]
+fn rejects_function_bombs() {
+    let nested_ln = format!("{}2", r"\ln ".repeat(17));
+    assert_eq!(value(&nested_ln), Err(MathError::TooComplex));
+    let nested_sin = format!("{}1{}", "sin(".repeat(17), ")".repeat(17));
+    assert_eq!(value(&nested_sin), Err(MathError::TooComplex));
+    let nested_sin = format!("{}0{}", "sin(".repeat(16), ")".repeat(16));
+    assert_eq!(value(&nested_sin), Ok(0));
+    let nested_ln = format!("{}1", r"\ln ".repeat(16));
+    assert_eq!(value(&nested_ln), Err(MathError::Domain));
+    assert_eq!(value("e^{9999999999}"), Err(MathError::Irrational));
+    assert!(value("floor(e^{200})").is_err());
+    assert!(value("e^{2^62}^{4}").is_err());
+}
+
+#[test]
 fn reports_latex_errors() {
     let cases: &[(&str, MathError)] = &[
         (r"\foo", MathError::Lex),
@@ -272,7 +357,6 @@ fn reports_latex_errors() {
         (r"\(5", MathError::Lex),
         ("5$", MathError::Lex),
         (r"\left5", MathError::Lex),
-        (r"\left\{5\right\}", MathError::Lex),
         ("|3", MathError::Syntax),
         (r"\lvert 3|", MathError::Syntax),
         ("3|", MathError::Syntax),

@@ -14,6 +14,47 @@ pub(super) enum Func {
     Max,
     Gcd,
     Lcm,
+    Log,
+    Ln,
+    Exp,
+    Sin,
+    Cos,
+    Tan,
+    Asin,
+    Acos,
+    Atan,
+    Sinh,
+    Cosh,
+    Tanh,
+    Floor,
+    Ceil,
+    Round,
+}
+
+impl Func {
+    pub(super) const fn is_prefix(self) -> bool {
+        matches!(
+            self,
+            Self::Log
+                | Self::Ln
+                | Self::Exp
+                | Self::Sin
+                | Self::Cos
+                | Self::Tan
+                | Self::Asin
+                | Self::Acos
+                | Self::Atan
+                | Self::Sinh
+                | Self::Cosh
+                | Self::Tanh
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Const {
+    Pi,
+    E,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +89,7 @@ pub(super) enum Token {
     RBracket,
     Comma,
     Func(Func),
+    Command(Func),
     LBrace,
     RBrace,
     Bar,
@@ -55,6 +97,14 @@ pub(super) enum Token {
     RVert,
     Frac,
     Root,
+    Const(Const),
+    Underscore,
+    LCurly,
+    RCurly,
+    LFloor,
+    RFloor,
+    LCeil,
+    RCeil,
 }
 
 type Chars<'a> = Peekable<CharIndices<'a>>;
@@ -245,6 +295,21 @@ fn func_word(word: &str) -> Option<Func> {
         "max" => Some(Func::Max),
         "gcd" => Some(Func::Gcd),
         "lcm" => Some(Func::Lcm),
+        "log" => Some(Func::Log),
+        "ln" => Some(Func::Ln),
+        "exp" => Some(Func::Exp),
+        "sin" => Some(Func::Sin),
+        "cos" => Some(Func::Cos),
+        "tan" => Some(Func::Tan),
+        "asin" | "arcsin" => Some(Func::Asin),
+        "acos" | "arccos" => Some(Func::Acos),
+        "atan" | "arctan" => Some(Func::Atan),
+        "sinh" => Some(Func::Sinh),
+        "cosh" => Some(Func::Cosh),
+        "tanh" => Some(Func::Tanh),
+        "floor" => Some(Func::Floor),
+        "ceil" => Some(Func::Ceil),
+        "round" => Some(Func::Round),
         _ => None,
     }
 }
@@ -257,6 +322,8 @@ fn lex_word(first: char, chars: &mut Chars<'_>) -> Option<Token> {
     match word.as_str() {
         "x" => Some(Token::Star),
         "mod" => Some(Token::Percent),
+        "pi" => Some(Token::Const(Const::Pi)),
+        "e" => Some(Token::Const(Const::E)),
         word => func_word(word).map(Token::Func),
     }
 }
@@ -272,13 +339,18 @@ fn operator_name(rest: &str) -> Option<(Func, usize)> {
 }
 
 fn delimiter_follows(rest: &str) -> bool {
+    const COMMANDS: [&str; 6] =
+        ["\\lvert", "\\rvert", "\\lfloor", "\\rfloor", "\\lceil", "\\rceil"];
     let rest = rest.trim_start();
-    let vert = ["\\lvert", "\\rvert"].iter().any(|d| {
+    let command = COMMANDS.iter().any(|d| {
         rest.strip_prefix(d).is_some_and(|after| {
             !after.starts_with(|c: char| c.is_ascii_alphabetic())
         })
     });
-    vert || rest.starts_with(['(', ')', '[', ']', '|'])
+    command
+        || rest.starts_with("\\{")
+        || rest.starts_with("\\}")
+        || rest.starts_with(['(', ')', '[', ']', '|'])
 }
 
 struct FracSlot {
@@ -425,11 +497,28 @@ impl<'a> Lexer<'a> {
             "div" => Some(Token::Slash),
             "lvert" => Some(Token::LVert),
             "rvert" => Some(Token::RVert),
-            "min" | "max" | "gcd" => func_word(name).map(Token::Func),
+            "min" | "max" | "gcd" | "log" | "ln" | "exp" | "sin" | "cos" | "tan"
+            | "arcsin" | "arccos" | "arctan" | "sinh" | "cosh" | "tanh" => {
+                func_word(name).map(Token::Command)
+            },
+            "pi" => Some(Token::Const(Const::Pi)),
+            "mathrm" => {
+                if !self.rest(end).starts_with("{e}") {
+                    return None;
+                }
+                self.advance_to(end + 3);
+                Some(Token::Const(Const::E))
+            },
+            "lfloor" => Some(Token::LFloor),
+            "rfloor" => Some(Token::RFloor),
+            "lceil" => Some(Token::LCeil),
+            "rceil" => Some(Token::RCeil),
+            "{" => Some(Token::LCurly),
+            "}" => Some(Token::RCurly),
             "operatorname" => {
                 let (func, len) = operator_name(self.rest(end))?;
                 self.advance_to(end + len);
-                Some(Token::Func(func))
+                Some(Token::Command(func))
             },
             _ => None,
         }
@@ -460,6 +549,8 @@ impl<'a> Lexer<'a> {
             '|' if self.chars.peek().is_some_and(|&(_, n)| n == '|') => None,
             '|' => Some(Token::Bar),
             ',' => Some(Token::Comma),
+            '_' => Some(Token::Underscore),
+            '\u{3c0}' => Some(Token::Const(Const::Pi)),
             '\\' => self.command(i),
             '0'..='9' => lex_number(c, &mut self.chars),
             '.' if self.chars.peek().is_some_and(|&(_, n)| n.is_ascii_digit())

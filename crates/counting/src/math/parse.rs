@@ -1,4 +1,4 @@
-use super::lex::{Func, NumForm, Token};
+use super::lex::{Const, Func, NumForm, Token};
 use super::rational::Rational;
 use super::{MAX_DEPTH, MathError};
 
@@ -7,6 +7,7 @@ pub(super) enum Delim {
     Paren,
     Bracket,
     Brace,
+    Curly,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,6 +21,8 @@ pub(super) enum Expr {
     Factorial(Box<Self>),
     Call { func: Func, args: Vec<Self> },
     Root { index: Option<Box<Self>>, radicand: Box<Self> },
+    Const(Const),
+    Log { base: Option<Box<Self>>, arg: Box<Self> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +89,48 @@ impl Parser<'_> {
     }
 
     fn call(&mut self, func: Func, depth: usize) -> Result<Expr, MathError> {
+        Ok(Expr::Call { func, args: self.args(depth)? })
+    }
+
+    fn prefix(
+        &mut self,
+        func: Func,
+        depth: usize,
+        bare: bool,
+    ) -> Result<Expr, MathError> {
+        let inner = depth + 1;
+        if inner > MAX_DEPTH {
+            return Err(MathError::TooComplex);
+        }
+        let has_base = func == Func::Log
+            && self.tokens.get(self.pos) == Some(&Token::Underscore);
+        let base = if has_base {
+            self.pos += 1;
+            Some(Box::new(self.expr(51, inner)?))
+        } else {
+            None
+        };
+        let arg = if matches!(
+            self.tokens.get(self.pos),
+            Some(Token::LParen | Token::LBracket | Token::LBrace)
+        ) {
+            let args = self.args(depth)?;
+            let Ok([arg]) = <[Expr; 1]>::try_from(args) else {
+                return Err(MathError::Arity);
+            };
+            arg
+        } else if bare {
+            self.expr(30, inner)?
+        } else {
+            return Err(MathError::Syntax);
+        };
+        if func == Func::Log {
+            return Ok(Expr::Log { base, arg: Box::new(arg) });
+        }
+        Ok(Expr::Call { func, args: vec![arg] })
+    }
+
+    fn args(&mut self, depth: usize) -> Result<Vec<Expr>, MathError> {
         let Some(open @ (Token::LParen | Token::LBracket | Token::LBrace)) =
             self.next()
         else {
@@ -105,7 +150,7 @@ impl Parser<'_> {
                 _ => return Err(MathError::Syntax),
             }
         }
-        Ok(Expr::Call { func, args })
+        Ok(args)
     }
 
     fn expr(&mut self, min_bp: u8, depth: usize) -> Result<Expr, MathError> {
@@ -142,8 +187,31 @@ impl Parser<'_> {
                 let radicand = Box::new(self.brace_arg(depth)?);
                 Expr::Root { index, radicand }
             },
-            Token::Func(func) => self.call(func, depth)?,
-            Token::Star
+            Token::Const(c) => Expr::Const(c),
+            Token::Command(func) if func.is_prefix() => {
+                self.prefix(func, depth, true)?
+            },
+            Token::Func(func) if func.is_prefix() => {
+                self.prefix(func, depth, false)?
+            },
+            Token::Func(func) | Token::Command(func) => self.call(func, depth)?,
+            Token::LCurly => Expr::Group {
+                delim: Delim::Curly,
+                inner: Box::new(self.group(Token::RCurly, depth)?),
+            },
+            Token::LFloor => Expr::Call {
+                func: Func::Floor,
+                args: vec![self.group(Token::RFloor, depth)?],
+            },
+            Token::LCeil => Expr::Call {
+                func: Func::Ceil,
+                args: vec![self.group(Token::RCeil, depth)?],
+            },
+            Token::Underscore
+            | Token::RCurly
+            | Token::RFloor
+            | Token::RCeil
+            | Token::Star
             | Token::Slash
             | Token::Percent
             | Token::Caret
@@ -171,13 +239,22 @@ impl Parser<'_> {
                 | Token::RBracket
                 | Token::Comma
                 | Token::Func(_)
+                | Token::Command(_)
                 | Token::LBrace
                 | Token::RBrace
                 | Token::Bar
                 | Token::LVert
                 | Token::RVert
                 | Token::Frac
-                | Token::Root => break,
+                | Token::Root
+                | Token::Const(_)
+                | Token::Underscore
+                | Token::LCurly
+                | Token::RCurly
+                | Token::LFloor
+                | Token::RFloor
+                | Token::LCeil
+                | Token::RCeil => break,
             };
             if lbp < min_bp {
                 break;
