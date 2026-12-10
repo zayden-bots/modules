@@ -7,8 +7,8 @@ use self::eval::eval;
 use self::lex::{Token, lex};
 use self::parse::parse;
 
-pub const MAX_INPUT_BYTES: usize = 120;
-pub const MAX_TOKENS: usize = 64;
+pub const MAX_INPUT_BYTES: usize = 200;
+pub const MAX_TOKENS: usize = 96;
 pub const MAX_DEPTH: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -64,6 +64,8 @@ pub fn evaluate(input: &str) -> Result<Evaluated, MathError> {
 pub fn clean_prefix_len(input: &str) -> usize {
     match lex(input) {
         Ok(_) => input.len(),
-        Err(offset) => offset,
+        Err(offset) => input.get(..offset).map_or(0, |prefix| {
+            prefix.trim_end_matches(|c: char| !c.is_whitespace()).len()
+        }),
     }
 }

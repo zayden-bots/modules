@@ -8,6 +8,7 @@ pub(super) enum Expr {
     Binary { op: BinOp, lhs: Box<Self>, rhs: Box<Self> },
     Factorial(Box<Self>),
     Call { func: Func, args: Vec<Self> },
+    Root { index: Option<Box<Self>>, radicand: Box<Self> },
 }
 
 #[derive(Clone, Copy)]
@@ -21,7 +22,13 @@ pub(super) enum BinOp {
 }
 
 const fn closer_for(open: Token) -> Token {
-    if matches!(open, Token::LParen) { Token::RParen } else { Token::RBracket }
+    if matches!(open, Token::LBracket) {
+        Token::RBracket
+    } else if matches!(open, Token::LBrace) {
+        Token::RBrace
+    } else {
+        Token::RParen
+    }
 }
 
 struct Parser<'a> {
@@ -38,8 +45,29 @@ impl Parser<'_> {
         token
     }
 
+    fn group(&mut self, close: Token, depth: usize) -> Result<Expr, MathError> {
+        let depth = depth + 1;
+        if depth > MAX_DEPTH {
+            return Err(MathError::TooComplex);
+        }
+        let inner = self.expr(0, depth)?;
+        if self.next() != Some(close) {
+            return Err(MathError::Syntax);
+        }
+        Ok(inner)
+    }
+
+    fn brace_arg(&mut self, depth: usize) -> Result<Expr, MathError> {
+        if self.next() != Some(Token::LBrace) {
+            return Err(MathError::Syntax);
+        }
+        self.group(Token::RBrace, depth)
+    }
+
     fn call(&mut self, func: Func, depth: usize) -> Result<Expr, MathError> {
-        let Some(open @ (Token::LParen | Token::LBracket)) = self.next() else {
+        let Some(open @ (Token::LParen | Token::LBracket | Token::LBrace)) =
+            self.next()
+        else {
             return Err(MathError::Syntax);
         };
         let depth = depth + 1;
@@ -64,16 +92,35 @@ impl Parser<'_> {
             Token::Num { value, .. } => Expr::Num(value),
             Token::Plus => self.expr(30, depth)?,
             Token::Minus => Expr::Neg(Box::new(self.expr(30, depth)?)),
-            open @ (Token::LParen | Token::LBracket) => {
-                let depth = depth + 1;
-                if depth > MAX_DEPTH {
-                    return Err(MathError::TooComplex);
+            open @ (Token::LParen | Token::LBracket | Token::LBrace) => {
+                self.group(closer_for(open), depth)?
+            },
+            Token::Bar => Expr::Call {
+                func: Func::Abs,
+                args: vec![self.group(Token::Bar, depth)?],
+            },
+            Token::LVert => Expr::Call {
+                func: Func::Abs,
+                args: vec![self.group(Token::RVert, depth)?],
+            },
+            Token::Frac => {
+                let lhs = self.brace_arg(depth)?;
+                let rhs = self.brace_arg(depth)?;
+                Expr::Binary {
+                    op: BinOp::Div,
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
                 }
-                let inner = self.expr(0, depth)?;
-                if self.next() != Some(closer_for(open)) {
-                    return Err(MathError::Syntax);
-                }
-                inner
+            },
+            Token::Root => {
+                let index = if self.tokens.get(self.pos) == Some(&Token::LBracket) {
+                    self.pos += 1;
+                    Some(Box::new(self.group(Token::RBracket, depth)?))
+                } else {
+                    None
+                };
+                let radicand = Box::new(self.brace_arg(depth)?);
+                Expr::Root { index, radicand }
             },
             Token::Func(func) => self.call(func, depth)?,
             Token::Star
@@ -83,6 +130,8 @@ impl Parser<'_> {
             | Token::Bang
             | Token::RParen
             | Token::RBracket
+            | Token::RBrace
+            | Token::RVert
             | Token::Comma => return Err(MathError::Syntax),
         };
 
@@ -101,7 +150,14 @@ impl Parser<'_> {
                 | Token::LBracket
                 | Token::RBracket
                 | Token::Comma
-                | Token::Func(_) => break,
+                | Token::Func(_)
+                | Token::LBrace
+                | Token::RBrace
+                | Token::Bar
+                | Token::LVert
+                | Token::RVert
+                | Token::Frac
+                | Token::Root => break,
             };
             if lbp < min_bp {
                 break;

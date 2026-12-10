@@ -36,6 +36,13 @@ pub(super) enum Token {
     RBracket,
     Comma,
     Func(Func),
+    LBrace,
+    RBrace,
+    Bar,
+    LVert,
+    RVert,
+    Frac,
+    Root,
 }
 
 type Chars<'a> = Peekable<CharIndices<'a>>;
@@ -82,16 +89,32 @@ fn next_vulgar(chars: &mut Chars<'_>) -> Option<Rational> {
     Some(value)
 }
 
-fn has_repeat(chars: &Chars<'_>) -> bool {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Repeat {
+    Paren,
+    Overline,
+}
+
+fn repeat_form(chars: &Chars<'_>) -> Option<Repeat> {
     let mut ahead = chars.clone();
-    if ahead.next().map(|(_, c)| c) != Some('(') {
-        return false;
-    }
+    let form = match ahead.next()?.1 {
+        '(' => Repeat::Paren,
+        '\\' => {
+            for expected in "overline{".chars() {
+                if ahead.next()?.1 != expected {
+                    return None;
+                }
+            }
+            Repeat::Overline
+        },
+        _ => return None,
+    };
     let mut digits = 0_usize;
     while ahead.next_if(|&(_, d)| d.is_ascii_digit()).is_some() {
         digits += 1;
     }
-    digits > 0 && ahead.next().map(|(_, c)| c) == Some(')')
+    let closer = if form == Repeat::Paren { ')' } else { '}' };
+    (digits > 0 && ahead.next().map(|(_, c)| c) == Some(closer)).then_some(form)
 }
 
 fn has_fraction(chars: &Chars<'_>) -> bool {
@@ -99,7 +122,8 @@ fn has_fraction(chars: &Chars<'_>) -> bool {
     if ahead.next().map(|(_, c)| c) != Some('.') {
         return false;
     }
-    ahead.peek().is_some_and(|&(_, c)| c.is_ascii_digit()) || has_repeat(&ahead)
+    ahead.peek().is_some_and(|&(_, c)| c.is_ascii_digit())
+        || repeat_form(&ahead).is_some()
 }
 
 const fn pow10(exp: u32) -> Option<i128> {
@@ -116,8 +140,10 @@ fn lex_fraction(chars: &mut Chars<'_>) -> Option<Rational> {
         }
     }
     let (mut repeat, mut long) = (0_i128, 0_u32);
-    if has_repeat(chars) {
-        chars.next();
+    if let Some(form) = repeat_form(chars) {
+        for _ in 0..if form == Repeat::Paren { 1 } else { 10 } {
+            chars.next();
+        }
         while let Some((_, d)) = chars.next_if(|&(_, d)| d.is_ascii_digit()) {
             repeat = push_decimal(repeat, d)?;
             long += 1;
@@ -183,6 +209,19 @@ fn lex_number(first: char, chars: &mut Chars<'_>) -> Option<Token> {
     Some(Token::Num { value: whole, plain: true })
 }
 
+fn func_word(word: &str) -> Option<Func> {
+    match word {
+        "sqrt" => Some(Func::Sqrt),
+        "cbrt" => Some(Func::Cbrt),
+        "abs" => Some(Func::Abs),
+        "min" => Some(Func::Min),
+        "max" => Some(Func::Max),
+        "gcd" => Some(Func::Gcd),
+        "lcm" => Some(Func::Lcm),
+        _ => None,
+    }
+}
+
 fn lex_word(first: char, chars: &mut Chars<'_>) -> Option<Token> {
     let mut word = String::from(first.to_ascii_lowercase());
     while let Some((_, c)) = chars.next_if(|&(_, c)| c.is_ascii_alphabetic()) {
@@ -191,30 +230,189 @@ fn lex_word(first: char, chars: &mut Chars<'_>) -> Option<Token> {
     match word.as_str() {
         "x" => Some(Token::Star),
         "mod" => Some(Token::Percent),
-        "sqrt" => Some(Token::Func(Func::Sqrt)),
-        "cbrt" => Some(Token::Func(Func::Cbrt)),
-        "abs" => Some(Token::Func(Func::Abs)),
-        "min" => Some(Token::Func(Func::Min)),
-        "max" => Some(Token::Func(Func::Max)),
-        "gcd" => Some(Token::Func(Func::Gcd)),
-        "lcm" => Some(Token::Func(Func::Lcm)),
-        _ => None,
+        word => func_word(word).map(Token::Func),
     }
 }
 
-pub(super) fn lex(input: &str) -> Result<Vec<Token>, usize> {
-    let mut tokens = Vec::new();
-    let mut chars = input.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
-        let token = match c {
-            c if c.is_whitespace() => continue,
+fn operator_name(rest: &str) -> Option<(Func, usize)> {
+    let body = rest.strip_prefix('{')?;
+    let letters = body.bytes().take_while(u8::is_ascii_alphabetic).count();
+    if letters == 0 || !body.get(letters..)?.starts_with('}') {
+        return None;
+    }
+    let func = func_word(&body.get(..letters)?.to_ascii_lowercase())?;
+    Some((func, letters + 2))
+}
+
+fn delimiter_follows(rest: &str) -> bool {
+    let rest = rest.trim_start();
+    let vert = ["\\lvert", "\\rvert"].iter().any(|d| {
+        rest.strip_prefix(d).is_some_and(|after| {
+            !after.starts_with(|c: char| c.is_ascii_alphabetic())
+        })
+    });
+    vert || rest.starts_with(['(', ')', '[', ']', '|'])
+}
+
+struct FracSlot {
+    depth: usize,
+    remaining: u8,
+}
+
+struct Lexer<'a> {
+    src: &'a str,
+    chars: Chars<'a>,
+    tokens: Vec<Token>,
+    brace_depth: usize,
+    frac_slots: Vec<FracSlot>,
+}
+
+impl<'a> Lexer<'a> {
+    fn new(src: &'a str, start: usize) -> Self {
+        let mut lexer = Self {
+            src,
+            chars: src.char_indices().peekable(),
+            tokens: Vec::new(),
+            brace_depth: 0,
+            frac_slots: Vec::new(),
+        };
+        lexer.advance_to(start);
+        lexer
+    }
+
+    fn rest(&self, offset: usize) -> &'a str {
+        self.src.get(offset..).unwrap_or_default()
+    }
+
+    fn advance_to(&mut self, offset: usize) {
+        while self.chars.next_if(|&(j, _)| j < offset).is_some() {}
+    }
+
+    fn command_name(&self, i: usize) -> &'a str {
+        let rest = self.rest(i + 1);
+        let letters = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
+        let len = if letters > 0 {
+            letters
+        } else {
+            rest.chars().next().map_or(0, char::len_utf8)
+        };
+        rest.get(..len).unwrap_or_default()
+    }
+
+    fn star_follows(&mut self) -> bool {
+        let Some(&(j, c)) = self.chars.peek() else {
+            return false;
+        };
+        if c == '*' {
+            self.chars.next();
+            return true;
+        }
+        if self.rest(j).starts_with("\\*") {
+            self.advance_to(j + 2);
+            return true;
+        }
+        false
+    }
+
+    fn star(&mut self) -> Token {
+        if self.star_follows() { Token::Caret } else { Token::Star }
+    }
+
+    fn skip(&mut self, i: usize, c: char) -> Result<bool, usize> {
+        if c.is_whitespace() {
+            self.chars.next();
+            return Ok(true);
+        }
+        if c != '\\' {
+            return Ok(false);
+        }
+        let name = self.command_name(i);
+        let end = i + 1 + name.len();
+        match name {
+            "quad" | "qquad" | "," | ";" | ":" | "!" | " " => {},
+            "left" | "right" => {
+                if !delimiter_follows(self.rest(end)) {
+                    return Err(i);
+                }
+            },
+            _ => return Ok(false),
+        }
+        self.advance_to(end);
+        Ok(true)
+    }
+
+    fn slot_digit(&mut self, c: char) -> bool {
+        let Some(slot) = self.frac_slots.last_mut() else {
+            return false;
+        };
+        if slot.depth != self.brace_depth || slot.remaining == 0 {
+            return false;
+        }
+        let Some(value) =
+            c.to_digit(10).and_then(|d| Rational::integer(i128::from(d)).ok())
+        else {
+            if c != '{' {
+                self.frac_slots.pop();
+            }
+            return false;
+        };
+        slot.remaining = slot.remaining.saturating_sub(1);
+        if slot.remaining == 0 {
+            self.frac_slots.pop();
+        }
+        self.chars.next();
+        self.tokens.push(Token::LBrace);
+        self.tokens.push(Token::Num { value, plain: false });
+        self.tokens.push(Token::RBrace);
+        true
+    }
+
+    fn close_brace(&mut self) {
+        if self.brace_depth == 0 {
+            return;
+        }
+        self.brace_depth -= 1;
+        if let Some(slot) = self.frac_slots.last_mut()
+            && slot.depth == self.brace_depth
+        {
+            slot.remaining = slot.remaining.saturating_sub(1);
+            if slot.remaining == 0 {
+                self.frac_slots.pop();
+            }
+        }
+    }
+
+    fn command(&mut self, i: usize) -> Option<Token> {
+        let name = self.command_name(i);
+        let end = i + 1 + name.len();
+        self.advance_to(end);
+        match name {
+            "frac" | "dfrac" | "tfrac" => {
+                let depth = self.brace_depth;
+                self.frac_slots.push(FracSlot { depth, remaining: 2 });
+                Some(Token::Frac)
+            },
+            "sqrt" => Some(Token::Root),
+            "cdot" | "times" => Some(Token::Star),
+            "*" => Some(self.star()),
+            "div" => Some(Token::Slash),
+            "lvert" => Some(Token::LVert),
+            "rvert" => Some(Token::RVert),
+            "min" | "max" | "gcd" => func_word(name).map(Token::Func),
+            "operatorname" => {
+                let (func, len) = operator_name(self.rest(end))?;
+                self.advance_to(end + len);
+                Some(Token::Func(func))
+            },
+            _ => None,
+        }
+    }
+
+    fn token(&mut self, i: usize, c: char) -> Option<Token> {
+        match c {
             '+' => Some(Token::Plus),
             '-' => Some(Token::Minus),
-            '*' => Some(if chars.next_if(|&(_, n)| n == '*').is_some() {
-                Token::Caret
-            } else {
-                Token::Star
-            }),
+            '*' => Some(self.star()),
             '\u{d7}' | '\u{b7}' => Some(Token::Star),
             '/' | '\u{f7}' => Some(Token::Slash),
             '%' => Some(Token::Percent),
@@ -224,17 +422,65 @@ pub(super) fn lex(input: &str) -> Result<Vec<Token>, usize> {
             ')' => Some(Token::RParen),
             '[' => Some(Token::LBracket),
             ']' => Some(Token::RBracket),
+            '{' => {
+                self.brace_depth += 1;
+                Some(Token::LBrace)
+            },
+            '}' => {
+                self.close_brace();
+                Some(Token::RBrace)
+            },
+            '|' if self.chars.peek().is_some_and(|&(_, n)| n == '|') => None,
+            '|' => Some(Token::Bar),
             ',' => Some(Token::Comma),
-            '0'..='9' => lex_number(c, &mut chars),
-            '.' if chars.peek().is_some_and(|&(_, n)| n.is_ascii_digit()) => {
-                lex_fraction(&mut chars)
-                    .filter(|_| next_vulgar(&mut chars).is_none())
+            '\\' => self.command(i),
+            '0'..='9' => lex_number(c, &mut self.chars),
+            '.' if self.chars.peek().is_some_and(|&(_, n)| n.is_ascii_digit())
+                || repeat_form(&self.chars).is_some() =>
+            {
+                lex_fraction(&mut self.chars)
+                    .filter(|_| next_vulgar(&mut self.chars).is_none())
                     .map(|value| Token::Num { value, plain: false })
             },
-            c if c.is_ascii_alphabetic() => lex_word(c, &mut chars),
+            c if c.is_ascii_alphabetic() => lex_word(c, &mut self.chars),
             _ => vulgar(c).map(|value| Token::Num { value, plain: false }),
-        };
-        tokens.push(token.ok_or(i)?);
+        }
+    }
+
+    fn run(mut self) -> Result<Vec<Token>, usize> {
+        while let Some(&(i, c)) = self.chars.peek() {
+            if self.skip(i, c)? || self.slot_digit(c) {
+                continue;
+            }
+            self.chars.next();
+            let token = self.token(i, c).ok_or(i)?;
+            self.tokens.push(token);
+        }
+        Ok(self.tokens)
+    }
+}
+
+const WRAPPERS: [(&str, &str); 4] =
+    [("$$", "$$"), ("$", "$"), ("\\(", "\\)"), ("\\[", "\\]")];
+
+pub(super) fn lex(input: &str) -> Result<Vec<Token>, usize> {
+    let start = input.len() - input.trim_start().len();
+    let body = input.get(start..).unwrap_or_default();
+    let Some(&(opener, closer)) = WRAPPERS.iter().find(|(o, _)| body.starts_with(o))
+    else {
+        return Lexer::new(input, 0).run();
+    };
+    let inner_start = start + opener.len();
+    let found =
+        input.get(inner_start..).and_then(|s| s.find(closer)).ok_or(start)?;
+    let inner_end = inner_start + found;
+    let src = input.get(..inner_end).ok_or(start)?;
+    let tokens = Lexer::new(src, inner_start).run().or(Err(start))?;
+    let after = inner_end + closer.len();
+    let tail = input.get(after..).unwrap_or_default();
+    if let Some((offset, _)) = tail.char_indices().find(|(_, c)| !c.is_whitespace())
+    {
+        return Err(after + offset);
     }
     Ok(tokens)
 }

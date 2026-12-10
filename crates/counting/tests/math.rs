@@ -138,8 +138,13 @@ fn rejects_bombs() {
     assert_eq!(value(&nested(17)), Err(MathError::TooComplex));
     assert_eq!(value(&nested(16)), Ok(1));
     assert_eq!(value(&"1+".repeat(60).add_one()), Err(MathError::TooComplex));
-    let many_tokens = format!("{}1", "1+".repeat(32));
+    let many_tokens = format!("{}1", "1+".repeat(48));
     assert_eq!(value(&many_tokens), Err(MathError::TooComplex));
+    assert_eq!(value(&format!("{}1", "1+".repeat(47))), Ok(48));
+    let braced = |n: usize| format!("{}1{}", "{".repeat(n), "}".repeat(n));
+    assert_eq!(value(&braced(17)), Err(MathError::TooComplex));
+    assert_eq!(value(&braced(16)), Ok(1));
+    assert_eq!(value(&format!("{}1", "1+".repeat(100))), Err(MathError::TooComplex));
     assert_eq!(value(&format!("{}1", "-".repeat(60))), Ok(1));
     let nested_calls = format!("{}4{}", "sqrt(".repeat(17), ")".repeat(17));
     assert_eq!(value(&nested_calls), Err(MathError::TooComplex));
@@ -172,4 +177,119 @@ impl AddOne for String {
 fn clean_prefix() {
     assert_eq!(clean_prefix_len("5 hello"), 2);
     assert_eq!(clean_prefix_len("5"), 1);
+    assert_eq!(clean_prefix_len(r"\frac{8}{2} \foo"), 12);
+    assert_eq!(clean_prefix_len("$5$ nice"), 4);
+    assert_eq!(clean_prefix_len("$5 nice"), 0);
+    assert_eq!(clean_prefix_len(r"$\foo$ 5"), 0);
+    assert_eq!(clean_prefix_len("  $5$  "), 7);
+    assert_eq!(clean_prefix_len("5 ||lol||"), 2);
+    assert_eq!(clean_prefix_len("5 {ish}"), 2);
+    assert_eq!(clean_prefix_len(r"5 \:D"), 2);
+    assert_eq!(clean_prefix_len("5hello"), 0);
+}
+
+#[test]
+fn evaluates_latex() {
+    let cases: &[(&str, i64)] = &[
+        (r"\frac{8}{2}", 4),
+        (r"$\sqrt[3]{27}$", 3),
+        (r"\left(3+4\right)\cdot 2", 14),
+        (r"2^{10}", 1024),
+        (r"\frac12+\frac12", 1),
+        (r"0.\overline{3}\times 3", 1),
+        (r"$$2+2$$", 4),
+        (r"\(2+2\)", 4),
+        (r"\[2+2\]", 4),
+        (r"  $ 2+2 $   ", 4),
+        (r"\dfrac{9}{3}", 3),
+        (r"\tfrac{9}{3}", 3),
+        (r"\frac 1 2*4", 2),
+        (r"\frac1{2}*4", 2),
+        (r"\frac{1}2*4", 2),
+        (r"\frac{\frac12}{\frac14}", 2),
+        (r"\frac{8}{2}^2", 16),
+        (r"\sqrt{16}", 4),
+        (r"\sqrt[3]{-27}", -3),
+        (r"\sqrt[1]{5}", 5),
+        (r"\sqrt{\frac{9}{4}}*2", 3),
+        ("sqrt[9]", 3),
+        ("sqrt{9}", 3),
+        (r"6\div 2", 3),
+        (r"2\times3", 6),
+        ("|-3|", 3),
+        (r"\lvert -3 \rvert", 3),
+        (r"\left|-3\right|", 3),
+        (r"\left\lvert -3 \right\rvert", 3),
+        ("| |-2|-|-5| |", 3),
+        (r"\min(3,1)", 1),
+        (r"\max(3,1)", 3),
+        (r"\gcd(12,18)", 6),
+        (r"\operatorname{lcm}(4,6)", 12),
+        (r"2\,+\;2\:+\!2\quad+2", 8),
+        (r"2\qquad+\ 2", 4),
+        (r"2\*3", 6),
+        (r"2\*\*3", 8),
+        (r"2\**3", 8),
+        (r"2*\*3", 8),
+        (r"1.2\overline{34}*495", 611),
+        (r".\overline{3}*3", 1),
+        (".(3)*3", 1),
+        (r"\frac{1}{2}\cdot\frac{4}{1}", 2),
+    ];
+    for &(input, expected) in cases {
+        assert_eq!(value(input), Ok(expected), "{input}");
+    }
+    assert_eq!(evaluate("$5$"), Ok(Evaluated { value: 5, used_math: false }));
+    assert_eq!(evaluate("{5}").map(|e| e.used_math), Ok(true));
+    let long = format!("{}0", r"\frac{1}{1}+".repeat(10));
+    assert_eq!(long.len(), 121);
+    assert_eq!(value(&long), Ok(10));
+}
+
+#[test]
+fn reports_latex_errors() {
+    let cases: &[(&str, MathError)] = &[
+        (r"\foo", MathError::Lex),
+        ("||-2|-|-5||", MathError::Lex),
+        ("||5", MathError::Lex),
+        (r"\Frac{1}{2}", MathError::Lex),
+        (r"\frac{1}", MathError::Syntax),
+        (r"\frac{1}{0}", MathError::DivideByZero),
+        (r"\frac123", MathError::Syntax),
+        (r"\frac{1}{2}", MathError::NotExact),
+        (r"\sqrt4", MathError::Syntax),
+        (r"\sqrt{2}", MathError::NotExact),
+        (r"\sqrt{-4}", MathError::Domain),
+        (r"\sqrt[0]{4}", MathError::Exponent),
+        (r"\sqrt[128]{4}", MathError::Exponent),
+        (r"\sqrt[-2]{4}", MathError::Exponent),
+        (r"\sqrt[1/2]{4}", MathError::NotExact),
+        (r"\sqrt[3]", MathError::Syntax),
+        ("$5", MathError::Lex),
+        ("$5$6", MathError::Lex),
+        ("$5$ 6", MathError::Lex),
+        (r"\(5", MathError::Lex),
+        ("5$", MathError::Lex),
+        (r"\left5", MathError::Lex),
+        (r"\left\{5\right\}", MathError::Lex),
+        ("|3", MathError::Syntax),
+        (r"\lvert 3|", MathError::Syntax),
+        ("3|", MathError::Syntax),
+        ("{3", MathError::Syntax),
+        ("{3)", MathError::Syntax),
+        ("}", MathError::Syntax),
+        (r"\operatorname{foo}(1)", MathError::Lex),
+        (r"\operatorname{lcm}", MathError::Syntax),
+        (r"\operatorname lcm(1,2)", MathError::Lex),
+        (r"\overline{3}", MathError::Lex),
+        (r"0.\overline{}", MathError::Lex),
+        (r"0.\overline{3", MathError::Lex),
+        (r"2\_3", MathError::Lex),
+        (r"2\~3", MathError::Lex),
+        (r"2\\3", MathError::Lex),
+        ("2\\", MathError::Lex),
+    ];
+    for &(input, expected) in cases {
+        assert_eq!(value(input), Err(expected), "{input}");
+    }
 }

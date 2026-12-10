@@ -58,6 +58,40 @@ fn classifies_messages() {
 }
 
 #[test]
+fn classifies_latex() {
+    let cases: &[(&str, bool, bool, Attempt)] = &[
+        (r"$\sqrt[3]{27}$", false, true, val(3, true)),
+        (r"\frac{8}{2}", false, true, val(4, true)),
+        (r"$\frac{8}{2}$ nice", true, true, val(4, true)),
+        (r"\frac{8}{2} nice", true, true, val(4, true)),
+        (r"$\frac{8}{2}$ nice", false, true, Attempt::Ignore),
+        ("5 ||lol||", true, true, val(5, false)),
+        ("5 |nice|", true, true, val(5, false)),
+        ("5 {ish}", true, true, val(5, false)),
+        (r"5 \:D", true, true, val(5, false)),
+        ("||-6|| hehe", true, true, Attempt::Ignore),
+        ("||-5||+10", false, true, Attempt::Ignore),
+        ("$5 is cheap", true, true, Attempt::Ignore),
+        ("$5$", false, true, val(5, false)),
+        (r"\frac{7}{2}", false, true, Attempt::Error(MathError::NotExact)),
+        (r"\foo 5", false, true, Attempt::Ignore),
+        (r"5 \foo", true, true, val(5, false)),
+        (r"2 \* 3", false, true, val(6, true)),
+        (r"`$2^{10}$`", false, true, val(1024, true)),
+        (r"\frac{8}{2}", false, false, Attempt::Ignore),
+    ];
+    for &(content, talking, math, expected) in cases {
+        assert_eq!(
+            classify(content, NumberSystem::Decimal, talking, math),
+            expected,
+            "{content}"
+        );
+    }
+    let long = format!("{}0", r"\frac{1}{1}+".repeat(10));
+    assert_eq!(classify(&long, NumberSystem::Decimal, false, true), val(10, true));
+}
+
+#[test]
 fn long_trailing_text_is_ignored_when_talking() {
     let content = format!("5 {}", "a".repeat(3000));
     assert_eq!(classify(&content, NumberSystem::Decimal, true, true), val(5, false));

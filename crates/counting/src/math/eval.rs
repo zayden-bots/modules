@@ -43,6 +43,21 @@ fn power(base: Rational, exp: Rational) -> Result<Rational, MathError> {
     if exp.is_negative() { powered.recip() } else { Ok(powered) }
 }
 
+fn nth_root(
+    radicand: Rational,
+    index: Option<Rational>,
+) -> Result<Rational, MathError> {
+    let Some(index) = index else {
+        return radicand.root(2);
+    };
+    let n = index.as_integer().ok_or(MathError::NotExact)?;
+    let n = u32::try_from(n)
+        .ok()
+        .filter(|n| (1..=MAX_EXPONENT).contains(n))
+        .ok_or(MathError::Exponent)?;
+    if n == 1 { Ok(radicand) } else { radicand.root(n) }
+}
+
 fn factorial(n: Rational) -> Result<Rational, MathError> {
     let n = n
         .as_integer()
@@ -107,6 +122,10 @@ pub(super) fn eval(expr: &Expr) -> Result<Rational, MathError> {
             }
         },
         Expr::Factorial(inner) => factorial(eval(inner)?),
+        Expr::Root { index, radicand } => {
+            let index = index.as_deref().map(eval).transpose()?;
+            nth_root(eval(radicand)?, index)
+        },
         Expr::Call { func, args } => {
             let args = args.iter().map(eval).collect::<Result<Vec<_>, _>>()?;
             apply(*func, &args)
