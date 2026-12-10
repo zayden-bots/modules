@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE counting_channels SET webhook = FALSE\n        WHERE guild_id = $1 AND channel_id = $2 AND enabled\n        RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,\n            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook",
+  "query": "UPDATE counting_channels SET\n            consecutive = COALESCE($3, consecutive),\n            talking = COALESCE($4, talking),\n            ignore_bots = COALESCE($5, ignore_bots),\n            math = COALESCE($6, math),\n            delete_wrong = COALESCE($7, delete_wrong),\n            cooldown_secs = COALESCE($8, cooldown_secs),\n            checkpoint_every = COALESCE($9, checkpoint_every),\n            render_math = COALESCE($10, render_math),\n            fail_action = CASE WHEN $9::bigint IS NULL THEN fail_action\n                WHEN $9 > 0 THEN 'checkpoint' ELSE 'reset' END\n        WHERE guild_id = $1 AND channel_id = $2 AND enabled\n        RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,\n            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math",
   "describe": {
     "columns": [
       {
@@ -200,12 +200,31 @@
             "name": "webhook"
           }
         }
+      },
+      {
+        "ordinal": 18,
+        "name": "render_math",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "render_math"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Int8",
-        "Int8"
+        "Int8",
+        "Int2",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Int4",
+        "Int8",
+        "Bool"
       ]
     },
     "nullable": [
@@ -226,8 +245,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "5ae442c59ed1be1f7544d93b1fca962261063208c163ae7a786a767b2b8aee59"
+  "hash": "8785401365e69e2ba4c2ff8df18f4a39a143b8ea31f6db3f6d55791c3932550e"
 }

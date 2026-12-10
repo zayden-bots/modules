@@ -2,10 +2,11 @@ mod eval;
 mod lex;
 mod parse;
 mod rational;
+mod typeset;
 
 use self::eval::eval;
-use self::lex::{Token, lex};
-use self::parse::parse;
+use self::lex::{NumForm, Token, lex};
+use self::parse::{Expr, parse};
 
 pub const MAX_INPUT_BYTES: usize = 200;
 pub const MAX_TOKENS: usize = 96;
@@ -35,10 +36,27 @@ pub enum MathError {
     Lex,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Expression(Expr);
+
+impl Expression {
+    #[must_use]
+    pub fn to_latex(&self, value: i64) -> String {
+        typeset::typeset(&self.0, value)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Evaluated {
     pub value: i64,
-    pub used_math: bool,
+    pub expr: Option<Expression>,
+}
+
+impl Evaluated {
+    #[must_use]
+    pub const fn used_math(&self) -> bool {
+        self.expr.is_some()
+    }
 }
 
 pub fn evaluate(input: &str) -> Result<Evaluated, MathError> {
@@ -55,9 +73,11 @@ pub fn evaluate(input: &str) -> Result<Evaluated, MathError> {
     if tokens.len() > MAX_TOKENS {
         return Err(MathError::TooComplex);
     }
-    let value = eval(&parse(&tokens)?)?.to_i64()?;
-    let used_math = !matches!(tokens.as_slice(), [Token::Num { plain: true, .. }]);
-    Ok(Evaluated { value, used_math })
+    let expr = parse(&tokens)?;
+    let value = eval(&expr)?.to_i64()?;
+    let used_math =
+        !matches!(tokens.as_slice(), [Token::Num { form: NumForm::Int(_), .. }]);
+    Ok(Evaluated { value, expr: used_math.then_some(Expression(expr)) })
 }
 
 #[must_use]

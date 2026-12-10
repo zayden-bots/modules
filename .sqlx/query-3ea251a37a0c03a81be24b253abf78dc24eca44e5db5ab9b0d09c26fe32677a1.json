@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE counting_channels SET\n            consecutive = COALESCE($3, consecutive),\n            talking = COALESCE($4, talking),\n            ignore_bots = COALESCE($5, ignore_bots),\n            math = COALESCE($6, math),\n            delete_wrong = COALESCE($7, delete_wrong),\n            cooldown_secs = COALESCE($8, cooldown_secs),\n            checkpoint_every = COALESCE($9, checkpoint_every),\n            fail_action = CASE WHEN $9::bigint IS NULL THEN fail_action\n                WHEN $9 > 0 THEN 'checkpoint' ELSE 'reset' END\n        WHERE guild_id = $1 AND channel_id = $2 AND enabled\n        RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,\n            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook",
+  "query": "SELECT channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,\n            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math\n        FROM counting_channels WHERE channel_id = $1 AND enabled",
   "describe": {
     "columns": [
       {
@@ -200,18 +200,21 @@
             "name": "webhook"
           }
         }
+      },
+      {
+        "ordinal": 18,
+        "name": "render_math",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "render_math"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Int8",
-        "Int8",
-        "Int2",
-        "Bool",
-        "Bool",
-        "Bool",
-        "Bool",
-        "Int4",
         "Int8"
       ]
     },
@@ -233,8 +236,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "11cee755c0fb188288bdfd4fde9ad361a4d3f472ddf1ca564b9aecd6eb092552"
+  "hash": "3ea251a37a0c03a81be24b253abf78dc24eca44e5db5ab9b0d09c26fe32677a1"
 }

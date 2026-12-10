@@ -164,6 +164,11 @@ pub(super) fn definition() -> CreateCommand<'static> {
                     CommandOptionType::Boolean,
                     "math",
                     "Accept math expressions",
+                ))
+                .add_sub_option(CreateCommandOption::new(
+                    CommandOptionType::Boolean,
+                    "render-math",
+                    "Reply with an image of math counts (Zayden Pro)",
                 )),
         )
         .add_option(
@@ -297,7 +302,7 @@ fn describe(config: &ChannelConfig) -> String {
         }
     };
     format!(
-        "<#{}> — consecutive {}, talking {}, ignore bots {}, math {}, fail role {role}, system {}, {}, checkpoints {checkpoints}, cooldown {cooldown}, delete wrong {}, bypass roles {bypass}, webhook {}",
+        "<#{}> — consecutive {}, talking {}, ignore bots {}, math {}, fail role {role}, system {}, {}, checkpoints {checkpoints}, cooldown {cooldown}, delete wrong {}, bypass roles {bypass}, webhook {}, render math {}",
         config.channel_id,
         config.consecutive,
         on_off(config.talking),
@@ -307,6 +312,7 @@ fn describe(config: &ChannelConfig) -> String {
         config.sequence.describe(),
         on_off(config.delete_wrong),
         on_off(config.webhook),
+        on_off(config.render_math),
     )
 }
 
@@ -461,6 +467,7 @@ pub(super) async fn run(
                 talking: optional_option(&mut options, "talking"),
                 ignore_bots: optional_option(&mut options, "ignore-bots"),
                 math: optional_option(&mut options, "math"),
+                render_math: optional_option(&mut options, "render-math"),
                 ..RulesPatch::default()
             };
             let config = settings::update_rules(pool, guild, channel, patch).await?;

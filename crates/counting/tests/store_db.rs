@@ -49,6 +49,22 @@ const fn decimal(user: i64, message: i64, value: i64) -> Submission {
     }
 }
 
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn render_math_defaults_off_and_round_trips(pool: PgPool) -> TestResult {
+    setup(&pool, 1, 10).await?;
+    let loaded = settings::load(&pool, 10).await?;
+    assert_eq!(loaded.map(|c| c.render_math), Some(false));
+
+    let on = RulesPatch { render_math: Some(true), ..RulesPatch::default() };
+    assert!(settings::update_rules(&pool, 1, 10, on).await?.render_math);
+    let loaded = settings::load(&pool, 10).await?;
+    assert_eq!(loaded.map(|c| c.render_math), Some(true));
+
+    let off = RulesPatch { render_math: Some(false), ..RulesPatch::default() };
+    assert!(!settings::update_rules(&pool, 1, 10, off).await?.render_math);
+    Ok(())
+}
+
 async fn give_user_quarters(
     pool: &PgPool,
     user: i64,

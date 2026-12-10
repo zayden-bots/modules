@@ -7,6 +7,7 @@ pub mod error;
 mod events;
 pub mod leaderboard;
 pub mod math;
+pub mod render;
 pub mod saves;
 mod screen;
 pub mod sequence;

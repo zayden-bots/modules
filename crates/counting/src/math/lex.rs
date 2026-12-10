@@ -17,12 +17,24 @@ pub(super) enum Func {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    variant_size_differences,
-    reason = "Token::Num is short-lived and tokens are capped at MAX_TOKENS"
-)]
+pub(super) struct Digits {
+    pub(super) fraction: i64,
+    pub(super) short: u8,
+    pub(super) repeat: i64,
+    pub(super) long: u8,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum NumForm {
+    Int(i64),
+    Radix { radix: u8, value: i64 },
+    Decimal { whole: Option<i64>, digits: Digits },
+    Vulgar { whole: Option<i64>, numer: u8, denom: u8 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Token {
-    Num { value: Rational, plain: bool },
+    Num { value: Rational, form: NumForm },
     Plus,
     Minus,
     Star,
@@ -57,7 +69,7 @@ fn push_decimal(value: i128, digit: char) -> Option<i128> {
     value.checked_mul(10)?.checked_add(i128::from(digit.to_digit(10)?))
 }
 
-fn vulgar(c: char) -> Option<Rational> {
+const fn vulgar(c: char) -> Option<(u8, u8)> {
     let (numer, denom) = match c {
         '\u{bd}' => (1, 2),
         '\u{bc}' => (1, 4),
@@ -79,10 +91,14 @@ fn vulgar(c: char) -> Option<Rational> {
         '\u{215e}' => (7, 8),
         _ => return None,
     };
-    Rational::new(numer, denom).ok()
+    Some((numer, denom))
 }
 
-fn next_vulgar(chars: &mut Chars<'_>) -> Option<Rational> {
+fn vulgar_value(numer: u8, denom: u8) -> Option<Rational> {
+    Rational::new(i128::from(numer), i128::from(denom)).ok()
+}
+
+fn next_vulgar(chars: &mut Chars<'_>) -> Option<(u8, u8)> {
     let &(_, c) = chars.peek()?;
     let value = vulgar(c)?;
     chars.next();
@@ -130,7 +146,7 @@ const fn pow10(exp: u32) -> Option<i128> {
     10_i128.checked_pow(exp)
 }
 
-fn lex_fraction(chars: &mut Chars<'_>) -> Option<Rational> {
+fn lex_fraction(chars: &mut Chars<'_>) -> Option<(Rational, Digits)> {
     let (mut fraction, mut short) = (0_i128, 0_u32);
     while let Some((_, d)) = chars.next_if(|&(_, d)| d.is_ascii_digit()) {
         fraction = push_decimal(fraction, d)?;
@@ -156,12 +172,18 @@ fn lex_fraction(chars: &mut Chars<'_>) -> Option<Rational> {
     let nines = if long == 0 { 1 } else { pow10(long)?.checked_sub(1)? };
     let numer = fraction.checked_mul(nines)?.checked_add(repeat)?;
     let denom = pow10(short)?.checked_mul(nines)?;
-    Rational::new(numer, denom).ok()
+    let digits = Digits {
+        fraction: i64::try_from(fraction).ok()?,
+        short: u8::try_from(short).ok()?,
+        repeat: i64::try_from(repeat).ok()?,
+        long: u8::try_from(long).ok()?,
+    };
+    Some((Rational::new(numer, denom).ok()?, digits))
 }
 
 fn lex_number(first: char, chars: &mut Chars<'_>) -> Option<Token> {
     if first == '0' {
-        let radix = match chars.peek().map(|&(_, c)| c.to_ascii_lowercase()) {
+        let radix: u32 = match chars.peek().map(|&(_, c)| c.to_ascii_lowercase()) {
             Some('x') => 16,
             Some('b') => 2,
             Some('o') => 8,
@@ -178,8 +200,9 @@ fn lex_number(first: char, chars: &mut Chars<'_>) -> Option<Token> {
             if next_vulgar(chars).is_some() {
                 return None;
             }
+            let form = NumForm::Radix { radix: u8::try_from(radix).ok()?, value };
             let value = Rational::integer(i128::from(value)).ok()?;
-            return Some(Token::Num { value, plain: false });
+            return Some(Token::Num { value, form });
         }
     }
 
@@ -192,21 +215,25 @@ fn lex_number(first: char, chars: &mut Chars<'_>) -> Option<Token> {
     if len > 1 && first == '0' {
         return None;
     }
+    let value_whole = value;
     let whole = Rational::integer(i128::from(value)).ok()?;
 
     if has_fraction(chars) {
         chars.next();
-        let value = whole.add(lex_fraction(chars)?).ok()?;
+        let (fraction, digits) = lex_fraction(chars)?;
+        let value = whole.add(fraction).ok()?;
         if next_vulgar(chars).is_some() {
             return None;
         }
-        return Some(Token::Num { value, plain: false });
+        let form = NumForm::Decimal { whole: Some(value_whole), digits };
+        return Some(Token::Num { value, form });
     }
-    if let Some(fraction) = next_vulgar(chars) {
-        let value = whole.add(fraction).ok()?;
-        return Some(Token::Num { value, plain: false });
+    if let Some((numer, denom)) = next_vulgar(chars) {
+        let value = whole.add(vulgar_value(numer, denom)?).ok()?;
+        let form = NumForm::Vulgar { whole: Some(value_whole), numer, denom };
+        return Some(Token::Num { value, form });
     }
-    Some(Token::Num { value: whole, plain: true })
+    Some(Token::Num { value: whole, form: NumForm::Int(value_whole) })
 }
 
 fn func_word(word: &str) -> Option<Func> {
@@ -348,9 +375,9 @@ impl<'a> Lexer<'a> {
         if slot.depth != self.brace_depth || slot.remaining == 0 {
             return false;
         }
-        let Some(value) =
-            c.to_digit(10).and_then(|d| Rational::integer(i128::from(d)).ok())
-        else {
+        let Some((value, digit)) = c.to_digit(10).and_then(|d| {
+            Some((Rational::integer(i128::from(d)).ok()?, i64::from(d)))
+        }) else {
             if c != '{' {
                 self.frac_slots.pop();
             }
@@ -362,7 +389,7 @@ impl<'a> Lexer<'a> {
         }
         self.chars.next();
         self.tokens.push(Token::LBrace);
-        self.tokens.push(Token::Num { value, plain: false });
+        self.tokens.push(Token::Num { value, form: NumForm::Int(digit) });
         self.tokens.push(Token::RBrace);
         true
     }
@@ -440,10 +467,19 @@ impl<'a> Lexer<'a> {
             {
                 lex_fraction(&mut self.chars)
                     .filter(|_| next_vulgar(&mut self.chars).is_none())
-                    .map(|value| Token::Num { value, plain: false })
+                    .map(|(value, digits)| Token::Num {
+                        value,
+                        form: NumForm::Decimal { whole: None, digits },
+                    })
             },
             c if c.is_ascii_alphabetic() => lex_word(c, &mut self.chars),
-            _ => vulgar(c).map(|value| Token::Num { value, plain: false }),
+            _ => {
+                let (numer, denom) = vulgar(c)?;
+                Some(Token::Num {
+                    value: vulgar_value(numer, denom)?,
+                    form: NumForm::Vulgar { whole: None, numer, denom },
+                })
+            },
         }
     }
 

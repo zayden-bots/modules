@@ -1,17 +1,28 @@
-use super::lex::{Func, Token};
+use super::lex::{Func, NumForm, Token};
 use super::rational::Rational;
 use super::{MAX_DEPTH, MathError};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Delim {
+    Paren,
+    Bracket,
+    Brace,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Expr {
-    Num(Rational),
+    Num { value: Rational, form: NumForm },
+    Pos(Box<Self>),
     Neg(Box<Self>),
+    Group { delim: Delim, inner: Box<Self> },
     Binary { op: BinOp, lhs: Box<Self>, rhs: Box<Self> },
+    Frac { numer: Box<Self>, denom: Box<Self> },
     Factorial(Box<Self>),
     Call { func: Func, args: Vec<Self> },
     Root { index: Option<Box<Self>>, radicand: Box<Self> },
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum BinOp {
     Add,
     Sub,
@@ -28,6 +39,16 @@ const fn closer_for(open: Token) -> Token {
         Token::RBrace
     } else {
         Token::RParen
+    }
+}
+
+const fn delim_for(open: Token) -> Delim {
+    if matches!(open, Token::LBracket) {
+        Delim::Bracket
+    } else if matches!(open, Token::LBrace) {
+        Delim::Brace
+    } else {
+        Delim::Paren
     }
 }
 
@@ -89,11 +110,14 @@ impl Parser<'_> {
 
     fn expr(&mut self, min_bp: u8, depth: usize) -> Result<Expr, MathError> {
         let mut lhs = match self.next().ok_or(MathError::Syntax)? {
-            Token::Num { value, .. } => Expr::Num(value),
-            Token::Plus => self.expr(30, depth)?,
+            Token::Num { value, form } => Expr::Num { value, form },
+            Token::Plus => Expr::Pos(Box::new(self.expr(30, depth)?)),
             Token::Minus => Expr::Neg(Box::new(self.expr(30, depth)?)),
             open @ (Token::LParen | Token::LBracket | Token::LBrace) => {
-                self.group(closer_for(open), depth)?
+                Expr::Group {
+                    delim: delim_for(open),
+                    inner: Box::new(self.group(closer_for(open), depth)?),
+                }
             },
             Token::Bar => Expr::Call {
                 func: Func::Abs,
@@ -104,13 +128,9 @@ impl Parser<'_> {
                 args: vec![self.group(Token::RVert, depth)?],
             },
             Token::Frac => {
-                let lhs = self.brace_arg(depth)?;
-                let rhs = self.brace_arg(depth)?;
-                Expr::Binary {
-                    op: BinOp::Div,
-                    lhs: Box::new(lhs),
-                    rhs: Box::new(rhs),
-                }
+                let numer = self.brace_arg(depth)?;
+                let denom = self.brace_arg(depth)?;
+                Expr::Frac { numer: Box::new(numer), denom: Box::new(denom) }
             },
             Token::Root => {
                 let index = if self.tokens.get(self.pos) == Some(&Token::LBracket) {

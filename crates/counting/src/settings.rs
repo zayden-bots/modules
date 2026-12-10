@@ -72,6 +72,7 @@ pub struct ChannelConfig {
     pub checkpoint_every: i64,
     pub bypass_role_ids: Vec<i64>,
     pub webhook: bool,
+    pub render_math: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -83,6 +84,7 @@ pub struct RulesPatch {
     pub delete_wrong: Option<bool>,
     pub cooldown_secs: Option<i64>,
     pub checkpoint_every: Option<i64>,
+    pub render_math: Option<bool>,
 }
 
 #[derive(Clone, Debug)]
@@ -124,6 +126,7 @@ struct ConfigRow {
     checkpoint_every: i64,
     bypass_role_ids: Vec<i64>,
     webhook: bool,
+    render_math: bool,
 }
 
 impl From<ConfigRow> for ChannelConfig {
@@ -141,6 +144,7 @@ impl From<ConfigRow> for ChannelConfig {
             },
             bypass_role_ids: row.bypass_role_ids,
             webhook: row.webhook,
+            render_math: row.render_math,
             channel_id: row.channel_id,
             guild_id: row.guild_id,
             consecutive: u8::try_from(row.consecutive).unwrap_or(1),
@@ -157,7 +161,7 @@ pub async fn load(pool: &PgPool, channel_id: i64) -> Result<Option<ChannelConfig
     let row = sqlx::query_as!(
         ConfigRow,
         "SELECT channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
-            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook
+            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math
         FROM counting_channels WHERE channel_id = $1 AND enabled",
         channel_id
     )
@@ -170,7 +174,7 @@ pub async fn list(pool: &PgPool, guild_id: i64) -> Result<Vec<ChannelConfig>> {
     let rows = sqlx::query_as!(
         ConfigRow,
         "SELECT channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
-            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook
+            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math
         FROM counting_channels WHERE guild_id = $1 AND enabled
         ORDER BY created_at, channel_id",
         guild_id
@@ -300,11 +304,12 @@ pub async fn update_rules(
             delete_wrong = COALESCE($7, delete_wrong),
             cooldown_secs = COALESCE($8, cooldown_secs),
             checkpoint_every = COALESCE($9, checkpoint_every),
+            render_math = COALESCE($10, render_math),
             fail_action = CASE WHEN $9::bigint IS NULL THEN fail_action
                 WHEN $9 > 0 THEN 'checkpoint' ELSE 'reset' END
         WHERE guild_id = $1 AND channel_id = $2 AND enabled
         RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
-            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook",
+            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math",
         guild_id,
         channel_id,
         consecutive,
@@ -313,7 +318,8 @@ pub async fn update_rules(
         patch.math,
         patch.delete_wrong,
         cooldown,
-        checkpoint
+        checkpoint,
+        patch.render_math
     )
     .fetch_optional(pool)
     .await?
@@ -338,7 +344,7 @@ pub async fn set_fail_role(
         "UPDATE counting_channels SET fail_role_id = $3, fail_role_secs = $4
         WHERE guild_id = $1 AND channel_id = $2 AND enabled
         RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
-            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook",
+            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math",
         guild_id,
         channel_id,
         role_id,
@@ -362,7 +368,7 @@ pub async fn add_bypass_role(
         WHERE guild_id = $1 AND channel_id = $2 AND enabled
             AND NOT ($3 = ANY(bypass_role_ids)) AND cardinality(bypass_role_ids) < 25
         RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
-            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook",
+            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math",
         guild_id,
         channel_id,
         role_id
@@ -394,7 +400,7 @@ pub async fn remove_bypass_role(
         "UPDATE counting_channels SET bypass_role_ids = array_remove(bypass_role_ids, $3)
         WHERE guild_id = $1 AND channel_id = $2 AND enabled
         RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
-            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook",
+            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math",
         guild_id,
         channel_id,
         role_id
@@ -451,7 +457,7 @@ pub async fn enable_webhook(
         "UPDATE counting_channels SET webhook = TRUE
         WHERE guild_id = $1 AND channel_id = $2 AND enabled
         RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
-            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook",
+            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math",
         guild_id,
         channel_id
     )
@@ -488,7 +494,7 @@ pub async fn disable_webhook(
         "UPDATE counting_channels SET webhook = FALSE
         WHERE guild_id = $1 AND channel_id = $2 AND enabled
         RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
-            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook",
+            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math",
         guild_id,
         channel_id
     )

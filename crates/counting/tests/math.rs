@@ -1,4 +1,4 @@
-use counting::math::{Evaluated, MathError, clean_prefix_len, evaluate};
+use counting::math::{MathError, clean_prefix_len, evaluate};
 
 fn value(input: &str) -> Result<i64, MathError> {
     evaluate(input).map(|e| e.value)
@@ -6,9 +6,10 @@ fn value(input: &str) -> Result<i64, MathError> {
 
 #[test]
 fn plain_number_is_not_math() {
-    assert_eq!(evaluate("5"), Ok(Evaluated { value: 5, used_math: false }));
-    assert_eq!(evaluate("0x1F"), Ok(Evaluated { value: 31, used_math: true }));
-    assert_eq!(evaluate("5.0"), Ok(Evaluated { value: 5, used_math: true }));
+    let shape = |input| evaluate(input).map(|e| (e.value, e.used_math()));
+    assert_eq!(shape("5"), Ok((5, false)));
+    assert_eq!(shape("0x1F"), Ok((31, true)));
+    assert_eq!(shape("5.0"), Ok((5, true)));
 }
 
 #[test]
@@ -239,8 +240,8 @@ fn evaluates_latex() {
     for &(input, expected) in cases {
         assert_eq!(value(input), Ok(expected), "{input}");
     }
-    assert_eq!(evaluate("$5$"), Ok(Evaluated { value: 5, used_math: false }));
-    assert_eq!(evaluate("{5}").map(|e| e.used_math), Ok(true));
+    assert_eq!(evaluate("$5$").map(|e| (e.value, e.used_math())), Ok((5, false)));
+    assert_eq!(evaluate("{5}").map(|e| e.used_math()), Ok(true));
     let long = format!("{}0", r"\frac{1}{1}+".repeat(10));
     assert_eq!(long.len(), 121);
     assert_eq!(value(&long), Ok(10));

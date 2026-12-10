@@ -4,6 +4,7 @@ use moka::sync::Cache;
 use serenity::all::{
     ChannelId,
     CreateAllowedMentions,
+    CreateAttachment,
     CreateWebhook,
     ExecuteWebhook,
     GenericChannelId,
@@ -18,7 +19,7 @@ use tokio::sync::mpsc::{self, Sender};
 use zayden_core::{as_i64, as_u64};
 
 use crate::error::CountingError;
-use crate::screen::react;
+use crate::screen::{react, render_echo, reply_png};
 use crate::settings::{self, WebhookCreds};
 use crate::state::CountingState;
 use crate::store;
@@ -35,10 +36,16 @@ pub(crate) struct RepostJob {
     pub(crate) avatar_url: String,
     pub(crate) text: String,
     pub(crate) new_record: bool,
+    pub(crate) latex: Option<String>,
 }
 
 impl RepostJob {
-    pub(crate) fn new(message: &Message, text: String, new_record: bool) -> Self {
+    pub(crate) fn new(
+        message: &Message,
+        text: String,
+        new_record: bool,
+        latex: Option<String>,
+    ) -> Self {
         let name = message
             .member
             .as_ref()
@@ -52,6 +59,7 @@ impl RepostJob {
             avatar_url: message.author.face(),
             text,
             new_record,
+            latex,
         }
     }
 }
@@ -152,7 +160,11 @@ fn spawn_worker(
     let (tx, mut rx) = mpsc::channel::<RepostJob>(QUEUE_DEPTH);
     tokio::spawn(async move {
         while let Some(job) = rx.recv().await {
-            match repost(&http, &pool, &backoff, &job).await {
+            let png = match job.latex.as_deref() {
+                Some(latex) => render_echo(latex).await,
+                None => None,
+            };
+            match repost(&http, &pool, &backoff, &job, png.clone()).await {
                 Repost::Done(posted) => {
                     if job.new_record {
                         react(&http, job.channel_id, posted, "🎉").await;
@@ -162,6 +174,9 @@ fn spawn_worker(
                     react(&http, job.channel_id, job.message_id, "✅").await;
                     if job.new_record {
                         react(&http, job.channel_id, job.message_id, "🎉").await;
+                    }
+                    if let Some(png) = png {
+                        reply_png(&http, job.channel_id, job.message_id, png).await;
                     }
                 },
             }
@@ -194,6 +209,7 @@ async fn repost(
     pool: &PgPool,
     backoff: &Cache<i64, ()>,
     job: &RepostJob,
+    png: Option<Vec<u8>>,
 ) -> Repost {
     let channel = as_i64(job.channel_id.get());
     let creds = match settings::webhook_creds(pool, channel).await {
@@ -206,13 +222,16 @@ async fn repost(
     };
     let webhook_id = WebhookId::new(as_u64(creds.id));
 
-    let sent = ExecuteWebhook::new()
+    let mut builder = ExecuteWebhook::new()
         .content(job.text.as_str())
         .username(job.username.as_str())
         .avatar_url(job.avatar_url.as_str())
-        .allowed_mentions(CreateAllowedMentions::new())
-        .execute(http, webhook_id, creds.token.expose_secret(), true)
-        .await;
+        .allowed_mentions(CreateAllowedMentions::new());
+    if let Some(png) = png {
+        builder = builder.add_file(CreateAttachment::bytes(png, "count.png"));
+    }
+    let sent =
+        builder.execute(http, webhook_id, creds.token.expose_secret(), true).await;
     let posted = match sent {
         Ok(Some(posted)) => posted,
         Ok(None) => return Repost::Fallback,

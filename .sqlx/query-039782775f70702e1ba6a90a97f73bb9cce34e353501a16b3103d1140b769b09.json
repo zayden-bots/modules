@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,\n            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook\n        FROM counting_channels WHERE channel_id = $1 AND enabled",
+  "query": "UPDATE counting_channels SET webhook = FALSE\n        WHERE guild_id = $1 AND channel_id = $2 AND enabled\n        RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,\n            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math",
   "describe": {
     "columns": [
       {
@@ -200,10 +200,22 @@
             "name": "webhook"
           }
         }
+      },
+      {
+        "ordinal": 18,
+        "name": "render_math",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "render_math"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
+        "Int8",
         "Int8"
       ]
     },
@@ -225,8 +237,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "33c3f78725a9aa3510f0d4fa7198f24ec58315a849f859ea6b80549f5e431c3b"
+  "hash": "039782775f70702e1ba6a90a97f73bb9cce34e353501a16b3103d1140b769b09"
 }

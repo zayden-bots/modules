@@ -220,7 +220,8 @@ async-openai = { version = "*", default-features = false }
 
 # -- Media
 image = { version = "*", default-features = false, features = ["jpeg", "png"] }
-rspotify = { version = "*", default-features = false }
+latex-rust = { version = "3", default-features = false, features = ["std"] }
+rspotify = { version = "0.16", default-features = false }
 symphonia = { version = "0.6", default-features = false }
 
 # -- Game-save and archive formats

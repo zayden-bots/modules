@@ -3,6 +3,7 @@ use std::sync::Arc;
 use jiff::SignedDuration;
 use serenity::all::{
     CreateAllowedMentions,
+    CreateAttachment,
     CreateMessage,
     GenericChannelId,
     GuildId,
@@ -22,6 +23,7 @@ use zayden_core::{EventCtx, after_now, as_i64, as_u64, server_tier};
 use crate::attempt::{self, Attempt};
 use crate::engine::{self, FailReason, SaveSource, format_saves};
 use crate::error::Result;
+use crate::render;
 use crate::state::CountingState;
 use crate::store::{self, FailRole, Submission, Verdict};
 use crate::system::NumberSystem;
@@ -51,6 +53,34 @@ pub(crate) async fn react(
         channel_id.create_reaction(http, message_id, reaction(emoji)).await
     {
         tracing::debug!(?error, "counting reaction failed");
+    }
+}
+
+pub(crate) async fn render_echo(latex: &str) -> Option<Vec<u8>> {
+    match render::render_math(latex).await {
+        Ok(png) => Some(png),
+        Err(error) => {
+            tracing::debug!(?error, "counting math render failed");
+            None
+        },
+    }
+}
+
+pub(crate) async fn reply_png(
+    http: &Http,
+    channel_id: GenericChannelId,
+    message_id: MessageId,
+    png: Vec<u8>,
+) {
+    let builder = CreateMessage::new()
+        .add_file(CreateAttachment::bytes(png, "count.png"))
+        .allowed_mentions(CreateAllowedMentions::new())
+        .reference_message(
+            MessageReference::new(MessageReferenceKind::Default, channel_id)
+                .message_id(message_id),
+        );
+    if let Err(error) = channel_id.send_message(http, builder).await {
+        tracing::debug!(?error, "counting math echo failed");
     }
 }
 
@@ -123,7 +153,7 @@ pub(crate) async fn screen(
         return Ok(());
     }
 
-    let (value, lenient) = match attempt::classify(
+    let (value, lenient, expr) = match attempt::classify(
         &msg.content,
         config.system,
         config.talking,
@@ -148,11 +178,18 @@ pub(crate) async fn screen(
             });
             return Ok(());
         },
-        Attempt::Value(evaluated) => (evaluated.value, false),
-        Attempt::Guess(value) => (value, true),
+        Attempt::Value(evaluated) => (evaluated.value, false, evaluated.expr),
+        Attempt::Guess(value) => (value, true, None),
     };
 
     let webhook_mode = config.webhook && is_pro(state, cx, guild_id).await;
+    let echo_expr =
+        if config.render_math && expr.is_some() && is_pro(state, cx, guild_id).await
+        {
+            expr
+        } else {
+            None
+        };
     let _order_guard = if webhook_mode {
         let lock = state.apply_locks.get_with(channel, || Arc::new(Mutex::new(())));
         Some(lock.lock_owned().await)
@@ -182,14 +219,23 @@ pub(crate) async fn screen(
     let mut notice = None;
     let mut fail_role = None;
     let mut delete_user = false;
+    let mut echo: Option<String> = None;
     match applied.verdict {
         Verdict::Counted { value, new_record, .. } => {
-            let job = RepostJob::new(msg, fmt(value), new_record);
-            if !(webhook_mode && webhook::enqueue(state, &http, &cx.app.db, job)) {
+            let latex = echo_expr.as_ref().map(|e| e.to_latex(value));
+            let queued = webhook_mode
+                && webhook::enqueue(
+                    state,
+                    &http,
+                    &cx.app.db,
+                    RepostJob::new(msg, fmt(value), new_record, latex.clone()),
+                );
+            if !queued {
                 reactions.push("✅");
                 if new_record {
                     reactions.push("🎉");
                 }
+                echo = latex;
             }
         },
         Verdict::Completed { value, reached, restart, new_record } => {
@@ -266,6 +312,11 @@ pub(crate) async fn screen(
         }
         for emoji in reactions {
             react(&http, channel_id, message_id, emoji).await;
+        }
+        if let Some(latex) = echo
+            && let Some(png) = render_echo(&latex).await
+        {
+            reply_png(&http, channel_id, message_id, png).await;
         }
         if let Some(content) = notice {
             let mut builder = CreateMessage::new()

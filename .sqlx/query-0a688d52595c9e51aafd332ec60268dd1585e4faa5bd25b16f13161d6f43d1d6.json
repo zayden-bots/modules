@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE counting_channels SET bypass_role_ids = array_append(bypass_role_ids, $3)\n        WHERE guild_id = $1 AND channel_id = $2 AND enabled\n            AND NOT ($3 = ANY(bypass_role_ids)) AND cardinality(bypass_role_ids) < 25\n        RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,\n            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook",
+  "query": "UPDATE counting_channels SET bypass_role_ids = array_remove(bypass_role_ids, $3)\n        WHERE guild_id = $1 AND channel_id = $2 AND enabled\n        RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,\n            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math",
   "describe": {
     "columns": [
       {
@@ -200,6 +200,17 @@
             "name": "webhook"
           }
         }
+      },
+      {
+        "ordinal": 18,
+        "name": "render_math",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "render_math"
+          }
+        }
       }
     ],
     "parameters": {
@@ -227,8 +238,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "2dd7dbde6aa0448940c9f06c2ab0fae9978e094c6c94a7ab4106689ec87b7b7d"
+  "hash": "0a688d52595c9e51aafd332ec60268dd1585e4faa5bd25b16f13161d6f43d1d6"
 }

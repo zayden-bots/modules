@@ -108,8 +108,10 @@ fn apply(func: Func, args: &[Rational]) -> Result<Rational, MathError> {
 
 pub(super) fn eval(expr: &Expr) -> Result<Rational, MathError> {
     match expr {
-        Expr::Num(value) => Ok(*value),
+        Expr::Num { value, .. } => Ok(*value),
+        Expr::Pos(inner) | Expr::Group { inner, .. } => eval(inner),
         Expr::Neg(inner) => Ok(eval(inner)?.neg()),
+        Expr::Frac { numer, denom } => eval(numer)?.div(eval(denom)?),
         Expr::Binary { op, lhs, rhs } => {
             let (lhs, rhs) = (eval(lhs)?, eval(rhs)?);
             match op {

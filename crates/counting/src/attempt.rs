@@ -1,7 +1,7 @@
 use crate::math::{self, Evaluated, MathError};
 use crate::system::{self, NumberSystem};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Attempt {
     Ignore,
     Value(Evaluated),
@@ -34,7 +34,7 @@ fn unwrap_markdown(mut s: &str) -> &str {
 }
 
 const fn plain(value: i64) -> Attempt {
-    Attempt::Value(Evaluated { value, used_math: false })
+    Attempt::Value(Evaluated { value, expr: None })
 }
 
 fn retry_prefixes(candidate: &str) -> Attempt {

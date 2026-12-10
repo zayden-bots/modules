@@ -66,6 +66,10 @@ pub enum CountingError {
     NeedManageWebhooks,
     #[error("I couldn't create a webhook in that channel. It may already have 15.")]
     WebhookCreateFailed,
+    #[error("math render failed: {0}")]
+    MathRender(String),
+    #[error(transparent)]
+    Graphics(#[from] zayden_graphics::GraphicsError),
 }
 
 impl Respond for CountingError {
@@ -74,6 +78,8 @@ impl Respond for CountingError {
             Self::Database(_)
             | Self::Discord(_)
             | Self::Json(_)
+            | Self::MathRender(_)
+            | Self::Graphics(_)
             | Self::MissingOption(_)
             | Self::InvalidCustomId(_) => None,
             Self::GuildOnly

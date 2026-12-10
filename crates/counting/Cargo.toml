@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 async-trait = { workspace = true }
 jiff = { workspace = true, features = ["std"] }
+latex-rust = { workspace = true }
 moka = { workspace = true, features = ["future", "sync"] }
 num-rational = { workspace = true }
 num-traits = { workspace = true }
@@ -25,6 +26,7 @@ tokio = { workspace = true, features = ["rt", "sync"] }
 tracing = { workspace = true }
 zayden-app = { workspace = true }
 zayden-core = { workspace = true }
+zayden-graphics = { workspace = true }
 
 [dev-dependencies]
 schema = { workspace = true }
