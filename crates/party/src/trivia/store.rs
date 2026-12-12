@@ -234,20 +234,100 @@ pub async fn answer(
         return Ok(());
     }
 
-    let answered = sqlx::query_scalar!(
-        r#"SELECT EXISTS (
-            SELECT 1 FROM party_trivia_answers WHERE round_id = $1 AND user_id = $2
-        ) AS "answered!""#,
-        round.id,
-        user_id
-    )
-    .fetch_one(pool)
-    .await?;
-    if answered {
+    if has_answered(pool, round.id, user_id).await? {
         Err(RoundError::AlreadyAnswered.into())
     } else {
         Err(RoundError::Ended.into())
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewPost {
+    pub user_id: i64,
+    pub channel_id: i64,
+    pub message_id: i64,
+    pub text: String,
+}
+
+pub async fn has_answered(
+    pool: &PgPool,
+    round_id: i64,
+    user_id: i64,
+) -> Result<bool> {
+    let answered = sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+            SELECT 1 FROM party_trivia_answers WHERE round_id = $1 AND user_id = $2
+        ) AS "answered!""#,
+        round_id,
+        user_id
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(answered)
+}
+
+pub async fn set_review_post(
+    pool: &PgPool,
+    round_id: i64,
+    users: &[i64],
+    channel_id: i64,
+    message_id: i64,
+) -> Result<()> {
+    sqlx::query!(
+        "UPDATE party_trivia_answers
+        SET review_channel_id = $3, review_message_id = $4
+        WHERE round_id = $1 AND user_id = ANY($2::bigint[])",
+        round_id,
+        users,
+        channel_id,
+        message_id
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn unposted(pool: &PgPool, round_id: i64) -> Result<Vec<i64>> {
+    let users = sqlx::query_scalar!(
+        "SELECT user_id FROM party_trivia_answers
+        WHERE round_id = $1 AND verdict = 'pending' AND review_message_id IS NULL
+        ORDER BY user_id",
+        round_id
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(users)
+}
+
+pub async fn review_posts(
+    pool: &PgPool,
+    round_id: i64,
+    users: &[i64],
+) -> Result<Vec<ReviewPost>> {
+    let rows = sqlx::query!(
+        r#"SELECT user_id,
+            review_channel_id AS "channel_id!",
+            review_message_id AS "message_id!",
+            text AS "text!"
+        FROM party_trivia_answers
+        WHERE round_id = $1 AND user_id = ANY($2::bigint[])
+            AND review_message_id IS NOT NULL AND text IS NOT NULL
+        ORDER BY user_id"#,
+        round_id,
+        users
+    )
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| ReviewPost {
+            user_id: row.user_id,
+            channel_id: row.channel_id,
+            message_id: row.message_id,
+            text: row.text,
+        })
+        .collect())
 }
 
 pub async fn answer_count(pool: &PgPool, round_id: i64) -> Result<i64> {
@@ -366,6 +446,59 @@ pub async fn latest_round(pool: &PgPool, session_id: i64) -> Result<Round> {
     .await?
     .ok_or(PartyError::NotFound)?
     .try_into()
+}
+
+pub async fn rounds_awaiting_review(
+    pool: &PgPool,
+    application_id: i64,
+) -> Result<Vec<Round>> {
+    sqlx::query_as!(
+        RoundRow,
+        r#"SELECT
+            r.id, r.session_id, s.guild_id, s.application_id, s.channel_id,
+            s.host_id, s.reveal_secs, r.round_no, r.prompt_id, r.body,
+            r.choices, r.answer, r.accepted, r.message_id,
+            r.deadline AS "deadline: jiff_sqlx::Timestamp",
+            r.revealed_at AS "revealed_at: jiff_sqlx::Timestamp"
+        FROM party_trivia_rounds r
+        JOIN party_trivia_sessions s ON s.id = r.session_id
+        WHERE s.application_id = $1
+            AND r.revealed_at IS NULL
+            AND r.accepted IS NOT NULL
+            AND r.deadline > now() + interval '1 minute'
+            AND EXISTS (
+                SELECT 1 FROM party_trivia_answers a
+                WHERE a.round_id = r.id AND a.verdict = 'pending'
+                    AND a.review_message_id IS NULL AND a.text IS NOT NULL
+                    AND a.answered_at < now() - interval '1 minute'
+            )
+        ORDER BY r.id"#,
+        application_id
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(Round::try_from)
+    .collect()
+}
+
+pub async fn awaiting_review(
+    pool: &PgPool,
+    round_id: i64,
+) -> Result<Vec<(i64, String)>> {
+    let rows = sqlx::query!(
+        r#"SELECT user_id, text AS "text!"
+        FROM party_trivia_answers
+        WHERE round_id = $1 AND verdict = 'pending'
+            AND review_message_id IS NULL AND text IS NOT NULL
+            AND answered_at < now() - interval '1 minute'
+        ORDER BY answered_at, user_id"#,
+        round_id
+    )
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows.into_iter().map(|row| (row.user_id, row.text)).collect())
 }
 
 pub async fn session_scores(

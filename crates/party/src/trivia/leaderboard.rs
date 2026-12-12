@@ -29,13 +29,15 @@ async fn ranking(
     offset: i64,
 ) -> Result<Vec<(i64, i64)>> {
     let rows = sqlx::query!(
-        r#"SELECT user_id, count(*) AS "points!"
-        FROM party_trivia_answers
-        WHERE guild_id = $1 AND application_id = $2 AND verdict = 'correct'
-            AND ($3::text::timestamptz IS NULL OR graded_at >= $3::text::timestamptz)
-            AND ($4::text::timestamptz IS NULL OR graded_at < $4::text::timestamptz)
-        GROUP BY user_id
-        ORDER BY count(*) DESC, max(graded_at), user_id
+        r#"SELECT a.user_id, count(*) AS "points!"
+        FROM party_trivia_answers a
+        JOIN party_trivia_rounds r ON r.id = a.round_id
+        WHERE a.guild_id = $1 AND a.application_id = $2 AND a.verdict = 'correct'
+            AND r.revealed_at IS NOT NULL
+            AND ($3::text::timestamptz IS NULL OR a.graded_at >= $3::text::timestamptz)
+            AND ($4::text::timestamptz IS NULL OR a.graded_at < $4::text::timestamptz)
+        GROUP BY a.user_id
+        ORDER BY count(*) DESC, max(a.graded_at), a.user_id
         LIMIT $5 OFFSET $6"#,
         guild_id,
         application_id,
@@ -95,9 +97,10 @@ pub async fn points(
 ) -> Result<i64> {
     let count = sqlx::query_scalar!(
         r#"SELECT count(*) AS "count!"
-        FROM party_trivia_answers
-        WHERE guild_id = $1 AND application_id = $2 AND user_id = $3
-            AND verdict = 'correct'"#,
+        FROM party_trivia_answers a
+        JOIN party_trivia_rounds r ON r.id = a.round_id
+        WHERE a.guild_id = $1 AND a.application_id = $2 AND a.user_id = $3
+            AND a.verdict = 'correct' AND r.revealed_at IS NOT NULL"#,
         guild_id,
         application_id,
         user_id

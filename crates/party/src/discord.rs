@@ -82,6 +82,8 @@ impl Module for PartyModule {
         vec![
             qotd::cron::cron_job(Arc::clone(&self.state), me),
             crate::trivia::cron::cron_job(me),
+            // Temporary: remove with backfill.rs in the next update.
+            trivia::backfill::cron_job(Arc::clone(&self.state), me),
         ]
     }
 

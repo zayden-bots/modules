@@ -1,7 +1,6 @@
 use jiff::{SignedDuration, Timestamp};
 use serenity::all::{
     CreateInteractionResponse,
-    CreateMessage,
     EditInteractionResponse,
     EditMessage,
     GenericChannelId,
@@ -26,10 +25,10 @@ use zayden_core::{
     update,
 };
 
-use super::ensure_bound;
 use super::play::draw_question;
-use super::render::{render_question, render_review, render_review_done};
+use super::render::{render_question, render_review_done};
 use super::view::latest_view;
+use super::{ensure_bound, review};
 use crate::error::{PartyError, Result, RoundError};
 use crate::games::guild_id;
 use crate::prompt::Trivia;
@@ -108,70 +107,34 @@ async fn model_correct(
     (rest, correct)
 }
 
-async fn review_or_fail(
-    state: &PartyState,
-    http: &Http,
-    pool: &PgPool,
-    round: &Round,
-    remaining: Vec<PendingGroup>,
-) -> Vec<(i64, bool)> {
-    let channel = match state
-        .settings
-        .get(pool, round.guild_id, round.application_id)
-        .await
-    {
-        Ok(settings) => settings.trivia.review_channel_id,
-        Err(error) => {
-            tracing::warn!(?error, round_id = round.id, "trivia settings failed");
-            None
-        },
-    };
-
-    let mut incorrect = Vec::new();
-    for group in remaining {
-        let Some(channel) = channel else {
-            incorrect.extend(group.users.iter().map(|user| (*user, false)));
-            continue;
-        };
-        let (embed, components) = render_review(round, &group.sample, &group.users);
-        let posted = GenericChannelId::new(as_u64(channel))
-            .send_message(
-                http,
-                CreateMessage::new().embed(embed).components(components),
-            )
-            .await;
-        if let Err(error) = posted {
-            tracing::warn!(?error, round_id = round.id, "trivia review post failed");
-            incorrect.extend(group.users.iter().map(|user| (*user, false)));
-        }
-    }
-    incorrect
-}
-
 async fn grade_revealed(
     state: &PartyState,
     http: &Http,
     app: &AppState,
     round: &Round,
-) -> Result<Vec<i64>> {
+) -> Result<()> {
     let pool = &app.db;
     let answers = store::answers(pool, round.id).await?;
     let graded =
         grade::auto_grade(&round.question, round.key(), &answers, &state.verdicts);
-    let (_, mut newly) =
-        store::set_verdicts(pool, round.id, Grader::Auto, &graded.decided).await?;
+    store::set_verdicts(pool, round.id, Grader::Auto, &graded.decided).await?;
 
     let (remaining, correct) =
         model_correct(state, http, app, round, graded.pending).await;
-    let (_, model_newly) =
-        store::set_verdicts(pool, round.id, Grader::Model, &correct).await?;
-    newly.extend(model_newly);
+    store::set_verdicts(pool, round.id, Grader::Model, &correct).await?;
 
+    let mut incorrect = Vec::new();
     if !remaining.is_empty() {
-        let incorrect = review_or_fail(state, http, pool, round, remaining).await;
+        incorrect =
+            review::post_unreviewed(state, http, pool, round, remaining).await?;
         store::set_verdicts(pool, round.id, Grader::Auto, &incorrect).await?;
     }
-    Ok(newly)
+
+    let mut graded_now = graded.decided;
+    graded_now.extend(correct);
+    graded_now.extend(incorrect);
+    review::mark_posts_auto(http, pool, round, &graded_now).await;
+    Ok(())
 }
 
 pub(crate) async fn reveal_round(
@@ -185,19 +148,25 @@ pub(crate) async fn reveal_round(
         return Ok(false);
     }
 
-    match grade_revealed(state, http, app, round).await {
-        Ok(newly) => sync_tiers(http, pool, round, newly).await,
-        Err(error) => {
-            tracing::error!(?error, round_id = round.id, "trivia grading failed");
-            if let Err(error) = store::fail_pending(pool, round.id).await {
-                tracing::error!(
-                    ?error,
-                    round_id = round.id,
-                    "trivia fallback grading failed"
-                );
-            }
-        },
+    if let Err(error) = grade_revealed(state, http, app, round).await {
+        tracing::error!(?error, round_id = round.id, "trivia grading failed");
+        if let Err(error) = store::fail_pending(pool, round.id).await {
+            tracing::error!(
+                ?error,
+                round_id = round.id,
+                "trivia fallback grading failed"
+            );
+        }
     }
+
+    let answers = store::answers(pool, round.id).await?;
+    let winners: Vec<i64> = answers
+        .iter()
+        .filter(|answer| answer.verdict == Verdict::Correct)
+        .map(|answer| answer.user_id)
+        .collect();
+    sync_tiers(http, pool, round, winners).await;
+    review::announce_winners(state, http, round, &answers).await;
     Ok(true)
 }
 
@@ -365,9 +334,13 @@ pub(crate) async fn mark(
         store::set_verdicts(pool, round.id, Grader::Staff, &group).await?;
     let (shown_correct, already) = if changed > 0 {
         state.verdicts.remember(round.key(), normalized, correct);
-        sync_tiers(&cx.ctx.http, pool, &round, newly).await;
+        if round.revealed_at.is_some() {
+            sync_tiers(&cx.ctx.http, pool, &round, newly).await;
+        }
 
-        if let Some(message_id) = round.message_id {
+        if round.revealed_at.is_some()
+            && let Some(message_id) = round.message_id
+        {
             let (embed, components) = latest_view(state, pool, &round).await?;
             edit_if_present(
                 &cx.ctx.http,
@@ -377,6 +350,15 @@ pub(crate) async fn mark(
             )
             .await?;
         }
+        review::mark_posts_staff(
+            &cx.ctx.http,
+            pool,
+            &round,
+            &group,
+            cx.interaction.user.id.get(),
+            cx.interaction.message.id,
+        )
+        .await;
         (correct, false)
     } else {
         let stored = store::answers(pool, round.id)

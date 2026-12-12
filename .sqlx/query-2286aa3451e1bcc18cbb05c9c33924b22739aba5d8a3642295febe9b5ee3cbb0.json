@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT user_id,\n            review_channel_id AS \"channel_id!\",\n            review_message_id AS \"message_id!\",\n            text AS \"text!\"\n        FROM party_trivia_answers\n        WHERE round_id = $1 AND user_id = ANY($2::bigint[])\n            AND review_message_id IS NOT NULL AND text IS NOT NULL\n        ORDER BY user_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_answers",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "channel_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_answers",
+            "name": "review_channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "message_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_answers",
+            "name": "review_message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "text!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_answers",
+            "name": "text"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "2286aa3451e1bcc18cbb05c9c33924b22739aba5d8a3642295febe9b5ee3cbb0"
+}

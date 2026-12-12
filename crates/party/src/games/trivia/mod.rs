@@ -1,10 +1,12 @@
 pub(crate) mod answer;
+pub(crate) mod backfill;
 pub(crate) mod board;
 pub(crate) mod config;
 mod modal;
 pub(crate) mod play;
 mod render;
 pub(crate) mod reveal;
+mod review;
 mod view;
 
 use serenity::all::{

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE party_trivia_answers SET answered_at = now() - interval '5 minutes' WHERE round_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b1e5ff0d5c159bc952288640735fcdd564e8c5ca9b71ef7da3404ead0a84374e"
+}

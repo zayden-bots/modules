@@ -1,4 +1,5 @@
 use jiff::{SignedDuration, Timestamp};
+use party::trivia::store::ReviewPost;
 use party::trivia::{
     Grader,
     Question,
@@ -29,6 +30,53 @@ async fn open_round(pool: &PgPool) -> party::Result<(i64, Round)> {
         .await?
         .ok_or(PartyError::NotFound)?;
     Ok((session, round))
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn awaiting_review_skips_recent_and_posted_answers(pool: PgPool) {
+    let session = store::create_session(&pool, 1, 2, 3, 4, 30).await.unwrap();
+    let open = Question {
+        prompt_id: None,
+        body: "q".to_owned(),
+        format: Trivia::Open { accepted: vec!["x".to_owned()] },
+    };
+    let deadline = Timestamp::now() + SignedDuration::from_hours(1);
+    let round = store::start_round(&pool, session, 1, &open, deadline)
+        .await
+        .unwrap()
+        .unwrap();
+    let now = Timestamp::now();
+    store::answer(&pool, &round, 10, &Response::Text("y".to_owned()), now)
+        .await
+        .unwrap();
+    store::answer(&pool, &round, 11, &Response::Text("z".to_owned()), now)
+        .await
+        .unwrap();
+
+    assert_eq!(store::awaiting_review(&pool, round.id).await.unwrap(), vec![]);
+    assert_eq!(store::rounds_awaiting_review(&pool, 2).await.unwrap().len(), 0);
+
+    sqlx::query!(
+        "UPDATE party_trivia_answers SET answered_at = now() - interval '5 minutes' WHERE round_id = $1",
+        round.id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(store::awaiting_review(&pool, round.id).await.unwrap(), vec![
+        (10, "y".to_owned()),
+        (11, "z".to_owned())
+    ]);
+    let rounds = store::rounds_awaiting_review(&pool, 2).await.unwrap();
+    assert_eq!(rounds.len(), 1);
+    assert_eq!(rounds[0].id, round.id);
+
+    store::set_review_post(&pool, round.id, &[10], 77, 88).await.unwrap();
+    assert_eq!(store::awaiting_review(&pool, round.id).await.unwrap(), vec![(
+        11,
+        "z".to_owned()
+    )]);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
@@ -158,6 +206,52 @@ async fn session_scores_count_revealed_rounds_only(pool: PgPool) {
     assert_eq!(store::session_scores(&pool, session, 10).await.unwrap(), vec![(
         5, 1
     )]);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn has_answered_tracks_the_answer(pool: PgPool) {
+    let (_, round) = open_round(&pool).await.unwrap();
+    assert!(!store::has_answered(&pool, round.id, 10).await.unwrap());
+    store::answer(&pool, &round, 10, &Response::Choice(0), Timestamp::now())
+        .await
+        .unwrap();
+    assert!(store::has_answered(&pool, round.id, 10).await.unwrap());
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn review_posts_round_trip(pool: PgPool) {
+    let session = store::create_session(&pool, 1, 2, 3, 4, 30).await.unwrap();
+    let deadline = Timestamp::now() + SignedDuration::from_hours(1);
+    let question = Question {
+        prompt_id: None,
+        body: "q".to_owned(),
+        format: Trivia::Open { accepted: vec!["x".to_owned()] },
+    };
+    let round = store::start_round(&pool, session, 1, &question, deadline)
+        .await
+        .unwrap()
+        .unwrap();
+    store::answer(
+        &pool,
+        &round,
+        10,
+        &Response::Text("y".to_owned()),
+        Timestamp::now(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(store::unposted(&pool, round.id).await.unwrap(), vec![10]);
+    store::set_review_post(&pool, round.id, &[10], 77, 88).await.unwrap();
+    assert_eq!(store::unposted(&pool, round.id).await.unwrap(), Vec::<i64>::new());
+    assert_eq!(store::review_posts(&pool, round.id, &[10]).await.unwrap(), vec![
+        ReviewPost {
+            user_id: 10,
+            channel_id: 77,
+            message_id: 88,
+            text: "y".to_owned()
+        }
+    ]);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]

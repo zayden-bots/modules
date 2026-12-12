@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT user_id, text AS \"text!\"\n        FROM party_trivia_answers\n        WHERE round_id = $1 AND verdict = 'pending'\n            AND review_message_id IS NULL AND text IS NOT NULL\n            AND answered_at < now() - interval '1 minute'\n        ORDER BY answered_at, user_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_answers",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "text!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_answers",
+            "name": "text"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "32409caccbd0934511b32ce9d49588cab4948847a49da659cf30af463327c539"
+}

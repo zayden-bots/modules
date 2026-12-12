@@ -221,9 +221,10 @@ fn review_embed(round: &Round, sample: &str) -> CreateEmbed<'static> {
 }
 
 pub(crate) fn render_review(round: &Round, sample: &str, users: &[i64]) -> Rendered {
+    let ids: Vec<u64> = users.iter().map(|u| as_u64(*u)).collect();
     let embed = review_embed(round, sample).field(
         "Players",
-        field(&users.len().to_string()),
+        field(&mentions(&ids, 10)),
         true,
     );
     let buttons = users.first().map_or_else(Vec::new, |user| {
@@ -241,6 +242,34 @@ pub(crate) fn render_review(round: &Round, sample: &str, users: &[i64]) -> Rende
         ]
     });
     (embed, vec![button_row(buttons)])
+}
+
+pub(crate) fn render_review_auto(
+    round: &Round,
+    sample: &str,
+    correct: bool,
+) -> Rendered {
+    let verdict = if correct { "correct" } else { "incorrect" };
+    let embed = review_embed(round, sample)
+        .description(description(&format!("Auto-marked {verdict} at reveal")));
+    (embed, Vec::new())
+}
+
+pub(crate) fn render_winners(
+    state: &PartyState,
+    round: &Round,
+    winners: &[u64],
+    pending: usize,
+) -> String {
+    let mut text = if winners.is_empty() {
+        format!("**{}**: nobody got it.", title(state, round))
+    } else {
+        format!("**{}** winners: {}", title(state, round), mentions(winners, 30))
+    };
+    if pending > 0 {
+        text = format!("{text}\n{pending} answer(s) still awaiting staff review.");
+    }
+    text
 }
 
 pub(crate) fn render_review_done(

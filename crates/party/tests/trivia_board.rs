@@ -25,6 +25,7 @@ async fn round_id(pool: &PgPool, round_no: i32) -> party::Result<i64> {
     let round = store::start_round(pool, session, round_no, &question, FUTURE)
         .await?
         .ok_or(party::PartyError::NotFound)?;
+    store::claim_reveal(pool, round.id).await?;
     Ok(round.id)
 }
 
@@ -78,6 +79,31 @@ async fn windows_filter_by_graded_at(pool: PgPool) {
     let top = leaderboard::top(&pool, GUILD, APP, JAN_20, JAN_27).await.unwrap();
     assert_eq!(top, Some(11));
     assert_eq!(leaderboard::points(&pool, GUILD, APP, 10).await.unwrap(), 2);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn unrevealed_rounds_do_not_count(pool: PgPool) {
+    let session = store::create_session(&pool, GUILD, APP, 3, 4, 30).await.unwrap();
+    let question = Question {
+        prompt_id: None,
+        body: "q".to_owned(),
+        format: Trivia::Choice {
+            choices: vec!["a".to_owned(), "b".to_owned()],
+            answer: 0,
+        },
+    };
+    let round = store::start_round(&pool, session, 1, &question, FUTURE)
+        .await
+        .unwrap()
+        .unwrap();
+    correct(&pool, round.id, 10, "2025-01-05T12:00:00Z").await.unwrap();
+
+    assert_eq!(leaderboard::points(&pool, GUILD, APP, 10).await.unwrap(), 0);
+    let page = leaderboard::page(&pool, GUILD, APP, None, None, 0).await.unwrap();
+    assert_eq!(page.entries, Vec::new());
+
+    store::claim_reveal(&pool, round.id).await.unwrap();
+    assert_eq!(leaderboard::points(&pool, GUILD, APP, 10).await.unwrap(), 1);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]

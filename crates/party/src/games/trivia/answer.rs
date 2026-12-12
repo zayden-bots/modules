@@ -17,10 +17,10 @@ use zayden_core::{
     update,
 };
 
-use super::ensure_bound;
 use super::modal::answer_modal;
 use super::render::letter;
 use super::view::latest_view;
+use super::{ensure_bound, review};
 use crate::error::{PartyError, Result, RoundError};
 use crate::state::PartyState;
 use crate::trivia::{Response, store};
@@ -64,6 +64,15 @@ pub(crate) async fn open(cx: &ComponentCtx<'_>, round_id: i64) -> Result<()> {
     if !round.is_open(Timestamp::now()) {
         return Err(RoundError::Ended.into());
     }
+    if store::has_answered(
+        &cx.app.db,
+        round.id,
+        as_i64(cx.interaction.user.id.get()),
+    )
+    .await?
+    {
+        return Err(RoundError::AlreadyAnswered.into());
+    }
     cx.interaction
         .create_response(
             &cx.ctx.http,
@@ -88,10 +97,11 @@ pub(crate) async fn open_submit(
         .remove("answer")
         .and_then(|mut values| values.pop())
         .map_or_default(std::borrow::Cow::into_owned);
+    let user_id = as_i64(cx.interaction.user.id.get());
     store::answer(
         pool,
         &round,
-        as_i64(cx.interaction.user.id.get()),
+        user_id,
         &Response::Text(text.clone()),
         Timestamp::now(),
     )
@@ -107,6 +117,13 @@ pub(crate) async fn open_submit(
             ),
         )
         .await?;
+
+    if let Err(error) =
+        review::post_live(state, &cx.ctx.http, pool, &round, user_id, text.trim())
+            .await
+    {
+        tracing::warn!(?error, round_id = round.id, "trivia live review failed");
+    }
 
     let Some(message_id) = round.message_id else {
         return Ok(());
