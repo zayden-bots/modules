@@ -1,7 +1,6 @@
 use std::time::Duration;
 
-use discover::{DiscoverModule, can_manage};
-use serenity::all::Permissions;
+use discover::DiscoverModule;
 use zayden_core::{Cooldown, CooldownScope, Module, RegistryBuilder};
 
 const NAMES: [&str; 4] = ["chess", "animal", "freegames", "discover-config"];
@@ -65,12 +64,4 @@ fn registers_one_prefix_component() {
     assert_eq!(component.module(), Some("discover"));
     assert!(parts.components.lookup("arcade:pie").is_none());
     assert_eq!(DiscoverModule::new().id(), "discover");
-}
-
-#[test]
-fn can_manage_needs_manage_guild_or_admin() {
-    assert!(!can_manage(None));
-    assert!(!can_manage(Some(Permissions::SEND_MESSAGES)));
-    assert!(can_manage(Some(Permissions::MANAGE_GUILD)));
-    assert!(can_manage(Some(Permissions::ADMINISTRATOR)));
 }

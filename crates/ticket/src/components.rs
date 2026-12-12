@@ -15,10 +15,9 @@ use serenity::all::{
     Http,
     InteractionGuildThread,
     MessageFlags,
-    Permissions,
 };
 use zayden_app::state::AppState;
-use zayden_core::{CoreError as ZaydenError, as_i64};
+use zayden_core::{CoreError as ZaydenError, StaffLevel, as_i64, is_staff};
 
 use crate::archive::notice;
 use crate::faq::{FaqArticle, views};
@@ -198,9 +197,7 @@ impl TicketComponent {
             |member| {
                 (
                     member.roles.to_vec(),
-                    member.permissions.is_some_and(|permissions| {
-                        permissions.contains(Permissions::MANAGE_MESSAGES)
-                    }),
+                    is_staff(member.permissions, StaffLevel::Moderator),
                 )
             },
         );

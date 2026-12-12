@@ -16,6 +16,30 @@ pub struct PartySettings {
     pub qotd_channel_id: Option<i64>,
     pub qotd_hour_utc: Option<i16>,
     pub qotd_last_posted: Option<Date>,
+    pub trivia: TriviaSettings,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TriviaSettings {
+    pub reveal_secs: i32,
+    pub review_channel_id: Option<i64>,
+    pub weekly_role_id: Option<i64>,
+    pub monthly_role_id: Option<i64>,
+}
+
+impl TriviaSettings {
+    pub const DEFAULT_REVEAL_SECS: i32 = 30;
+}
+
+impl Default for TriviaSettings {
+    fn default() -> Self {
+        Self {
+            reveal_secs: Self::DEFAULT_REVEAL_SECS,
+            review_channel_id: None,
+            weekly_role_id: None,
+            monthly_role_id: None,
+        }
+    }
 }
 
 impl PartySettings {
@@ -28,6 +52,12 @@ impl PartySettings {
             qotd_channel_id: None,
             qotd_hour_utc: None,
             qotd_last_posted: None,
+            trivia: TriviaSettings {
+                reveal_secs: TriviaSettings::DEFAULT_REVEAL_SECS,
+                review_channel_id: None,
+                weekly_role_id: None,
+                monthly_role_id: None,
+            },
         }
     }
 
@@ -44,6 +74,10 @@ struct SettingsRow {
     qotd_channel_id: Option<i64>,
     qotd_hour_utc: Option<i16>,
     qotd_last_posted: Option<jiff_sqlx::Date>,
+    trivia_reveal_secs: i32,
+    trivia_review_channel_id: Option<i64>,
+    trivia_weekly_role_id: Option<i64>,
+    trivia_monthly_role_id: Option<i64>,
 }
 
 impl From<SettingsRow> for PartySettings {
@@ -67,6 +101,12 @@ impl From<SettingsRow> for PartySettings {
             qotd_channel_id: row.qotd_channel_id,
             qotd_hour_utc: row.qotd_hour_utc,
             qotd_last_posted: row.qotd_last_posted.map(jiff_sqlx::Date::to_jiff),
+            trivia: TriviaSettings {
+                reveal_secs: row.trivia_reveal_secs,
+                review_channel_id: row.trivia_review_channel_id,
+                weekly_role_id: row.trivia_weekly_role_id,
+                monthly_role_id: row.trivia_monthly_role_id,
+            },
         }
     }
 }
@@ -84,7 +124,11 @@ pub async fn get(
             disabled_kinds,
             qotd_channel_id,
             qotd_hour_utc,
-            qotd_last_posted AS "qotd_last_posted: jiff_sqlx::Date"
+            qotd_last_posted AS "qotd_last_posted: jiff_sqlx::Date",
+            trivia_reveal_secs,
+            trivia_review_channel_id,
+            trivia_weekly_role_id,
+            trivia_monthly_role_id
         FROM party_settings
         WHERE guild_id = $1 AND application_id = $2"#,
         guild_id,
@@ -111,7 +155,11 @@ pub async fn list_qotd(
             disabled_kinds,
             qotd_channel_id,
             qotd_hour_utc,
-            qotd_last_posted AS "qotd_last_posted: jiff_sqlx::Date"
+            qotd_last_posted AS "qotd_last_posted: jiff_sqlx::Date",
+            trivia_reveal_secs,
+            trivia_review_channel_id,
+            trivia_weekly_role_id,
+            trivia_monthly_role_id
         FROM party_settings
         WHERE application_id = $1
             AND qotd_channel_id IS NOT NULL
@@ -202,19 +250,28 @@ pub async fn upsert(pool: &PgPool, settings: &PartySettings) -> Result<()> {
     let last_posted = settings.qotd_last_posted.map(|date| date.to_string());
     sqlx::query!(
         "INSERT INTO party_settings
-            (guild_id, application_id, disabled_kinds, qotd_channel_id, qotd_hour_utc, qotd_last_posted)
-        VALUES ($1, $2, $3, $4, $5, $6::text::date)
+            (guild_id, application_id, disabled_kinds, qotd_channel_id, qotd_hour_utc, qotd_last_posted,
+            trivia_reveal_secs, trivia_review_channel_id, trivia_weekly_role_id, trivia_monthly_role_id)
+        VALUES ($1, $2, $3, $4, $5, $6::text::date, $7, $8, $9, $10)
         ON CONFLICT (guild_id, application_id) DO UPDATE SET
             disabled_kinds = EXCLUDED.disabled_kinds,
             qotd_channel_id = EXCLUDED.qotd_channel_id,
             qotd_hour_utc = EXCLUDED.qotd_hour_utc,
-            qotd_last_posted = EXCLUDED.qotd_last_posted",
+            qotd_last_posted = EXCLUDED.qotd_last_posted,
+            trivia_reveal_secs = EXCLUDED.trivia_reveal_secs,
+            trivia_review_channel_id = EXCLUDED.trivia_review_channel_id,
+            trivia_weekly_role_id = EXCLUDED.trivia_weekly_role_id,
+            trivia_monthly_role_id = EXCLUDED.trivia_monthly_role_id",
         settings.guild_id,
         settings.application_id,
         &disabled,
         settings.qotd_channel_id,
         settings.qotd_hour_utc,
-        last_posted
+        last_posted,
+        settings.trivia.reveal_secs,
+        settings.trivia.review_channel_id,
+        settings.trivia.weekly_role_id,
+        settings.trivia.monthly_role_id
     )
     .execute(&mut *tx)
     .await?;
@@ -292,7 +349,7 @@ pub async fn set_qotd(
     Ok(())
 }
 
-async fn ensure_guild(
+pub(crate) async fn ensure_guild(
     tx: &mut Transaction<'_, Postgres>,
     guild_id: i64,
 ) -> Result<()> {

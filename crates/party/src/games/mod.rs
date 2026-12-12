@@ -28,6 +28,7 @@ use zayden_core::{
     Cooldown,
     CooldownScope,
     InvocationCtx,
+    ModalCtx,
     as_i64,
     edit_if_present,
 };
@@ -46,6 +47,7 @@ pub(crate) enum Command {
     Wyr,
     MostLikely,
     Trivia,
+    TriviaConfig,
     Spin,
     Ship,
     EightBall,
@@ -62,12 +64,13 @@ pub(crate) enum Command {
 }
 
 impl Command {
-    pub(crate) const ALL: [Self; 18] = [
+    pub(crate) const ALL: [Self; 19] = [
         Self::Tod,
         Self::Nhie,
         Self::Wyr,
         Self::MostLikely,
         Self::Trivia,
+        Self::TriviaConfig,
         Self::Spin,
         Self::Ship,
         Self::EightBall,
@@ -90,6 +93,7 @@ impl Command {
             Self::Wyr => "wyr",
             Self::MostLikely => "mostlikely",
             Self::Trivia => "trivia",
+            Self::TriviaConfig => "trivia-config",
             Self::Spin => "spin",
             Self::Ship => "ship",
             Self::EightBall => "8ball",
@@ -112,7 +116,8 @@ impl Command {
             Self::Nhie => nhie::definition(),
             Self::Wyr => wyr::definition(),
             Self::MostLikely => most_likely::definition(),
-            Self::Trivia => trivia::definition(),
+            Self::Trivia => trivia::play_definition(),
+            Self::TriviaConfig => trivia::config_definition(),
             Self::Spin => spin::definition(rating),
             Self::Ship => ship::definition(),
             Self::EightBall => oracle::eight_ball_definition(),
@@ -143,6 +148,7 @@ impl Command {
             | Self::Wyr
             | Self::MostLikely
             | Self::Trivia
+            | Self::TriviaConfig
             | Self::Spin
             | Self::Ship
             | Self::EightBall
@@ -170,6 +176,7 @@ pub(crate) async fn run_command(
         Command::Wyr => wyr::run(state, cx).await,
         Command::MostLikely => most_likely::run(state, cx).await,
         Command::Trivia => trivia::run(state, cx).await,
+        Command::TriviaConfig => trivia::config::run(state, cx).await,
         Command::Spin => spin::run(state, cx).await,
         Command::Ship => ship::run(state, cx).await,
         Command::EightBall => oracle::eight_ball(state, cx).await,
@@ -217,13 +224,58 @@ pub(crate) async fn run_component(
             most_likely::vote(state, cx, round).await
         },
         PartyId::TriviaAnswer { round, choice } => {
-            trivia::answer(state, cx, round, choice).await
+            trivia::answer::choice(state, cx, round, choice).await
         },
-        PartyId::TriviaReveal { round } => trivia::reveal(state, cx, round).await,
-        PartyId::TriviaNext { round } => trivia::next(state, cx, round).await,
+        PartyId::TriviaOpen { round } => trivia::answer::open(cx, round).await,
+        PartyId::TriviaReveal { round } => {
+            trivia::reveal::reveal_button(state, cx, round).await
+        },
+        PartyId::TriviaNext { round } => {
+            trivia::reveal::next(state, cx, round).await
+        },
+        PartyId::TriviaMark { round, user, correct } => {
+            trivia::reveal::mark(state, cx, round, user, correct).await
+        },
+        PartyId::TriviaBoard { period, page } => {
+            trivia::board::page(state, cx, period, page).await
+        },
         PartyId::SpinAgain => spin::again(state, cx).await,
         PartyId::PressF { round } => press_f::pay(state, cx, round).await,
         PartyId::EmoteReport => emote::report_button(state, cx).await,
+        PartyId::TriviaAnswerModal { .. } | PartyId::TriviaAddModal => Err(
+            PartyError::InvalidCustomId(cx.interaction.data.custom_id.to_string()),
+        ),
+    }
+}
+
+pub(crate) async fn run_modal(state: &PartyState, cx: &ModalCtx<'_>) -> Result<()> {
+    let id: PartyId = cx.interaction.data.custom_id.parse()?;
+    match id {
+        PartyId::TriviaAnswerModal { round } => {
+            trivia::answer::open_submit(state, cx, round).await
+        },
+        PartyId::TriviaAddModal => trivia::config::add_modal_submit(state, cx).await,
+        PartyId::Tod(_)
+        | PartyId::TodRandom
+        | PartyId::TodSkip(_)
+        | PartyId::Nhie { .. }
+        | PartyId::NhieNext
+        | PartyId::Wyr { .. }
+        | PartyId::WyrNext
+        | PartyId::MostLikelyJoin { .. }
+        | PartyId::MostLikelyStart { .. }
+        | PartyId::MostLikelyVote { .. }
+        | PartyId::TriviaAnswer { .. }
+        | PartyId::TriviaOpen { .. }
+        | PartyId::TriviaReveal { .. }
+        | PartyId::TriviaNext { .. }
+        | PartyId::TriviaMark { .. }
+        | PartyId::TriviaBoard { .. }
+        | PartyId::SpinAgain
+        | PartyId::PressF { .. }
+        | PartyId::EmoteReport => Err(PartyError::InvalidCustomId(
+            cx.interaction.data.custom_id.to_string(),
+        )),
     }
 }
 

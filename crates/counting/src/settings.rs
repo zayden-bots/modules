@@ -2,7 +2,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use moka::future::Cache;
-use serenity::all::Permissions;
 use serenity::secrets::SecretString;
 use sqlx::PgPool;
 
@@ -13,36 +12,6 @@ use crate::system::NumberSystem;
 pub const FREE_CHANNELS: i64 = 1;
 pub const PRO_CHANNELS: i64 = 5;
 pub const MAX_BYPASS_ROLES: usize = 25;
-
-pub const UNSAFE_ROLE_PERMISSIONS: Permissions = Permissions::ADMINISTRATOR
-    .union(Permissions::MANAGE_GUILD)
-    .union(Permissions::MANAGE_ROLES)
-    .union(Permissions::MANAGE_CHANNELS)
-    .union(Permissions::MANAGE_MESSAGES)
-    .union(Permissions::MANAGE_WEBHOOKS)
-    .union(Permissions::MANAGE_NICKNAMES)
-    .union(Permissions::MANAGE_THREADS)
-    .union(Permissions::MANAGE_EVENTS)
-    .union(Permissions::KICK_MEMBERS)
-    .union(Permissions::BAN_MEMBERS)
-    .union(Permissions::MODERATE_MEMBERS)
-    .union(Permissions::MENTION_EVERYONE)
-    .union(Permissions::VIEW_AUDIT_LOG)
-    .union(Permissions::MOVE_MEMBERS)
-    .union(Permissions::MUTE_MEMBERS)
-    .union(Permissions::DEAFEN_MEMBERS);
-
-#[must_use]
-pub const fn is_safe_fail_role(
-    guild_id: u64,
-    role_id: u64,
-    managed: bool,
-    permissions: Permissions,
-) -> bool {
-    role_id != guild_id
-        && !managed
-        && !permissions.intersects(UNSAFE_ROLE_PERMISSIONS)
-}
 
 pub async fn disable_deleted(pool: &PgPool, channel_id: i64) -> Result<bool> {
     let changed = sqlx::query!(

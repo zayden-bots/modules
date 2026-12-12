@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO party_settings\n            (guild_id, application_id, disabled_kinds, qotd_channel_id, qotd_hour_utc, qotd_last_posted,\n            trivia_reveal_secs, trivia_review_channel_id, trivia_weekly_role_id, trivia_monthly_role_id)\n        VALUES ($1, $2, $3, $4, $5, $6::text::date, $7, $8, $9, $10)\n        ON CONFLICT (guild_id, application_id) DO UPDATE SET\n            disabled_kinds = EXCLUDED.disabled_kinds,\n            qotd_channel_id = EXCLUDED.qotd_channel_id,\n            qotd_hour_utc = EXCLUDED.qotd_hour_utc,\n            qotd_last_posted = EXCLUDED.qotd_last_posted,\n            trivia_reveal_secs = EXCLUDED.trivia_reveal_secs,\n            trivia_review_channel_id = EXCLUDED.trivia_review_channel_id,\n            trivia_weekly_role_id = EXCLUDED.trivia_weekly_role_id,\n            trivia_monthly_role_id = EXCLUDED.trivia_monthly_role_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "TextArray",
+        "Int8",
+        "Int2",
+        "Text",
+        "Int4",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "18b5fc86d225148938356b4d3f5d66ee6223fe1bd157d723d4141f1cd430da37"
+}

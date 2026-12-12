@@ -11,7 +11,6 @@ pub const KINDS: &[&str] = &[MOST_LIKELY_CLOSE, TRIVIA_CLOSE];
 
 pub const MOST_LIKELY_JOIN: SignedDuration = SignedDuration::from_mins(3);
 pub const MOST_LIKELY_VOTE: SignedDuration = SignedDuration::from_mins(2);
-pub const TRIVIA_ANSWER: SignedDuration = SignedDuration::from_secs(30);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoundMessage {
@@ -55,5 +54,40 @@ pub async fn cancel(
     round: u64,
 ) -> Result<()> {
     ScheduledTasks::cancel(pool, application_id, &key(kind, round)).await?;
+    Ok(())
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct TriviaClose {
+    pub round_id: i64,
+}
+
+fn trivia_key(round_id: i64) -> String {
+    format!("party:trivia:{:016x}", round_id.cast_unsigned())
+}
+
+pub async fn schedule_trivia(
+    pool: &PgPool,
+    application_id: i64,
+    round_id: i64,
+    run_at: Timestamp,
+) -> Result<()> {
+    let key = trivia_key(round_id);
+    let task = NewTask {
+        kind: TRIVIA_CLOSE,
+        key: key.clone(),
+        run_at,
+        payload: serde_json::to_value(TriviaClose { round_id })?,
+    };
+    ScheduledTasks::replace(pool, application_id, &key, &[task]).await?;
+    Ok(())
+}
+
+pub async fn cancel_trivia(
+    pool: &PgPool,
+    application_id: i64,
+    round_id: i64,
+) -> Result<()> {
+    ScheduledTasks::cancel(pool, application_id, &trivia_key(round_id)).await?;
     Ok(())
 }

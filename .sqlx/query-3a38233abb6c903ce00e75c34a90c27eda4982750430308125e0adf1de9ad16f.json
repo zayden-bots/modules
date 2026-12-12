@@ -1,0 +1,158 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            id, kind, rating, body, choices, answer, accepted,\n            guild_id AS \"guild_id!\",\n            author_id,\n            replaces_id,\n            created_at AS \"created_at: jiff_sqlx::Timestamp\",\n            encode(sha256(convert_to(jsonb_build_array(body, choices, answer, accepted)::text, 'UTF8')), 'hex') AS \"revision!\"\n        FROM party_prompts\n        WHERE review = 'pending' AND active AND guild_id IS NOT NULL\n          AND ($1::text IS NULL OR rating = $1)\n          AND ($2::text IS NULL OR kind = $2)\n        ORDER BY created_at, id\n        LIMIT $3 OFFSET $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "rating",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "rating"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "body",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "choices",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "choices"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "answer",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "answer"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "accepted",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "accepted"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "guild_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "guild_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "author_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "replaces_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "replaces_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at: jiff_sqlx::Timestamp",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "revision!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "3a38233abb6c903ce00e75c34a90c27eda4982750430308125e0adf1de9ad16f"
+}

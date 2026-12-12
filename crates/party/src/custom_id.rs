@@ -2,6 +2,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use crate::error::PartyError;
+use crate::trivia::Period;
 
 pub const PREFIX: &str = "party:";
 
@@ -40,9 +41,14 @@ pub enum PartyId {
     MostLikelyJoin { round: u64 },
     MostLikelyStart { round: u64 },
     MostLikelyVote { round: u64 },
-    TriviaAnswer { round: u64, choice: usize },
-    TriviaReveal { round: u64 },
-    TriviaNext { round: u64 },
+    TriviaAnswer { round: i64, choice: usize },
+    TriviaOpen { round: i64 },
+    TriviaReveal { round: i64 },
+    TriviaNext { round: i64 },
+    TriviaMark { round: i64, user: i64, correct: bool },
+    TriviaBoard { period: Period, page: u32 },
+    TriviaAnswerModal { round: i64 },
+    TriviaAddModal,
     SpinAgain,
     PressF { round: u64 },
     EmoteReport,
@@ -74,14 +80,33 @@ impl fmt::Display for PartyId {
                 write!(f, "party:ml:{round:016x}:vote")
             },
             Self::TriviaAnswer { round, choice } => {
-                write!(f, "party:trivia:{round:016x}:{choice}")
+                write!(f, "party:trivia:{:016x}:{choice}", round.cast_unsigned())
+            },
+            Self::TriviaOpen { round } => {
+                write!(f, "party:trivia:{:016x}:open", round.cast_unsigned())
             },
             Self::TriviaReveal { round } => {
-                write!(f, "party:trivia:{round:016x}:reveal")
+                write!(f, "party:trivia:{:016x}:reveal", round.cast_unsigned())
             },
             Self::TriviaNext { round } => {
-                write!(f, "party:trivia:{round:016x}:next")
+                write!(f, "party:trivia:{:016x}:next", round.cast_unsigned())
             },
+            Self::TriviaMark { round, user, correct } => {
+                let flag = if correct { "c" } else { "i" };
+                write!(
+                    f,
+                    "party:trivia:{:016x}:mark:{:016x}:{flag}",
+                    round.cast_unsigned(),
+                    user.cast_unsigned()
+                )
+            },
+            Self::TriviaBoard { period, page } => {
+                write!(f, "party:triviaboard:{}:{page}", period.as_str())
+            },
+            Self::TriviaAnswerModal { round } => {
+                write!(f, "party:trivia:{:016x}:answer", round.cast_unsigned())
+            },
+            Self::TriviaAddModal => f.write_str("party:triviaadd"),
             Self::SpinAgain => f.write_str("party:spin:again"),
             Self::PressF { round } => write!(f, "party:f:{round:016x}"),
             Self::EmoteReport => f.write_str("party:emote:report"),
@@ -93,6 +118,13 @@ fn parse_round(s: &str) -> Option<u64> {
     let valid =
         s.len() == 16 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     if valid { u64::from_str_radix(s, 16).ok() } else { None }
+}
+
+fn parse_decimal<T: FromStr>(s: &str) -> Option<T> {
+    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    s.parse().ok()
 }
 
 fn parse_parts(parts: &[&str]) -> Option<PartyId> {
@@ -118,18 +150,36 @@ fn parse_parts(parts: &[&str]) -> Option<PartyId> {
         ["party", "ml", round, "vote"] => {
             Some(PartyId::MostLikelyVote { round: parse_round(round)? })
         },
+        ["party", "trivia", round, "open"] => {
+            Some(PartyId::TriviaOpen { round: parse_round(round)?.cast_signed() })
+        },
         ["party", "trivia", round, "reveal"] => {
-            Some(PartyId::TriviaReveal { round: parse_round(round)? })
+            Some(PartyId::TriviaReveal { round: parse_round(round)?.cast_signed() })
         },
         ["party", "trivia", round, "next"] => {
-            Some(PartyId::TriviaNext { round: parse_round(round)? })
+            Some(PartyId::TriviaNext { round: parse_round(round)?.cast_signed() })
+        },
+        ["party", "trivia", round, "answer"] => Some(PartyId::TriviaAnswerModal {
+            round: parse_round(round)?.cast_signed(),
+        }),
+        ["party", "trivia", round, "mark", user, flag @ ("c" | "i")] => {
+            Some(PartyId::TriviaMark {
+                round: parse_round(round)?.cast_signed(),
+                user: parse_round(user)?.cast_signed(),
+                correct: *flag == "c",
+            })
         },
         ["party", "trivia", round, choice @ ("0" | "1" | "2" | "3")] => {
             Some(PartyId::TriviaAnswer {
-                round: parse_round(round)?,
+                round: parse_round(round)?.cast_signed(),
                 choice: choice.parse().ok()?,
             })
         },
+        ["party", "triviaboard", period, page] => Some(PartyId::TriviaBoard {
+            period: period.parse().ok()?,
+            page: parse_decimal(page)?,
+        }),
+        ["party", "triviaadd"] => Some(PartyId::TriviaAddModal),
         ["party", "spin", "again"] => Some(PartyId::SpinAgain),
         ["party", "f", round] => {
             Some(PartyId::PressF { round: parse_round(round)? })

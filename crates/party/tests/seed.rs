@@ -51,8 +51,10 @@ async fn removed_rows_retire_and_reactivate(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn trivia_rows_round_trip(pool: PgPool) {
-    let trivia =
-        party::Trivia { choices: vec!["a".to_owned(), "b".to_owned()], answer: 1 };
+    let trivia = party::Trivia::Choice {
+        choices: vec!["a".to_owned(), "b".to_owned()],
+        answer: 1,
+    };
     let rows = [SeedRow {
         seed_key: "teen:trivia:q".to_owned(),
         rating: Rating::Teen,

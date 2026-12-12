@@ -6,9 +6,9 @@ use serenity::all::{
     EditInteractionResponse,
     GuildId,
     Http,
-    Permissions,
 };
 use zayden_app::state::AppState;
+use zayden_core::{StaffLevel, is_staff};
 
 use crate::archive::notice;
 use crate::idle::{ThreadActivity, may_act};
@@ -50,9 +50,7 @@ impl Ticket {
             |member| {
                 (
                     member.roles.to_vec(),
-                    member.permissions.is_some_and(|permissions| {
-                        permissions.contains(Permissions::MANAGE_MESSAGES)
-                    }),
+                    is_staff(member.permissions, StaffLevel::Moderator),
                 )
             },
         );

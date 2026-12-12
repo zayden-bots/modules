@@ -1,4 +1,5 @@
 use party::custom_id::{PartyId, TodPick};
+use party::trivia::Period;
 
 fn all(round: u64) -> Vec<PartyId> {
     vec![
@@ -16,13 +17,26 @@ fn all(round: u64) -> Vec<PartyId> {
         PartyId::MostLikelyJoin { round },
         PartyId::MostLikelyStart { round },
         PartyId::MostLikelyVote { round },
-        PartyId::TriviaAnswer { round, choice: 0 },
-        PartyId::TriviaAnswer { round, choice: 3 },
-        PartyId::TriviaReveal { round },
-        PartyId::TriviaNext { round },
         PartyId::SpinAgain,
         PartyId::PressF { round },
         PartyId::EmoteReport,
+    ]
+}
+
+fn trivia(round: i64) -> Vec<PartyId> {
+    vec![
+        PartyId::TriviaAnswer { round, choice: 0 },
+        PartyId::TriviaAnswer { round, choice: 3 },
+        PartyId::TriviaOpen { round },
+        PartyId::TriviaReveal { round },
+        PartyId::TriviaNext { round },
+        PartyId::TriviaMark { round, user: round, correct: true },
+        PartyId::TriviaMark { round, user: i64::MAX, correct: false },
+        PartyId::TriviaBoard { period: Period::All, page: 0 },
+        PartyId::TriviaBoard { period: Period::Week, page: 7 },
+        PartyId::TriviaBoard { period: Period::Month, page: 1000 },
+        PartyId::TriviaAnswerModal { round },
+        PartyId::TriviaAddModal,
     ]
 }
 
@@ -30,6 +44,13 @@ fn all(round: u64) -> Vec<PartyId> {
 fn every_variant_round_trips() {
     for round in [0, u64::MAX, 0x1234_abcd] {
         for id in all(round) {
+            let text = id.to_string();
+            assert!(text.starts_with(party::custom_id::PREFIX));
+            assert_eq!(text.parse::<PartyId>().unwrap(), id, "{text}");
+        }
+    }
+    for round in [0, i64::MAX, 0x1234_abcd, 1] {
+        for id in trivia(round) {
             let text = id.to_string();
             assert!(text.starts_with(party::custom_id::PREFIX));
             assert_eq!(text.parse::<PartyId>().unwrap(), id, "{text}");
@@ -50,10 +71,25 @@ fn exact_strings() {
         PartyId::Wyr { round: r, option: 1 }.to_string(),
         "party:wyr:000000001234abcd:b"
     );
+    let r = 0x1234_abcd_i64;
     assert_eq!(
         PartyId::TriviaAnswer { round: r, choice: 3 }.to_string(),
         "party:trivia:000000001234abcd:3"
     );
+    assert_eq!(
+        PartyId::TriviaMark { round: r, user: 1, correct: false }.to_string(),
+        "party:trivia:000000001234abcd:mark:0000000000000001:i"
+    );
+    assert_eq!(
+        PartyId::TriviaBoard { period: Period::Week, page: 2 }.to_string(),
+        "party:triviaboard:week:2"
+    );
+    assert_eq!(
+        PartyId::TriviaAnswerModal { round: r }.to_string(),
+        "party:trivia:000000001234abcd:answer"
+    );
+    assert_eq!(PartyId::TriviaAddModal.to_string(), "party:triviaadd");
+    let r = 0x1234_abcd;
     assert_eq!(PartyId::PressF { round: r }.to_string(), "party:f:000000001234abcd");
     assert_eq!(PartyId::EmoteReport.to_string(), "party:emote:report");
 }
@@ -69,6 +105,15 @@ fn rejects_malformed() {
         format!("party:nhie:{r}:have:x"),
         format!("party:wyr:{r}:c"),
         format!("party:trivia:{r}:4"),
+        format!("party:trivia:{r}:mark:{r}:x"),
+        format!("party:trivia:{r}:mark:{r}"),
+        format!("party:trivia:{r}:mark:0000:c"),
+        "party:triviaboard:year:0".to_owned(),
+        "party:triviaboard:all:-1".to_owned(),
+        "party:triviaboard:all:".to_owned(),
+        "party:triviacustom:+30".to_owned(),
+        "party:triviacustom:x".to_owned(),
+        "party:triviaadd:1".to_owned(),
         "party:nhie:000000001234abc:have".to_owned(),
         "party:nhie:000000001234abcde:have".to_owned(),
         "party:nhie:000000001234ABCD:have".to_owned(),

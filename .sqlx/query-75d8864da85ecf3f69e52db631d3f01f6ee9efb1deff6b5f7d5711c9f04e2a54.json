@@ -1,0 +1,101 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE party_prompts g\n            SET body = p.body, choices = p.choices, answer = p.answer,\n                accepted = p.accepted, active = TRUE\n            FROM party_prompts p\n            WHERE p.id = $1 AND g.id = $2\n            RETURNING g.id, g.kind, g.rating, g.body, g.choices, g.answer, g.accepted",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "rating",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "rating"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "body",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "choices",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "choices"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "answer",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "answer"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "accepted",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "accepted"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "75d8864da85ecf3f69e52db631d3f01f6ee9efb1deff6b5f7d5711c9f04e2a54"
+}

@@ -20,8 +20,8 @@
 //! predicate over a bitfield.
 
 use honeypot::commands::is_privileged;
-use honeypot::policy::is_staff;
 use serenity::all::Permissions;
+use zayden_core::{StaffLevel, is_staff};
 
 /// A DM, or any interaction payload that carries no member object.
 ///
@@ -66,7 +66,7 @@ fn manage_guild_alongside_other_permissions_is_privileged() {
 /// **Regression test for honeypot #10.**
 ///
 /// The gate now answers the same "may this member administer the guild" question
-/// as `policy::is_staff` (`administrator() || manage_guild()`) and the dashboard,
+/// as `zayden_core::is_staff(.., StaffLevel::Manager)` and the dashboard,
 /// rather than testing `MANAGE_GUILD` alone. A server `Administrator` without an
 /// explicit Manage Server bit could previously not configure the honeypot — a
 /// lockout the crate's own exemption check and the dashboard did not share, and
@@ -85,7 +85,7 @@ fn administrator_alone_satisfies_the_gate() {
         "honeypot #10: Administrator may configure the honeypot"
     );
     assert!(
-        is_staff(admin),
+        is_staff(Some(admin), StaffLevel::Manager),
         "honeypot #10: the gate and the exemption check now agree"
     );
 }

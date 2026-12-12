@@ -1,7 +1,6 @@
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use serenity::all::Permissions;
 
 use crate::kind::PromptKind;
 use crate::settings::PartySettings;
@@ -25,11 +24,4 @@ pub fn is_due(settings: &PartySettings, now: Timestamp) -> bool {
     settings.is_enabled(PromptKind::Qotd)
         && i16::from(TimeZone::UTC.to_datetime(now).hour()) >= hour
         && settings.qotd_last_posted.is_none_or(|d| d < today(now))
-}
-
-#[must_use]
-pub fn can_manage(permissions: Option<Permissions>) -> bool {
-    permissions.is_some_and(|p| {
-        p.intersects(Permissions::MANAGE_GUILD | Permissions::ADMINISTRATOR)
-    })
 }

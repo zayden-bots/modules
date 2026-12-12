@@ -1,0 +1,103 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.kind, p.rating, p.body, p.choices, p.answer, p.accepted\n        FROM party_prompts p\n        WHERE p.kind = $1 AND p.rating = $2 AND p.active AND p.id <> ALL($4::bigint[])\n          AND (\n            p.guild_id = $3\n            OR (p.guild_id IS NULL\n                AND NOT EXISTS (SELECT 1 FROM party_prompt_hidden h WHERE h.guild_id = $3 AND h.prompt_id = p.id)\n                AND NOT EXISTS (SELECT 1 FROM party_prompts r WHERE r.guild_id = $3 AND r.replaces_id = p.id AND r.active)\n                AND NOT EXISTS (SELECT 1 FROM party_prompts o WHERE o.guild_id = $3 AND o.promoted_id = p.id AND o.active))\n          )\n        ORDER BY random()\n        LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "rating",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "rating"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "body",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "choices",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "choices"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "answer",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "answer"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "accepted",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "accepted"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "5c3617dd1219e7932983009100bcbd6826acbaf9488e7282651418192ddfa727"
+}

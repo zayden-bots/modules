@@ -13,10 +13,12 @@ use zayden_core::{
     IdMatch,
     Identity,
     InvocationCtx,
+    ModalCtx,
     Module,
     ModuleAutocomplete,
     ModuleCommand,
     ModuleComponent,
+    ModuleModal,
     OverlapError,
     RegistryBuilder,
     StartCtx,
@@ -51,6 +53,7 @@ impl Module for PartyModule {
         }
         b.add_autocomplete(PartyAutocomplete { state: Arc::clone(&self.state) });
         b.add_component(PartyComponent { state: Arc::clone(&self.state) })?;
+        b.add_modal(PartyModal { state: Arc::clone(&self.state) })?;
         Ok(())
     }
 
@@ -68,7 +71,7 @@ impl Module for PartyModule {
                 most_likely::run_task(&self.state, cx, task).await?;
             },
             tasks::TRIVIA_CLOSE => {
-                trivia::run_task(&self.state, cx, task).await?;
+                trivia::reveal::run_task(&self.state, cx, task).await?;
             },
             _ => {},
         }
@@ -76,7 +79,10 @@ impl Module for PartyModule {
     }
 
     fn entity_jobs(&self, me: Identity) -> Vec<CronResult> {
-        vec![qotd::cron::cron_job(Arc::clone(&self.state), me)]
+        vec![
+            qotd::cron::cron_job(Arc::clone(&self.state), me),
+            crate::trivia::cron::cron_job(me),
+        ]
     }
 
     fn on_start(&self, cx: &StartCtx<'_>) {
@@ -155,5 +161,20 @@ impl ModuleComponent for PartyComponent {
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         games::run_component(&self.state, cx).await.map_err(HandlerError::from)
+    }
+}
+
+struct PartyModal {
+    state: Arc<PartyState>,
+}
+
+#[async_trait]
+impl ModuleModal for PartyModal {
+    fn id_match(&self) -> IdMatch {
+        IdMatch::Prefix(Cow::Borrowed(custom_id::PREFIX))
+    }
+
+    async fn run(&self, cx: &ModalCtx<'_>) -> Result<(), HandlerError> {
+        games::run_modal(&self.state, cx).await.map_err(HandlerError::from)
     }
 }

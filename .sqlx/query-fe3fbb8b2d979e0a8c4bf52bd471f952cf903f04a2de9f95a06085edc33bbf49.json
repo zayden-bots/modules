@@ -1,0 +1,209 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            r.id, r.session_id, s.guild_id, s.application_id, s.channel_id,\n            s.host_id, s.reveal_secs, r.round_no, r.prompt_id, r.body,\n            r.choices, r.answer, r.accepted, r.message_id,\n            r.deadline AS \"deadline: jiff_sqlx::Timestamp\",\n            r.revealed_at AS \"revealed_at: jiff_sqlx::Timestamp\"\n        FROM party_trivia_rounds r\n        JOIN party_trivia_sessions s ON s.id = r.session_id\n        WHERE r.session_id = $1 AND r.round_no = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_rounds",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "session_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_rounds",
+            "name": "session_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "guild_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_sessions",
+            "name": "guild_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "application_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_sessions",
+            "name": "application_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "channel_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_sessions",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "host_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_sessions",
+            "name": "host_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "reveal_secs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_sessions",
+            "name": "reveal_secs"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "round_no",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_rounds",
+            "name": "round_no"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "prompt_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_rounds",
+            "name": "prompt_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "body",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_rounds",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "choices",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_rounds",
+            "name": "choices"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "answer",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_rounds",
+            "name": "answer"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "accepted",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_rounds",
+            "name": "accepted"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "message_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_rounds",
+            "name": "message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "deadline: jiff_sqlx::Timestamp",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_rounds",
+            "name": "deadline"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "revealed_at: jiff_sqlx::Timestamp",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_rounds",
+            "name": "revealed_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "fe3fbb8b2d979e0a8c4bf52bd471f952cf903f04a2de9f95a06085edc33bbf49"
+}

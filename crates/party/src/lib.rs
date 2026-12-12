@@ -18,6 +18,7 @@ pub mod seed;
 pub mod settings;
 pub mod state;
 pub mod tasks;
+pub mod trivia;
 pub mod voice;
 
 pub use discord::PartyModule;
@@ -25,5 +26,6 @@ pub use error::{PartyError, Result, RoundError};
 pub use kind::PromptKind;
 pub use prompt::{NewPrompt, Prompt, Trivia};
 pub use rating::Rating;
+pub use settings::TriviaSettings;
 pub use state::PartyState;
 pub use voice::Voice;

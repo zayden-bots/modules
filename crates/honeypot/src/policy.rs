@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use serenity::all::{Permissions, RoleId, UserId};
 use zayden_app::config::HoneypotSettingsRow;
-use zayden_core::as_u64;
+use zayden_core::{StaffLevel, as_u64, is_staff};
 
 #[derive(Debug, Clone)]
 pub struct GuildFacts {
@@ -44,11 +44,6 @@ pub fn guild_permissions(
 }
 
 #[must_use]
-pub fn is_staff(perms: Permissions) -> bool {
-    perms.administrator() || perms.manage_guild()
-}
-
-#[must_use]
 pub fn is_exempt(
     author_id: UserId,
     member_roles: &[RoleId],
@@ -63,5 +58,9 @@ pub fn is_exempt(
         return true;
     }
 
-    policy.exempt_admins && is_staff(guild_permissions(member_roles, facts))
+    policy.exempt_admins
+        && is_staff(
+            Some(guild_permissions(member_roles, facts)),
+            StaffLevel::Manager,
+        )
 }

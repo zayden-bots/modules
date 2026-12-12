@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT user_id, count(*) AS \"points!\"\n        FROM party_trivia_answers\n        WHERE guild_id = $1 AND application_id = $2 AND verdict = 'correct'\n            AND ($3::text::timestamptz IS NULL OR graded_at >= $3::text::timestamptz)\n            AND ($4::text::timestamptz IS NULL OR graded_at < $4::text::timestamptz)\n        GROUP BY user_id\n        ORDER BY count(*) DESC, max(graded_at), user_id\n        LIMIT $5 OFFSET $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_answers",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "points!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "6a8bc40023bea493762fb1ffdcd689b054a23157e98d27c331e4b601ef17dfcc"
+}

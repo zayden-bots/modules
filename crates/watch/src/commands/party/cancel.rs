@@ -5,7 +5,7 @@ use std::sync::Arc;
 use jellyfin::JellyfinError;
 use jellyfin::runtime::JellyfinRuntime;
 use serenity::all::{EditInteractionResponse, ResolvedValue};
-use zayden_core::{InvocationCtx, required_option};
+use zayden_core::{InvocationCtx, StaffLevel, is_staff, required_option};
 
 use crate::error::Result;
 use crate::party::row::PartyRow;
@@ -25,12 +25,10 @@ pub async fn run<S: BuildHasher>(
         .ok_or(JellyfinError::NoSuchParty(id))?;
 
     let is_host = party.host() == cx.interaction.user.id;
-    let is_mod = cx
-        .interaction
-        .member
-        .as_ref()
-        .and_then(|m| m.permissions)
-        .is_some_and(|p| p.manage_guild() || p.administrator());
+    let is_mod = is_staff(
+        cx.interaction.member.as_ref().and_then(|m| m.permissions),
+        StaffLevel::Manager,
+    );
 
     if !is_host && !is_mod {
         return Err(JellyfinError::NotPartyHost.into());

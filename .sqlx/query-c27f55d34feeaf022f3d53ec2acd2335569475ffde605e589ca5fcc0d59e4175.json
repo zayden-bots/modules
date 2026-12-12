@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, promoted_id,\n            encode(sha256(convert_to(jsonb_build_array(body, choices, answer, accepted)::text, 'UTF8')), 'hex') AS \"revision!\"\n        FROM party_prompts\n        WHERE id = $1 AND guild_id IS NOT NULL AND review = 'pending'\n        FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "promoted_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_prompts",
+            "name": "promoted_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "revision!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "c27f55d34feeaf022f3d53ec2acd2335569475ffde605e589ca5fcc0d59e4175"
+}

@@ -1,5 +1,4 @@
-use arcade::{ArcadeModule, can_manage};
-use serenity::all::Permissions;
+use arcade::ArcadeModule;
 use zayden_core::{Cooldown, CooldownScope, Module, RegistryBuilder};
 
 const NAMES: [&str; 4] = ["hangman", "scramble", "arcade", "arcade-config"];
@@ -70,12 +69,4 @@ fn module_declares_task_kinds() {
     let module = ArcadeModule::new();
     assert_eq!(module.id(), "arcade");
     assert_eq!(module.task_kinds(), arcade::tasks::KINDS);
-}
-
-#[test]
-fn can_manage_needs_manage_guild_or_admin() {
-    assert!(!can_manage(None));
-    assert!(!can_manage(Some(Permissions::SEND_MESSAGES)));
-    assert!(can_manage(Some(Permissions::MANAGE_GUILD)));
-    assert!(can_manage(Some(Permissions::ADMINISTRATOR)));
 }

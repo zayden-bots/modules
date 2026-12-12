@@ -1,9 +1,8 @@
 use jiff::Timestamp;
 use jiff::civil::date;
 use party::PromptKind;
-use party::qotd::{can_manage, is_due, today};
+use party::qotd::{is_due, today};
 use party::settings::PartySettings;
-use serenity::all::Permissions;
 
 const fn configured(hour: i16) -> PartySettings {
     let mut settings = PartySettings::empty(1, 2);
@@ -119,13 +118,4 @@ fn today_is_the_utc_date() {
         today("2026-12-03T20:00:00-05:00".parse::<Timestamp>().unwrap()),
         date(2026, 12, 4)
     );
-}
-
-#[test]
-fn manage_permissions() {
-    assert!(!can_manage(None));
-    assert!(!can_manage(Some(Permissions::empty())));
-    assert!(!can_manage(Some(Permissions::SEND_MESSAGES)));
-    assert!(can_manage(Some(Permissions::MANAGE_GUILD)));
-    assert!(can_manage(Some(Permissions::ADMINISTRATOR)));
 }

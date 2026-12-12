@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO party_trivia_answers\n            (round_id, guild_id, application_id, user_id, choice, text)\n        SELECT r.id, s.guild_id, s.application_id, $2::bigint, $3::smallint,\n            $4::text\n        FROM party_trivia_rounds r\n        JOIN party_trivia_sessions s ON s.id = r.session_id\n        WHERE r.id = $1 AND r.revealed_at IS NULL AND r.deadline > now()\n        FOR SHARE OF r\n        ON CONFLICT (round_id, user_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int2",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3248d0988f71bae75fdf41efe5ca00f936621955617f9104de2a24d4984fa600"
+}

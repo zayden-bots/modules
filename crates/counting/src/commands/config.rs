@@ -17,15 +17,19 @@ use serenity::all::{
 use zayden_app::entitlement::Tier;
 use zayden_core::{
     InvocationCtx,
+    StaffLevel,
     as_i64,
     as_u64,
+    can_manage_roles,
     guild_command,
+    is_safe_role,
+    is_staff,
     optional_option,
     parse_options,
     server_tier,
 };
 
-use super::{can_manage, guild_id, subcommand};
+use super::{guild_id, subcommand};
 use crate::error::{CountingError, Result};
 use crate::sequence::Sequence;
 use crate::settings::{self, Added, ChannelConfig, RulesPatch, WebhookCreds};
@@ -399,7 +403,10 @@ pub(super) async fn run(
     cx: &InvocationCtx<'_>,
 ) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
-    if !can_manage(cx.interaction.member.as_ref().and_then(|m| m.permissions)) {
+    if !is_staff(
+        cx.interaction.member.as_ref().and_then(|m| m.permissions),
+        StaffLevel::Manager,
+    ) {
         return Err(CountingError::NotManager);
     }
     let (top, top_sub) = subcommand(cx.interaction.data.options())?;
@@ -483,18 +490,12 @@ pub(super) async fn run(
                 0
             };
             if let Some(role) = role {
-                let invoker = cx
-                    .interaction
-                    .member
-                    .as_ref()
-                    .and_then(|m| m.permissions)
-                    .unwrap_or_else(Permissions::empty);
-                if !invoker.intersects(
-                    Permissions::MANAGE_ROLES | Permissions::ADMINISTRATOR,
+                if !can_manage_roles(
+                    cx.interaction.member.as_ref().and_then(|m| m.permissions),
                 ) {
                     return Err(CountingError::NeedManageRoles);
                 }
-                if !settings::is_safe_fail_role(
+                if !is_safe_role(
                     as_u64(guild),
                     role.id.get(),
                     role.managed(),

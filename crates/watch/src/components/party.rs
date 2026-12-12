@@ -4,7 +4,7 @@ use jellyfin::JellyfinError;
 use jellyfin::runtime::JellyfinRuntime;
 use jellyfin::settings::JellyfinSettings;
 use serenity::all::EditInteractionResponse;
-use zayden_core::ComponentCtx;
+use zayden_core::{ComponentCtx, StaffLevel, is_staff};
 
 use crate::embeds;
 use crate::error::{Result, WatchError};
@@ -88,12 +88,10 @@ pub async fn cancel(
     let party = load(cx, party_id).await?;
 
     let is_host = party.host() == cx.interaction.user.id;
-    let is_mod = cx
-        .interaction
-        .member
-        .as_ref()
-        .and_then(|m| m.permissions)
-        .is_some_and(|p| p.manage_guild() || p.administrator());
+    let is_mod = is_staff(
+        cx.interaction.member.as_ref().and_then(|m| m.permissions),
+        StaffLevel::Manager,
+    );
 
     if !is_host && !is_mod {
         return Err(JellyfinError::NotPartyHost.into());

@@ -2,12 +2,13 @@ use party::action::EMOTE_COOLDOWN;
 use party::{PartyModule, Rating};
 use zayden_core::{Cooldown, CooldownScope, Module, RegistryBuilder};
 
-const NAMES: [&str; 18] = [
+const NAMES: [&str; 19] = [
     "tod",
     "nhie",
     "wyr",
     "mostlikely",
     "trivia",
+    "trivia-config",
     "spin",
     "ship",
     "8ball",
@@ -121,6 +122,20 @@ fn qotd_is_manager_gated() {
             .collect();
         assert_eq!(names, ["setup", "now", "skip"]);
     }
+}
+
+#[test]
+fn trivia_config_is_manager_gated() {
+    let parts = parts(Rating::Teen).unwrap();
+    let command = parts.commands.get("trivia-config").unwrap();
+    let json = serde_json::to_value(command.definition()).unwrap();
+    assert_eq!(json["default_member_permissions"], "32");
+    let trivia = parts.commands.get("trivia").unwrap();
+    let json = serde_json::to_value(trivia.definition()).unwrap();
+    assert!(
+        json.get("default_member_permissions")
+            .is_none_or(serde_json::Value::is_null)
+    );
 }
 
 #[test]

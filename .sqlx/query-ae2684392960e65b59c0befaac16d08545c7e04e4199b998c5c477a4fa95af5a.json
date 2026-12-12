@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE party_trivia_answers a\n        SET verdict = CASE WHEN v.correct THEN 'correct' ELSE 'incorrect' END,\n            graded_by = $4,\n            graded_at = now()\n        FROM UNNEST($2::bigint[], $3::bool[]) AS v(user_id, correct)\n        WHERE a.round_id = $1 AND a.user_id = v.user_id AND a.verdict = 'pending'\n        RETURNING a.user_id, v.correct AS \"correct!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_answers",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "correct!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array",
+        "BoolArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "ae2684392960e65b59c0befaac16d08545c7e04e4199b998c5c477a4fa95af5a"
+}

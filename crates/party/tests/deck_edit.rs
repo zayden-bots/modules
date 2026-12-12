@@ -39,7 +39,7 @@ async fn add_rejects_invalid_input(pool: PgPool) {
         KIND,
         NewPrompt {
             body: "q".to_owned(),
-            trivia: Some(Trivia {
+            trivia: Some(Trivia::Choice {
                 choices: vec!["a".to_owned(), "b".to_owned()],
                 answer: 0,
             }),
@@ -48,6 +48,50 @@ async fn add_rejects_invalid_input(pool: PgPool) {
     )
     .await;
     assert!(matches!(unexpected, Err(PartyError::UnexpectedTrivia)));
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn open_trivia_round_trips(pool: PgPool) {
+    let new = NewPrompt {
+        body: "Capital of France?".to_owned(),
+        trivia: Some(Trivia::Open {
+            accepted: vec![
+                " Paris ".to_owned(),
+                String::new(),
+                "paris fr".to_owned(),
+            ],
+        }),
+    };
+    deck::add(&pool, 1, Rating::Teen, PromptKind::Trivia, new, 9).await.unwrap();
+
+    let entries =
+        deck::list(&pool, 1, Rating::Teen, PromptKind::Trivia).await.unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(
+        entries[0].prompt.trivia,
+        Some(Trivia::Open {
+            accepted: vec!["Paris".to_owned(), "paris fr".to_owned()],
+        })
+    );
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn trivia_prompt_with_choices_and_accepted_violates_check(pool: PgPool) {
+    sqlx::query!("INSERT INTO guilds (id) VALUES (1)").execute(&pool).await.unwrap();
+
+    let result = sqlx::query!(
+        "INSERT INTO party_prompts
+            (guild_id, kind, rating, body, choices, answer, accepted, author_id, review)
+        VALUES (1, 'trivia', 'teen', 'q', ARRAY['a', 'b'], 0, ARRAY['a'], 9, 'pending')"
+    )
+    .execute(&pool)
+    .await;
+
+    let error = result.unwrap_err();
+    assert_eq!(
+        error.as_database_error().and_then(|error| error.constraint()),
+        Some("party_prompts_trivia_format_check")
+    );
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]

@@ -4289,6 +4289,7 @@ dependencies = [
 name = "party"
 version = "1.0.0"
 dependencies = [
+ "ai",
  "async-trait",
  "jiff 1.1.1",
  "jiff-sqlx",
@@ -4296,6 +4297,7 @@ dependencies = [
  "rand 0.10.5",
  "reqwest 0.13.5",
  "schema",
+ "secrecy",
  "serde",
  "serde_json",
  "serenity",
@@ -5514,7 +5516,7 @@ checksum = "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078"
 [[package]]
 name = "schema"
 version = "1.0.0"
-source = "git+https://github.com/zayden-bots/schema#c3077df7876f101029284f0bf8a12819a4f8a1bd"
+source = "git+https://github.com/zayden-bots/schema#2e80ea4de9f00d35ba606e83b1291d66250143bc"
 dependencies = [
  "sqlx",
 ]
@@ -7964,7 +7966,7 @@ dependencies = [
 [[package]]
 name = "zayden-app"
 version = "1.0.0"
-source = "git+https://github.com/zayden-bots/platform#786cca1ac613d34b557f69c60fd2a444fef32ca2"
+source = "git+https://github.com/zayden-bots/platform#1fb4544b1203492b42da73fc586e02a531e1f4fd"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -7988,7 +7990,7 @@ dependencies = [
 [[package]]
 name = "zayden-core"
 version = "1.0.0"
-source = "git+https://github.com/zayden-bots/platform#786cca1ac613d34b557f69c60fd2a444fef32ca2"
+source = "git+https://github.com/zayden-bots/platform#1fb4544b1203492b42da73fc586e02a531e1f4fd"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -8012,7 +8014,7 @@ dependencies = [
 [[package]]
 name = "zayden-graphics"
 version = "1.0.0"
-source = "git+https://github.com/zayden-bots/platform#786cca1ac613d34b557f69c60fd2a444fef32ca2"
+source = "git+https://github.com/zayden-bots/platform#1fb4544b1203492b42da73fc586e02a531e1f4fd"
 dependencies = [
  "png",
  "resvg",

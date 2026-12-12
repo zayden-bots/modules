@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT trivia_weekly_role_id, trivia_monthly_role_id FROM party_settings\n        WHERE guild_id = $1 AND application_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "trivia_weekly_role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_settings",
+            "name": "trivia_weekly_role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "trivia_monthly_role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_settings",
+            "name": "trivia_monthly_role_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "1773bef550fd06d8b7067427d1cb2a9703ce72f5d8b7f7deabc522dbc0f5f26a"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO party_prompts (seed_key, kind, rating, body, choices, answer)\n        SELECT s.seed_key, s.kind, s.rating, s.body, s.choices, s.answer\n        FROM jsonb_to_recordset($1::jsonb) AS s(seed_key text, kind text, rating text, body text, choices text[], answer smallint)\n        ON CONFLICT (seed_key) DO UPDATE\n        SET kind = EXCLUDED.kind, rating = EXCLUDED.rating, body = EXCLUDED.body,\n            choices = EXCLUDED.choices, answer = EXCLUDED.answer, accepted = NULL, active = TRUE\n        WHERE (party_prompts.kind, party_prompts.rating, party_prompts.body, party_prompts.choices, party_prompts.answer, party_prompts.accepted, party_prompts.active)\n              IS DISTINCT FROM (EXCLUDED.kind, EXCLUDED.rating, EXCLUDED.body, EXCLUDED.choices, EXCLUDED.answer, NULL::text[], TRUE)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0906b46e600a228fe617fc4cf76e13b8e8dce2f2b15e096222f67d418587faa6"
+}

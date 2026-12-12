@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE party_trivia_rounds SET revealed_at = now()\n        WHERE id = $1 AND revealed_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ce06e204289bfd81a25040f57cfe9f38a028f100019ef8eee450f2369049b5d6"
+}

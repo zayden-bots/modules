@@ -5,7 +5,6 @@ use party::round::RoundStore;
 use party::round::most_likely::{MAX_PLAYERS, MostLikely, Phase, Player};
 use party::round::press_f::PressF;
 use party::round::tally::{Tally, Vote};
-use party::round::trivia::{Question, TriviaSession};
 
 fn player(id: u64) -> Player {
     Player { id, name: format!("p{id}") }
@@ -94,53 +93,6 @@ fn most_likely_close_ties_keep_join_order() {
     r.force_start().unwrap();
     let order: Vec<u64> = r.close().iter().map(|s| s.player.id).collect();
     assert_eq!(order, vec![1, 2]);
-}
-
-fn question(answer: usize) -> Question {
-    Question {
-        prompt_id: 1,
-        body: "q".to_owned(),
-        choices: vec!["a".into(), "b".into(), "c".into()],
-        answer,
-    }
-}
-
-#[test]
-fn trivia_flow() {
-    let mut s = TriviaSession::new(1, question(1), deadline());
-    s.answer(10, 1).unwrap();
-    s.answer(11, 0).unwrap();
-    s.answer(12, 1).unwrap();
-    assert_eq!(s.answer(10, 0), Err(RoundError::AlreadyAnswered));
-    assert_eq!(s.answer(13, 3), Err(RoundError::InvalidChoice));
-    assert_eq!(s.answered(), 3);
-
-    let reveal = s.reveal().unwrap();
-    assert_eq!(reveal.answer, 1);
-    assert_eq!(reveal.correct, vec![10, 12]);
-    assert_eq!(reveal.counts, vec![1, 2, 0]);
-    assert!(s.reveal().is_none());
-    assert!(s.is_closed());
-    assert_eq!(s.answer(14, 0), Err(RoundError::Ended));
-
-    assert!(s.last_reveal().is_some());
-    s.next(question(0), deadline()).unwrap();
-    assert!(s.last_reveal().is_none());
-    assert_eq!(s.round_no(), 2);
-    assert!(!s.is_closed());
-    assert_eq!(s.answered(), 0);
-    s.answer(11, 0).unwrap();
-    s.answer(10, 1).unwrap();
-    s.reveal().unwrap();
-    assert_eq!(s.scoreboard(), vec![(10, 1), (11, 1), (12, 1)]);
-}
-
-#[test]
-fn trivia_next_requires_reveal() {
-    let mut s = TriviaSession::new(1, question(1), deadline());
-    assert_eq!(s.next(question(0), deadline()), Err(RoundError::NotRevealed));
-    assert_eq!(s.round_no(), 1);
-    assert!(s.last_reveal().is_none());
 }
 
 #[test]

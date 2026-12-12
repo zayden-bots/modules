@@ -14,24 +14,28 @@ use serenity::all::{
     CreateCommand,
     CreateCommandOption,
     Http,
-    Permissions,
     ResolvedOption,
 };
 use zayden_app::state::AppState;
-use zayden_core::{CoreError as ZaydenError, parse_options, parse_subcommand};
+use zayden_core::{
+    CoreError as ZaydenError,
+    StaffLevel,
+    is_staff,
+    parse_options,
+    parse_subcommand,
+};
 
 use crate::{Result, Ticket, TicketError, TicketStores};
 
 fn require_manage(interaction: &CommandInteraction) -> Result<()> {
-    let allowed = interaction
-        .member
-        .as_ref()
-        .and_then(|member| member.permissions)
-        .is_some_and(|permissions| {
-            permissions.contains(Permissions::MANAGE_MESSAGES)
-        });
+    let permissions =
+        interaction.member.as_ref().and_then(|member| member.permissions);
 
-    if allowed { Ok(()) } else { Err(TicketError::MissingPermissions) }
+    if is_staff(permissions, StaffLevel::Moderator) {
+        Ok(())
+    } else {
+        Err(TicketError::MissingPermissions)
+    }
 }
 
 impl Ticket {

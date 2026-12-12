@@ -1,7 +1,6 @@
 pub mod most_likely;
 pub mod press_f;
 pub mod tally;
-pub mod trivia;
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;

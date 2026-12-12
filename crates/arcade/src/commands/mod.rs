@@ -6,7 +6,7 @@ mod scramble;
 use std::time::Duration;
 
 use jiff::Timestamp;
-use serenity::all::{Colour, CreateCommand, CreateEmbed, GuildId, Permissions};
+use serenity::all::{Colour, CreateCommand, CreateEmbed, GuildId};
 use zayden_core::{
     CommandMetadata,
     ComponentCtx,
@@ -150,11 +150,4 @@ async fn catch_pie(
 
 fn guild_id(guild: Option<GuildId>) -> Result<i64> {
     guild.map(|guild| as_i64(guild.get())).ok_or(ArcadeError::GuildOnly)
-}
-
-#[must_use]
-pub fn can_manage(permissions: Option<Permissions>) -> bool {
-    permissions.is_some_and(|p| {
-        p.intersects(Permissions::MANAGE_GUILD | Permissions::ADMINISTRATOR)
-    })
 }

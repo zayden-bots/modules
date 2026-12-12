@@ -102,7 +102,9 @@ pub fn parse_file(file: &SeedFile) -> Result<Vec<SeedRow>> {
         }
 
         let trivia = match (row.choices, row.answer) {
-            (Some(choices), Some(answer)) => Some(Trivia { choices, answer }),
+            (Some(choices), Some(answer)) => {
+                Some(Trivia::Choice { choices, answer })
+            },
             (None, None) => None,
             (Some(_), None) | (None, Some(_)) => {
                 return Err(fail(format!(
@@ -140,13 +142,19 @@ pub async fn apply(pool: &PgPool, rows: &[SeedRow]) -> Result<SeedReport> {
     let payload = serde_json::Value::Array(
         rows.iter()
             .map(|row| {
+                let (choices, answer) = match &row.trivia {
+                    Some(Trivia::Choice { choices, answer }) => {
+                        (Some(choices), Some(*answer))
+                    },
+                    _ => (None, None),
+                };
                 serde_json::json!({
                     "seed_key": row.seed_key,
                     "kind": row.kind.as_str(),
                     "rating": row.rating.as_str(),
                     "body": row.body,
-                    "choices": row.trivia.as_ref().map(|t| &t.choices),
-                    "answer": row.trivia.as_ref().map(|t| t.answer),
+                    "choices": choices,
+                    "answer": answer,
                 })
             })
             .collect(),
@@ -161,9 +169,9 @@ pub async fn apply(pool: &PgPool, rows: &[SeedRow]) -> Result<SeedReport> {
         FROM jsonb_to_recordset($1::jsonb) AS s(seed_key text, kind text, rating text, body text, choices text[], answer smallint)
         ON CONFLICT (seed_key) DO UPDATE
         SET kind = EXCLUDED.kind, rating = EXCLUDED.rating, body = EXCLUDED.body,
-            choices = EXCLUDED.choices, answer = EXCLUDED.answer, active = TRUE
-        WHERE (party_prompts.kind, party_prompts.rating, party_prompts.body, party_prompts.choices, party_prompts.answer, party_prompts.active)
-              IS DISTINCT FROM (EXCLUDED.kind, EXCLUDED.rating, EXCLUDED.body, EXCLUDED.choices, EXCLUDED.answer, TRUE)",
+            choices = EXCLUDED.choices, answer = EXCLUDED.answer, accepted = NULL, active = TRUE
+        WHERE (party_prompts.kind, party_prompts.rating, party_prompts.body, party_prompts.choices, party_prompts.answer, party_prompts.accepted, party_prompts.active)
+              IS DISTINCT FROM (EXCLUDED.kind, EXCLUDED.rating, EXCLUDED.body, EXCLUDED.choices, EXCLUDED.answer, NULL::text[], TRUE)",
         payload
     )
     .execute(&mut *tx)

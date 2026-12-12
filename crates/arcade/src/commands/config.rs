@@ -10,13 +10,15 @@ use serenity::all::{
 };
 use zayden_core::{
     InvocationCtx,
+    StaffLevel,
     as_i64,
     guild_command,
+    is_staff,
     optional_option,
     parse_options,
 };
 
-use super::{can_manage, guild_id};
+use super::guild_id;
 use crate::error::{ArcadeError, Result};
 use crate::settings;
 use crate::state::ArcadeState;
@@ -75,7 +77,10 @@ fn mention_list(ids: &[i64]) -> String {
 
 pub(super) async fn run(state: &ArcadeState, cx: &InvocationCtx<'_>) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
-    if !can_manage(cx.interaction.member.as_ref().and_then(|m| m.permissions)) {
+    if !is_staff(
+        cx.interaction.member.as_ref().and_then(|m| m.permissions),
+        StaffLevel::Manager,
+    ) {
         return Err(ArcadeError::NotManager);
     }
     let (name, sub) = cx

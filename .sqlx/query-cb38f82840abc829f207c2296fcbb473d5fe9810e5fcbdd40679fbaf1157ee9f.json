@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.user_id, count(*) AS \"points!\"\n        FROM party_trivia_answers a\n        JOIN party_trivia_rounds r ON r.id = a.round_id\n        WHERE r.session_id = $1 AND r.revealed_at IS NOT NULL\n            AND a.verdict = 'correct'\n        GROUP BY a.user_id\n        ORDER BY count(*) DESC, a.user_id\n        LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_answers",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "points!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "cb38f82840abc829f207c2296fcbb473d5fe9810e5fcbdd40679fbaf1157ee9f"
+}

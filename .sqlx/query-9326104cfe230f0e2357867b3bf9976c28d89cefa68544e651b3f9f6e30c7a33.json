@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\"\n        FROM party_trivia_answers\n        WHERE guild_id = $1 AND application_id = $2 AND user_id = $3\n            AND verdict = 'correct'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9326104cfe230f0e2357867b3bf9976c28d89cefa68544e651b3f9f6e30c7a33"
+}

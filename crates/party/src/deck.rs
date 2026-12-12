@@ -82,7 +82,7 @@ async fn draw_once(
     exclude: &[i64],
 ) -> Result<Option<Prompt>> {
     let row = sqlx::query!(
-        r#"SELECT p.id, p.kind, p.rating, p.body, p.choices, p.answer
+        r#"SELECT p.id, p.kind, p.rating, p.body, p.choices, p.answer, p.accepted
         FROM party_prompts p
         WHERE p.kind = $1 AND p.rating = $2 AND p.active AND p.id <> ALL($4::bigint[])
           AND (
@@ -103,7 +103,9 @@ async fn draw_once(
     .await?;
 
     row.map(|r| {
-        prompt::from_row(r.id, &r.kind, &r.rating, r.body, r.choices, r.answer)
+        prompt::from_row(
+            r.id, &r.kind, &r.rating, r.body, r.choices, r.answer, r.accepted,
+        )
     })
     .transpose()
 }
@@ -119,7 +121,7 @@ pub async fn add(
     author_id: i64,
 ) -> Result<Prompt> {
     let new = new.validated(kind)?;
-    let (choices, answer) = prompt::trivia_columns(new.trivia.as_ref())?;
+    let columns = prompt::trivia_columns(new.trivia.as_ref())?;
 
     let mut tx = pool.begin().await?;
     ensure_guild(&mut tx, guild_id).await?;
@@ -136,15 +138,16 @@ pub async fn add(
     }
 
     let row = sqlx::query!(
-        "INSERT INTO party_prompts (guild_id, kind, rating, body, choices, answer, author_id, review)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending')
-        RETURNING id, kind, rating, body, choices, answer",
+        "INSERT INTO party_prompts (guild_id, kind, rating, body, choices, answer, accepted, author_id, review)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending')
+        RETURNING id, kind, rating, body, choices, answer, accepted",
         guild_id,
         kind.as_str(),
         rating.as_str(),
         new.body,
-        choices,
-        answer,
+        columns.choices,
+        columns.answer,
+        columns.accepted,
         author_id
     )
     .fetch_one(&mut *tx)
@@ -158,6 +161,7 @@ pub async fn add(
         row.body,
         row.choices,
         row.answer,
+        row.accepted,
     )
 }
 
@@ -181,26 +185,28 @@ pub async fn replace(
     .parse()?;
 
     let new = new.validated(kind)?;
-    let (choices, answer) = prompt::trivia_columns(new.trivia.as_ref())?;
+    let columns = prompt::trivia_columns(new.trivia.as_ref())?;
 
     let mut tx = pool.begin().await?;
     ensure_guild(&mut tx, guild_id).await?;
 
     let row = sqlx::query!(
-        "INSERT INTO party_prompts (guild_id, replaces_id, kind, rating, body, choices, answer, author_id, review)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending')
+        "INSERT INTO party_prompts (guild_id, replaces_id, kind, rating, body, choices, answer, accepted, author_id, review)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending')
         ON CONFLICT (guild_id, replaces_id) WHERE replaces_id IS NOT NULL
         DO UPDATE SET body = EXCLUDED.body, choices = EXCLUDED.choices,
-            answer = EXCLUDED.answer, author_id = EXCLUDED.author_id,
+            answer = EXCLUDED.answer, accepted = EXCLUDED.accepted,
+            author_id = EXCLUDED.author_id,
             review = 'pending', promoted_id = NULL, active = TRUE
-        RETURNING id, kind, rating, body, choices, answer",
+        RETURNING id, kind, rating, body, choices, answer, accepted",
         guild_id,
         global_id,
         kind.as_str(),
         rating.as_str(),
         new.body,
-        choices,
-        answer,
+        columns.choices,
+        columns.answer,
+        columns.accepted,
         author_id
     )
     .fetch_one(&mut *tx)
@@ -214,6 +220,7 @@ pub async fn replace(
         row.body,
         row.choices,
         row.answer,
+        row.accepted,
     )
 }
 
@@ -279,20 +286,21 @@ pub async fn update(
     .parse()?;
 
     let new = new.validated(kind)?;
-    let (choices, answer) = prompt::trivia_columns(new.trivia.as_ref())?;
+    let columns = prompt::trivia_columns(new.trivia.as_ref())?;
 
     let row = sqlx::query!(
         "UPDATE party_prompts
-        SET body = $4, choices = $5, answer = $6, author_id = $7,
+        SET body = $4, choices = $5, answer = $6, accepted = $7, author_id = $8,
             review = 'pending'
         WHERE id = $1 AND guild_id = $2 AND rating = $3
-        RETURNING id, kind, rating, body, choices, answer",
+        RETURNING id, kind, rating, body, choices, answer, accepted",
         prompt_id,
         guild_id,
         rating.as_str(),
         new.body,
-        choices,
-        answer,
+        columns.choices,
+        columns.answer,
+        columns.accepted,
         author_id
     )
     .fetch_optional(pool)
@@ -306,6 +314,7 @@ pub async fn update(
         row.body,
         row.choices,
         row.answer,
+        row.accepted,
     )
 }
 
@@ -341,7 +350,7 @@ pub async fn list(
 ) -> Result<Vec<DeckEntry>> {
     let rows = sqlx::query!(
         r#"SELECT
-            p.id, p.kind, p.rating, p.body, p.choices, p.answer,
+            p.id, p.kind, p.rating, p.body, p.choices, p.answer, p.accepted,
             p.replaces_id, p.active, p.review,
             p.guild_id IS NULL AS "global!",
             EXISTS (
@@ -371,6 +380,7 @@ pub async fn list(
             Ok(DeckEntry {
                 prompt: prompt::from_row(
                     r.id, &r.kind, &r.rating, r.body, r.choices, r.answer,
+                    r.accepted,
                 )?,
                 source,
                 active: r.active,

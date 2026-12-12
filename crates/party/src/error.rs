@@ -34,6 +34,8 @@ pub enum RoundError {
     InvalidChoice,
     #[error("Reveal the answer first.")]
     NotRevealed,
+    #[error("You wrote this question, so you can't answer it.")]
+    HostCannotAnswer,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -90,6 +92,8 @@ pub enum PartyError {
     MissingOption(&'static str),
     #[error("You need the Manage Server permission to do that.")]
     NotManager,
+    #[error("Only staff with Manage Messages can write one-off trivia questions.")]
+    NotTriviaStaff,
     #[error("QOTD isn't set up here yet. Use /qotd setup first.")]
     QotdNotSetUp,
     #[error("I couldn't post in the QOTD channel. Check my permissions there.")]
@@ -104,6 +108,40 @@ pub enum PartyError {
     NotOurMessage,
     #[error("You can report one GIF a minute.")]
     ReportCooldown,
+    #[error("Only members with Manage Server can mark trivia answers.")]
+    NotStaff,
+    #[error("Answers must be 1–100 characters.")]
+    InvalidAnswer,
+    #[error("Reveal time must be between 10 seconds and 1 week.")]
+    InvalidRevealSecs,
+    #[error("A server can have at most 10 trivia tiers.")]
+    TooManyTiers,
+    #[error("That role is already used by another tier.")]
+    TierRoleTaken,
+    #[error(
+        "Use either wrong choices (multiple choice) or extra accepted answers (open-ended), not both."
+    )]
+    OpenWithChoices,
+    #[error("That role can't be used.")]
+    InvalidRole,
+    #[error(
+        "Each trivia role must be different: tiers, weekly and monthly can't share a role."
+    )]
+    RoleOverlap,
+    #[error("You need Manage Roles to set trivia roles.")]
+    NeedsManageRoles,
+    #[error("That role is above your highest role.")]
+    RoleTooHigh,
+    #[error(
+        "Questions need 1–500 characters and an answer; use up to 3 wrong choices, or up to 10 accepted answers of 1–100 characters."
+    )]
+    InvalidQuestion,
+    #[error(
+        "Set a review channel with /trivia-config review-channel to ask a custom question without an answer."
+    )]
+    CustomNeedsReview,
+    #[error(transparent)]
+    Ai(#[from] ai::Error),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -140,6 +178,7 @@ impl Respond for PartyError {
             | Self::Changed
             | Self::DeckFull
             | Self::NotManager
+            | Self::NotTriviaStaff
             | Self::QotdNotSetUp
             | Self::QotdPostFailed
             | Self::UnknownAction
@@ -147,8 +186,21 @@ impl Respond for PartyError {
             | Self::NoGif
             | Self::NotOurMessage
             | Self::ReportCooldown
+            | Self::NotStaff
+            | Self::InvalidAnswer
+            | Self::InvalidRevealSecs
+            | Self::TooManyTiers
+            | Self::TierRoleTaken
+            | Self::OpenWithChoices
+            | Self::InvalidRole
+            | Self::RoleOverlap
+            | Self::NeedsManageRoles
+            | Self::RoleTooHigh
+            | Self::InvalidQuestion
+            | Self::CustomNeedsReview
             | Self::NotFound => Some(Cow::Owned(self.to_string())),
             Self::Database(_)
+            | Self::Ai(_)
             | Self::Discord(_)
             | Self::Json(_)
             | Self::Seed { .. }

@@ -19,6 +19,5 @@ pub mod system;
 pub mod tasks;
 mod webhook;
 
-pub use commands::can_manage;
 pub use discord::CountingModule;
 pub use error::{CountingError, Result};

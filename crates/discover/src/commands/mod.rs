@@ -5,7 +5,7 @@ mod freegames;
 
 use std::time::Duration;
 
-use serenity::all::{CreateCommand, GuildId, Permissions};
+use serenity::all::{CreateCommand, GuildId};
 use zayden_core::{
     CommandMetadata,
     ComponentCtx,
@@ -95,11 +95,4 @@ pub(crate) async fn run_component(
 
 fn guild_id(guild: Option<GuildId>) -> Result<i64> {
     guild.map(|guild| as_i64(guild.get())).ok_or(DiscoverError::GuildOnly)
-}
-
-#[must_use]
-pub fn can_manage(permissions: Option<Permissions>) -> bool {
-    permissions.is_some_and(|p| {
-        p.intersects(Permissions::MANAGE_GUILD | Permissions::ADMINISTRATOR)
-    })
 }

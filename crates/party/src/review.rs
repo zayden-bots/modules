@@ -25,12 +25,12 @@ pub async fn pending(
 ) -> Result<Vec<PendingPrompt>> {
     let rows = sqlx::query!(
         r#"SELECT
-            id, kind, rating, body, choices, answer,
+            id, kind, rating, body, choices, answer, accepted,
             guild_id AS "guild_id!",
             author_id,
             replaces_id,
             created_at AS "created_at: jiff_sqlx::Timestamp",
-            encode(sha256(convert_to(jsonb_build_array(body, choices, answer)::text, 'UTF8')), 'hex') AS "revision!"
+            encode(sha256(convert_to(jsonb_build_array(body, choices, answer, accepted)::text, 'UTF8')), 'hex') AS "revision!"
         FROM party_prompts
         WHERE review = 'pending' AND active AND guild_id IS NOT NULL
           AND ($1::text IS NULL OR rating = $1)
@@ -50,6 +50,7 @@ pub async fn pending(
             Ok(PendingPrompt {
                 prompt: prompt::from_row(
                     r.id, &r.kind, &r.rating, r.body, r.choices, r.answer,
+                    r.accepted,
                 )?,
                 guild_id: r.guild_id,
                 author_id: r.author_id,
@@ -86,7 +87,7 @@ pub async fn promote(pool: &PgPool, id: i64, revision: &str) -> Result<Prompt> {
 
     let current = sqlx::query!(
         r#"SELECT id, promoted_id,
-            encode(sha256(convert_to(jsonb_build_array(body, choices, answer)::text, 'UTF8')), 'hex') AS "revision!"
+            encode(sha256(convert_to(jsonb_build_array(body, choices, answer, accepted)::text, 'UTF8')), 'hex') AS "revision!"
         FROM party_prompts
         WHERE id = $1 AND guild_id IS NOT NULL AND review = 'pending'
         FOR UPDATE"#,
@@ -117,10 +118,11 @@ pub async fn promote(pool: &PgPool, id: i64, revision: &str) -> Result<Prompt> {
     let promoted = if let Some(global_id) = existing_global {
         let row = sqlx::query!(
             "UPDATE party_prompts g
-            SET body = p.body, choices = p.choices, answer = p.answer, active = TRUE
+            SET body = p.body, choices = p.choices, answer = p.answer,
+                accepted = p.accepted, active = TRUE
             FROM party_prompts p
             WHERE p.id = $1 AND g.id = $2
-            RETURNING g.id, g.kind, g.rating, g.body, g.choices, g.answer",
+            RETURNING g.id, g.kind, g.rating, g.body, g.choices, g.answer, g.accepted",
             id,
             global_id
         )
@@ -133,13 +135,14 @@ pub async fn promote(pool: &PgPool, id: i64, revision: &str) -> Result<Prompt> {
             row.body,
             row.choices,
             row.answer,
+            row.accepted,
         )?
     } else {
         let row = sqlx::query!(
-            "INSERT INTO party_prompts (kind, rating, body, choices, answer, author_id, review)
-            SELECT kind, rating, body, choices, answer, author_id, 'none'
+            "INSERT INTO party_prompts (kind, rating, body, choices, answer, accepted, author_id, review)
+            SELECT kind, rating, body, choices, answer, accepted, author_id, 'none'
             FROM party_prompts WHERE id = $1
-            RETURNING id, kind, rating, body, choices, answer",
+            RETURNING id, kind, rating, body, choices, answer, accepted",
             id
         )
         .fetch_one(&mut *tx)
@@ -151,6 +154,7 @@ pub async fn promote(pool: &PgPool, id: i64, revision: &str) -> Result<Prompt> {
             row.body,
             row.choices,
             row.answer,
+            row.accepted,
         )?
     };
 
@@ -170,7 +174,7 @@ pub async fn reject(pool: &PgPool, id: i64, revision: &str) -> Result<()> {
     let mut tx = pool.begin().await?;
 
     let current = sqlx::query_scalar!(
-        r#"SELECT encode(sha256(convert_to(jsonb_build_array(body, choices, answer)::text, 'UTF8')), 'hex') AS "revision!"
+        r#"SELECT encode(sha256(convert_to(jsonb_build_array(body, choices, answer, accepted)::text, 'UTF8')), 'hex') AS "revision!"
         FROM party_prompts
         WHERE id = $1 AND review = 'pending' AND guild_id IS NOT NULL
         FOR UPDATE"#,

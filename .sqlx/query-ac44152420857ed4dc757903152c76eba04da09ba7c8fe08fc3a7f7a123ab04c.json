@@ -1,0 +1,71 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.guild_id, c.period, c.user_id AS \"user_id!\",\n            c.role_id AS \"role_id!\",\n            CASE c.period\n                WHEN 'week' THEN s.trivia_weekly_role_id\n                ELSE s.trivia_monthly_role_id\n            END AS current_role_id\n        FROM party_trivia_champions c\n        LEFT JOIN party_settings s\n            ON s.guild_id = c.guild_id AND s.application_id = c.application_id\n        WHERE c.application_id = $1\n            AND c.user_id IS NOT NULL\n            AND c.role_id IS NOT NULL\n            AND c.role_id IS DISTINCT FROM CASE c.period\n                WHEN 'week' THEN s.trivia_weekly_role_id\n                ELSE s.trivia_monthly_role_id\n            END\n        ORDER BY c.guild_id, c.period",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guild_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_champions",
+            "name": "guild_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "period",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_champions",
+            "name": "period"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_champions",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "role_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_champions",
+            "name": "role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "current_role_id",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "ac44152420857ed4dc757903152c76eba04da09ba7c8fe08fc3a7f7a123ab04c"
+}

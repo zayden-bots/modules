@@ -13,6 +13,5 @@ pub mod links;
 pub mod settings;
 pub mod state;
 
-pub use commands::can_manage;
 pub use discord::DiscoverModule;
 pub use error::{DiscoverError, FenError, FetchError, Result};

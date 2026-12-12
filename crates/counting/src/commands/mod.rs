@@ -3,13 +3,7 @@ mod counting;
 
 use std::time::Duration;
 
-use serenity::all::{
-    CreateCommand,
-    GuildId,
-    Permissions,
-    ResolvedOption,
-    ResolvedValue,
-};
+use serenity::all::{CreateCommand, GuildId, ResolvedOption, ResolvedValue};
 use zayden_core::{
     CommandMetadata,
     ComponentCtx,
@@ -110,11 +104,4 @@ fn subcommand<'a>(
 
 fn guild_id(guild: Option<GuildId>) -> Result<i64> {
     guild.map(|guild| as_i64(guild.get())).ok_or(CountingError::GuildOnly)
-}
-
-#[must_use]
-pub fn can_manage(permissions: Option<Permissions>) -> bool {
-    permissions.is_some_and(|p| {
-        p.intersects(Permissions::MANAGE_GUILD | Permissions::ADMINISTRATOR)
-    })
 }

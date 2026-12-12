@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO party_prompts\n            (guild_id, kind, rating, body, choices, answer, accepted, author_id, review)\n        VALUES (1, 'trivia', 'teen', 'q', ARRAY['a', 'b'], 0, ARRAY['a'], 9, 'pending')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "5cdcd4455a6bc4248f6e6bacb173f4264a820682aa2fcc79aa054995b2ad1484"
+}
