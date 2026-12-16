@@ -2,27 +2,196 @@ use serenity::all::{
     ChannelType,
     Colour,
     CommandOptionType,
+    CreateAllowedMentions,
     CreateCommand,
     CreateCommandOption,
     CreateEmbed,
+    CreateInteractionResponse,
+    CreateInteractionResponseMessage,
+    GenericInteractionChannel,
 };
+use zayden_app::entitlement::Tier;
 use zayden_core::{
     ComponentCtx,
     InvocationCtx,
+    SubCommandOptions,
     as_i64,
     guild_command,
     optional_option,
     parse_options,
     reply,
+    server_tier,
     update,
 };
 
 use super::{guild_id, subcommand};
+use crate::automation::{MAX_RULE_N, Notification, NotifyMode};
 use crate::engine::{self, PERSONAL_CAP_QUARTERS, QUARTERS_PER_SAVE, format_saves};
 use crate::error::{CountingError, Result};
 use crate::leaderboard::{self, Board, Period, Scope};
+use crate::state::CountingState;
 use crate::store::{self, ChannelRow};
-use crate::{saves, settings, stats};
+use crate::{automation_store, saves, settings, stats};
+
+const NOTIFY_LIST_CHARS: usize = 2000;
+
+fn counting_channel_option(required: bool) -> CreateCommandOption<'static> {
+    CreateCommandOption::new(
+        CommandOptionType::Channel,
+        "channel",
+        "Counting channel",
+    )
+    .required(required)
+    .channel_types(vec![ChannelType::Text, ChannelType::News])
+}
+
+fn notify_group() -> CreateCommandOption<'static> {
+    let mode = CreateCommandOption::new(
+        CommandOptionType::String,
+        "mode",
+        "When to notify",
+    )
+    .required(true)
+    .add_string_choice("At a count number", "at")
+    .add_string_choice("Every N counts", "each");
+    CreateCommandOption::new(
+        CommandOptionType::SubCommandGroup,
+        "notify",
+        "Get a DM when a channel reaches a count.",
+    )
+    .add_sub_option(
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "add",
+            "Get a DM at a count.",
+        )
+        .add_sub_option(counting_channel_option(true))
+        .add_sub_option(mode)
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::Integer,
+                "n",
+                "Count number or interval",
+            )
+            .required(true)
+            .min_int_value(1)
+            .max_int_value(MAX_RULE_N),
+        ),
+    )
+    .add_sub_option(CreateCommandOption::new(
+        CommandOptionType::SubCommand,
+        "list",
+        "List your counting notifications here.",
+    ))
+    .add_sub_option(
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "remove",
+            "Remove a counting notification.",
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::Integer,
+                "id",
+                "Notification id",
+            )
+            .required(true)
+            .min_int_value(1),
+        ),
+    )
+}
+
+fn mode_text(mode: NotifyMode, n: i64) -> String {
+    match mode {
+        NotifyMode::At => format!("at count #{n}"),
+        NotifyMode::Each => format!("every {n} counts"),
+    }
+}
+
+fn notification_line(channel_id: i64, notification: &Notification) -> String {
+    format!(
+        "`{}` <#{channel_id}> {}",
+        notification.id,
+        mode_text(notification.mode, notification.n)
+    )
+}
+
+async fn reply_ephemeral(cx: &InvocationCtx<'_>, content: String) -> Result<()> {
+    let message = CreateInteractionResponseMessage::new()
+        .content(content)
+        .ephemeral(true)
+        .allowed_mentions(CreateAllowedMentions::new());
+    cx.interaction
+        .create_response(&cx.ctx.http, CreateInteractionResponse::Message(message))
+        .await?;
+    Ok(())
+}
+
+async fn notify(
+    state: &CountingState,
+    cx: &InvocationCtx<'_>,
+    guild: i64,
+    sub: SubCommandOptions<'_>,
+) -> Result<()> {
+    let (name, options) = subcommand(sub)?;
+    let mut options = parse_options(options);
+    let pool = &cx.app.db;
+    let user = as_i64(cx.interaction.user.id.get());
+    let content = match name {
+        "add" => {
+            let channel = optional_option::<&GenericInteractionChannel, _>(
+                &mut options,
+                "channel",
+            )
+            .map(|channel| as_i64(channel.id().get()))
+            .ok_or(CountingError::MissingOption("channel"))?;
+            let mode = optional_option::<&str, _>(&mut options, "mode")
+                .and_then(NotifyMode::from_db)
+                .ok_or(CountingError::MissingOption("mode"))?;
+            let n: i64 = optional_option(&mut options, "n")
+                .ok_or(CountingError::MissingOption("n"))?;
+            let id = automation_store::add_notification(
+                pool, guild, channel, user, mode, n,
+            )
+            .await?;
+            state.automation.invalidate(channel).await;
+            format!(
+                "🔔 You'll get a DM from <#{channel}> {} (id `{id}`).",
+                mode_text(mode, n)
+            )
+        },
+        "list" => {
+            let list =
+                automation_store::list_notifications(pool, user, guild).await?;
+            if list.is_empty() {
+                "You have no counting notifications here.".to_owned()
+            } else {
+                let lines = list
+                    .iter()
+                    .map(|(channel, notification)| {
+                        notification_line(*channel, notification)
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                format!("🔔 Your counting notifications:\n{lines}")
+                    .chars()
+                    .take(NOTIFY_LIST_CHARS)
+                    .collect()
+            }
+        },
+        "remove" => {
+            let id: i64 = optional_option(&mut options, "id")
+                .ok_or(CountingError::MissingOption("id"))?;
+            let channel = automation_store::remove_notification(pool, user, id)
+                .await?
+                .ok_or(CountingError::NotifyNotFound)?;
+            state.automation.invalidate(channel).await;
+            format!("Notification `{id}` removed.")
+        },
+        _ => return Err(CountingError::MissingOption("subcommand")),
+    };
+    reply_ephemeral(cx, content).await
+}
 
 fn leaderboard_option() -> CreateCommandOption<'static> {
     let mut board =
@@ -103,6 +272,7 @@ pub(super) fn definition() -> CreateCommand<'static> {
                 "Give one of your saves to the server.",
             )),
         )
+        .add_option(notify_group())
 }
 
 fn saves_embed(user: i32, guild: saves::GuildSaves) -> CreateEmbed<'static> {
@@ -149,9 +319,15 @@ async fn resolve_channel(
     }
 }
 
-pub(super) async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
+pub(super) async fn run(
+    state: &CountingState,
+    cx: &InvocationCtx<'_>,
+) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
     let (name, sub) = subcommand(cx.interaction.data.options())?;
+    if name == "notify" {
+        return notify(state, cx, guild, sub).await;
+    }
     let pool = &cx.app.db;
     let invoker = cx.interaction.user.id;
 
@@ -253,10 +429,10 @@ pub(super) async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
         },
         "next" => {
             let mut options = parse_options(sub);
-            let explicit = optional_option::<
-                &serenity::all::GenericInteractionChannel,
-                _,
-            >(&mut options, "channel")
+            let explicit = optional_option::<&GenericInteractionChannel, _>(
+                &mut options,
+                "channel",
+            )
             .map(|channel| as_i64(channel.id().get()));
             let row = resolve_channel(cx, guild, explicit).await?;
             let next = engine::expected(&row.state, row.rules)
@@ -290,6 +466,14 @@ pub(super) async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
             let user_id = as_i64(invoker.get());
             match inner {
                 "show" => {
+                    let guild_id =
+                        cx.interaction.guild_id.ok_or(CountingError::GuildOnly)?;
+                    if server_tier(&cx.ctx.http, &cx.app.entitlements, guild_id)
+                        .await
+                        >= Tier::Pro
+                    {
+                        saves::refill_if_due(pool, guild).await?;
+                    }
                     let personal = saves::user(pool, user_id).await?;
                     let guild_saves = saves::guild(pool, guild).await?;
                     (saves_embed(personal, guild_saves), Vec::new())

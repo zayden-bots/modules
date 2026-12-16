@@ -12,6 +12,7 @@ use crate::engine::{
     Turn,
 };
 use crate::error::{CountingError, Result};
+use crate::saves;
 use crate::sequence::{PRIME_INDEX_CAP, Sequence};
 use crate::system::NumberSystem;
 
@@ -28,6 +29,7 @@ pub enum Verdict {
         idx: i64,
         next: i64,
         new_record: bool,
+        user_correct: i64,
     },
     Saved {
         source: SaveSource,
@@ -43,6 +45,8 @@ pub enum Verdict {
         restart: i64,
         checkpoint: bool,
         fail_role: Option<FailRole>,
+        ruined_by_recent: i64,
+        timeout: Option<FailRole>,
     },
     WrongStart {
         expected: i64,
@@ -56,6 +60,7 @@ pub enum Verdict {
         reached: i64,
         restart: i64,
         new_record: bool,
+        user_correct: i64,
     },
 }
 
@@ -66,6 +71,7 @@ pub struct Submission {
     pub value: i64,
     pub lenient: bool,
     pub system: NumberSystem,
+    pub pro: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -189,20 +195,21 @@ async fn record_count(
     channel_id: i64,
     user_id: i64,
     guild_id: i64,
-) -> Result<bool> {
-    sqlx::query!(
+) -> Result<(bool, i64)> {
+    let user_correct = sqlx::query_scalar!(
         "INSERT INTO counting_user_stats (channel_id, user_id, guild_id, correct, streak, best_streak, last_count_at)
         VALUES ($1, $2, $3, 1, 1, 1, now())
         ON CONFLICT (channel_id, user_id) DO UPDATE SET
             correct = counting_user_stats.correct + 1,
             streak = counting_user_stats.streak + 1,
             best_streak = GREATEST(counting_user_stats.best_streak, counting_user_stats.streak + 1),
-            last_count_at = now()",
+            last_count_at = now()
+        RETURNING correct",
         channel_id,
         user_id,
         guild_id
     )
-    .execute(&mut **tx)
+    .fetch_one(&mut **tx)
     .await?;
     sqlx::query!(
         "INSERT INTO counting_monthly (channel_id, month, user_id, guild_id, correct)
@@ -229,7 +236,7 @@ async fn record_count(
     )
     .fetch_optional(&mut **tx)
     .await?;
-    Ok(earned.is_some())
+    Ok((earned.is_some(), user_correct))
 }
 
 pub async fn apply(
@@ -237,11 +244,13 @@ pub async fn apply(
     channel_id: i64,
     sub: Submission,
 ) -> Result<Option<Applied>> {
-    let Submission { user_id, message_id, value, lenient, system: submitted } = sub;
+    let Submission { user_id, message_id, value, lenient, system: submitted, pro } =
+        sub;
     let mut tx = pool.begin().await?;
     let Some(row) = sqlx::query!(
         "SELECT guild_id, idx, current, best, fails, recent_user_ids, system, sequence, start, step, consecutive,
             fail_action, checkpoint_every, cooldown_secs, checkpoint_idx, checkpoint_value, fail_role_id, fail_role_secs,
+            timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs,
             (best_at IS NOT NULL AND best_at >= run_started_at) AS \"record_run!\"
         FROM counting_channels WHERE channel_id = $1 AND enabled FOR UPDATE",
         channel_id
@@ -315,13 +324,15 @@ pub async fn apply(
             )
             .execute(&mut *tx)
             .await?;
-            earned_quarter =
+            let (earned, user_correct) =
                 record_count(&mut tx, channel_id, user_id, guild_id).await?;
+            earned_quarter = earned;
             Verdict::Counted {
                 value,
                 idx: next.idx,
                 next: next_of(&next, rules),
                 new_record,
+                user_correct,
             }
         },
         Judgement::Completed { next, reached, new_record } => {
@@ -346,13 +357,15 @@ pub async fn apply(
             )
             .execute(&mut *tx)
             .await?;
-            earned_quarter =
+            let (earned, user_correct) =
                 record_count(&mut tx, channel_id, user_id, guild_id).await?;
+            earned_quarter = earned;
             Verdict::Completed {
                 value,
                 reached,
                 restart: next_of(&next, rules),
                 new_record,
+                user_correct,
             }
         },
         Judgement::Ignored => Verdict::Ignored,
@@ -378,6 +391,9 @@ pub async fn apply(
                 && prior
                     .is_some_and(|prior| prior.correct > 0 && !prior.saved_this_run);
             let guild = if guild_allowed {
+                if pro {
+                    saves::refill_if_due(&mut *tx, guild_id).await?;
+                }
                 sqlx::query_scalar!(
                     "SELECT quarters FROM counting_guild_saves WHERE guild_id = $1 FOR UPDATE",
                     guild_id
@@ -474,6 +490,26 @@ pub async fn apply(
                 )
                 .execute(&mut *tx)
                 .await?;
+                let ruined_by_recent = if let Some(window) =
+                    row.timeout_role_id.map(|_| row.timeout_window_secs)
+                {
+                    sqlx::query_scalar!(
+                        r#"SELECT COUNT(*) AS "count!" FROM counting_runs
+                        WHERE channel_id = $1 AND ruined_by = $2
+                            AND ended_at > clock_timestamp() - make_interval(secs => $3)"#,
+                        channel_id,
+                        user_id,
+                        f64::from(window)
+                    )
+                    .fetch_one(&mut *tx)
+                    .await?
+                } else {
+                    0
+                };
+                let timeout = row
+                    .timeout_role_id
+                    .filter(|_| ruined_by_recent >= i64::from(row.timeout_fails))
+                    .map(|role_id| FailRole { role_id, secs: row.timeout_secs });
                 Verdict::Failed {
                     reason,
                     reached: state.idx,
@@ -485,6 +521,8 @@ pub async fn apply(
                         role_id,
                         secs: row.fail_role_secs,
                     }),
+                    ruined_by_recent,
+                    timeout,
                 }
             }
         },

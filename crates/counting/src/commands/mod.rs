@@ -61,7 +61,7 @@ pub(crate) async fn run_command(
     cx: &InvocationCtx<'_>,
 ) -> Result<()> {
     match cmd {
-        Command::Counting => counting::run(cx).await,
+        Command::Counting => counting::run(state, cx).await,
         Command::Config => config::run(state, cx).await,
     }
 }

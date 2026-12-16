@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, trigger_kind, n, action_kind, role_id, content\n        FROM counting_rules WHERE channel_id = $1 ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "trigger_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "trigger_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "n",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "n"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "action_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "action_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "content",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "content"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "66aa0bd62bbbd59e8d3c60ba45e5d5eaf915e018a0383455d5a2b67a2809a1a9"
+}

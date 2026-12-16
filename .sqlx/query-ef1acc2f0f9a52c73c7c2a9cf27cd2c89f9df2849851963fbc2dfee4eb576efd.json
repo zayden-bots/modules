@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE counting_channels SET goal = NULL WHERE channel_id = $1 AND goal = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ef1acc2f0f9a52c73c7c2a9cf27cd2c89f9df2849851963fbc2dfee4eb576efd"
+}

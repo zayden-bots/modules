@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT idx FROM counting_channels\n        WHERE channel_id = $1 AND guild_id = $2 AND enabled FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "idx",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "idx"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "355a0904e1756d054466d614744f717b0cd0d193e67992ea016e058b1ef46e0d"
+}

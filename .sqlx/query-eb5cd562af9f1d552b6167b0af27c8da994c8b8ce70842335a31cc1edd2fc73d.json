@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO counting_role_holders (channel_id, role_id, user_id)\n        SELECT $1, $2, user_id FROM UNNEST($3::bigint[]) AS u(user_id)\n        ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eb5cd562af9f1d552b6167b0af27c8da994c8b8ce70842335a31cc1edd2fc73d"
+}

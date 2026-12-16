@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (\n            EXISTS(SELECT 1 FROM counting_rules\n                WHERE channel_id = $1 AND action_kind = 'unique_role' AND role_id = $2)\n            OR EXISTS(SELECT 1 FROM counting_channels\n                WHERE channel_id = $1 AND (last_counter_role_id = $2 OR ruiner_role_id = $2))\n            OR EXISTS(SELECT 1 FROM counting_position_roles\n                WHERE channel_id = $1 AND role_id = $2)\n        ) AS \"used!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "used!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "13583068965ab3f72f943e6ddad0c322b71aa3da062223eda2f074de29b11b2a"
+}

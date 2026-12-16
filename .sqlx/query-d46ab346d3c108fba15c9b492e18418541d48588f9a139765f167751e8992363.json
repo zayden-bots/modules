@@ -1,0 +1,89 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id, r.trigger_kind, r.n, r.action_kind, r.role_id, r.content\n        FROM counting_rules r\n        JOIN counting_channels c ON c.channel_id = r.channel_id\n        WHERE r.channel_id = $1 AND c.guild_id = $2\n        ORDER BY r.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "trigger_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "trigger_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "n",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "n"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "action_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "action_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "content",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "content"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "d46ab346d3c108fba15c9b492e18418541d48588f9a139765f167751e8992363"
+}

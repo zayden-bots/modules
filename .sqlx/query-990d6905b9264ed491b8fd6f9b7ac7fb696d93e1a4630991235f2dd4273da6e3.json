@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO counting_liveboards (channel_id, target_channel_id)\n        VALUES ($1, $2)\n        ON CONFLICT (channel_id) DO UPDATE SET\n            target_channel_id = EXCLUDED.target_channel_id,\n            message_id = CASE WHEN counting_liveboards.target_channel_id = EXCLUDED.target_channel_id\n                THEN counting_liveboards.message_id END,\n            updated_at = CASE WHEN counting_liveboards.target_channel_id = EXCLUDED.target_channel_id\n                THEN counting_liveboards.updated_at END",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "990d6905b9264ed491b8fd6f9b7ac7fb696d93e1a4630991235f2dd4273da6e3"
+}

@@ -15,16 +15,24 @@ use serenity::all::{
     MessageReferenceKind,
     ReactionType,
     RoleId,
+    UserId,
 };
 use serenity::small_fixed_array::FixedString;
+use sqlx::PgPool;
 use tokio::sync::Mutex;
 use zayden_app::entitlement::Tier;
-use zayden_core::{EventCtx, after_now, as_i64, as_u64, server_tier};
+use zayden_app::state::AppState;
+use zayden_core::{EventCtx, Identity, after_now, as_i64, as_u64, server_tier};
 
 use crate::attempt::{self, Attempt};
+use crate::automation::{self, CountEvent, FREE_RULES, PRO_RULES};
+use crate::automation_store::Automation;
+use crate::effects::{self, OwnedVars, Plan};
 use crate::engine::{self, FailReason, SaveSource, format_saves};
 use crate::error::Result;
+use crate::milestone::milestone;
 use crate::render;
+use crate::settings::{self, ChannelConfig};
 use crate::state::CountingState;
 use crate::store::{self, FailRole, Submission, Verdict};
 use crate::system::NumberSystem;
@@ -112,9 +120,17 @@ async fn is_pro(
 }
 
 pub(crate) async fn counting_enabled(cx: &EventCtx<'_>, guild_id: GuildId) -> bool {
+    module_enabled(&cx.app, cx.me, guild_id).await
+}
+
+pub(crate) async fn module_enabled(
+    app_state: &AppState,
+    me: Identity,
+    guild_id: GuildId,
+) -> bool {
     let guild = as_i64(guild_id.get());
-    let app = cx.me.application_i64();
-    match cx.app.modules.states(guild, app).await {
+    let app = me.application_i64();
+    match app_state.modules.states(guild, app).await {
         Ok(states) => states.get("counting") != Some(&false),
         Err(error) => {
             tracing::warn!(?error, %guild_id, "failed to read module state; screening anyway");
@@ -189,14 +205,10 @@ pub(crate) async fn screen(
         Attempt::Guess(value) => (value, true, None),
     };
 
-    let webhook_mode = config.webhook && is_pro(state, cx, guild_id).await;
+    let pro = is_pro(state, cx, guild_id).await;
+    let webhook_mode = config.webhook && pro;
     let echo_expr =
-        if config.render_math && expr.is_some() && is_pro(state, cx, guild_id).await
-        {
-            expr
-        } else {
-            None
-        };
+        if config.render_math && expr.is_some() && pro { expr } else { None };
     let _order_guard = if webhook_mode {
         let lock = state.apply_locks.get_with(channel, || Arc::new(Mutex::new(())));
         Some(lock.lock_owned().await)
@@ -210,6 +222,7 @@ pub(crate) async fn screen(
         value,
         lenient,
         system: config.system,
+        pro,
     };
     let Some(applied) = store::apply(&cx.app.db, channel, submission).await? else {
         state.config.invalidate(channel).await;
@@ -221,7 +234,22 @@ pub(crate) async fn screen(
         return Ok(());
     }
     let system = applied.system;
+    let automation = if matches!(
+        applied.verdict,
+        Verdict::Counted { .. } | Verdict::Completed { .. } | Verdict::Failed { .. }
+    ) {
+        match state.automation.get(&cx.app.db, channel).await {
+            Ok(automation) => automation,
+            Err(error) => {
+                tracing::warn!(?error, "counting automation load failed");
+                Arc::default()
+            },
+        }
+    } else {
+        Arc::default()
+    };
     let fmt = |n: i64| system.format(n);
+    let mut queued = false;
     let mut reactions = Vec::new();
     let mut notice = None;
     let mut fail_role = None;
@@ -230,7 +258,7 @@ pub(crate) async fn screen(
     match applied.verdict {
         Verdict::Counted { value, new_record, .. } => {
             let latex = echo_expr.as_ref().map(|e| e.to_latex(value));
-            let queued = webhook_mode
+            queued = webhook_mode
                 && webhook::enqueue(
                     state,
                     &http,
@@ -245,7 +273,7 @@ pub(crate) async fn screen(
                 echo = latex;
             }
         },
-        Verdict::Completed { value, reached, restart, new_record } => {
+        Verdict::Completed { value, reached, restart, new_record, .. } => {
             reactions.push("✅");
             if new_record {
                 reactions.push("🎉");
@@ -312,7 +340,41 @@ pub(crate) async fn screen(
         reactions.clear();
     }
 
+    let celebrate = config.easter_eggs
+        && system == NumberSystem::Decimal
+        && !delete_user
+        && !queued;
+    let goal = match applied.verdict {
+        Verdict::Counted { value, idx, .. }
+        | Verdict::Completed { value, reached: idx, .. } => {
+            if celebrate && let Some(emoji) = milestone(value) {
+                reactions.push(emoji);
+            }
+            config.goal.filter(|&goal| goal == idx)
+        },
+        Verdict::Saved { .. }
+        | Verdict::Failed { .. }
+        | Verdict::WrongStart { .. }
+        | Verdict::Cooldown { .. }
+        | Verdict::Ignored => None,
+    };
+
+    let plan = build_plan(&PlanInput {
+        verdict: applied.verdict,
+        config: &config,
+        automation: &automation,
+        pro,
+        guild_id,
+        channel_id,
+        author,
+        bot_user: cx.me.user_id,
+        message_id: (!delete_user && !queued).then_some(message_id),
+        member_roles: roles,
+        system,
+    });
+
     let pool = cx.app.db.clone();
+    let state = Arc::clone(state);
     tokio::spawn(async move {
         if delete_user {
             delete(&http, channel_id, message_id).await;
@@ -365,6 +427,109 @@ pub(crate) async fn screen(
                 }
             }
         }
+        if let Some(goal) = goal {
+            reach_goal(&state, &http, &pool, channel_id, author, goal).await;
+        }
+        if let Some(plan) = plan {
+            effects::run(state, http, pool, app, plan).await;
+        }
     });
     Ok(())
+}
+
+async fn reach_goal(
+    state: &CountingState,
+    http: &Http,
+    pool: &PgPool,
+    channel_id: GenericChannelId,
+    author: UserId,
+    goal: i64,
+) {
+    let channel = as_i64(channel_id.get());
+    match settings::clear_goal_if(pool, channel, goal).await {
+        Ok(true) => {
+            let builder = CreateMessage::new()
+                .content(format!(
+                    "🎯 Goal reached! Count #{goal} hit by <@{author}>."
+                ))
+                .allowed_mentions(CreateAllowedMentions::new());
+            if let Err(error) = channel_id.send_message(http, builder).await {
+                tracing::debug!(?error, "counting goal notice failed");
+            }
+            state.config.invalidate(channel).await;
+        },
+        Ok(false) => {},
+        Err(error) => tracing::warn!(?error, "counting goal clear failed"),
+    }
+}
+
+struct PlanInput<'a> {
+    verdict: Verdict,
+    config: &'a ChannelConfig,
+    automation: &'a Automation,
+    pro: bool,
+    guild_id: GuildId,
+    channel_id: GenericChannelId,
+    author: UserId,
+    bot_user: UserId,
+    message_id: Option<MessageId>,
+    member_roles: Vec<i64>,
+    system: NumberSystem,
+}
+
+fn build_plan(input: &PlanInput<'_>) -> Option<Plan> {
+    let fmt = |n: i64| input.system.format(n);
+    let (event, vars, unique, timeout) = match input.verdict {
+        Verdict::Counted { value, idx, next, user_correct, .. } => (
+            CountEvent::Counted { idx, user_correct },
+            OwnedVars { count: fmt(value), idx, next: fmt(next) },
+            input.config.last_counter_role_id,
+            None,
+        ),
+        Verdict::Completed { value, reached, restart, user_correct, .. } => (
+            CountEvent::Counted { idx: reached, user_correct },
+            OwnedVars { count: fmt(value), idx: reached, next: fmt(restart) },
+            input.config.last_counter_role_id,
+            None,
+        ),
+        Verdict::Failed { reached, last_value, restart, timeout, .. } => (
+            CountEvent::Failed,
+            OwnedVars { count: fmt(last_value), idx: reached, next: fmt(restart) },
+            input.config.ruiner_role_id,
+            timeout.filter(|role| role.role_id > 0),
+        ),
+        Verdict::Saved { .. }
+        | Verdict::WrongStart { .. }
+        | Verdict::Cooldown { .. }
+        | Verdict::Ignored => return None,
+    };
+    let limit = if input.pro { PRO_RULES } else { FREE_RULES };
+    let notify = match event {
+        CountEvent::Counted { idx, .. } => input
+            .automation
+            .notifications
+            .iter()
+            .filter(|notification| automation::is_due(notification, idx))
+            .copied()
+            .collect(),
+        CountEvent::Failed => Vec::new(),
+    };
+    Some(Plan {
+        guild_id: input.guild_id,
+        channel_id: input.channel_id,
+        user_id: input.author,
+        bot_user: input.bot_user,
+        message_id: input.message_id,
+        member_roles: input.member_roles.clone(),
+        rules: automation::fired(&input.automation.rules, event, limit)
+            .into_iter()
+            .cloned()
+            .collect(),
+        unique_roles: unique.into_iter().collect(),
+        timeout,
+        notify,
+        vars,
+        sync: input.automation.liveboard || input.automation.position_roles,
+        topic: input.config.topic,
+    })
 }

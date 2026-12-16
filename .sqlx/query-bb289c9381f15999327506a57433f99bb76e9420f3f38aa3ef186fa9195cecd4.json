@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT last_counter_role_id, ruiner_role_id FROM counting_channels\n        WHERE guild_id = $1 AND channel_id = $2 AND enabled FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_counter_role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "last_counter_role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "ruiner_role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "ruiner_role_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "bb289c9381f15999327506a57433f99bb76e9420f3f38aa3ef186fa9195cecd4"
+}

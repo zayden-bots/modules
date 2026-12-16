@@ -25,8 +25,8 @@ use zayden_core::{
 use crate::commands::{self, Command};
 use crate::error::Result;
 use crate::state::CountingState;
-use crate::tasks::{self, FAIL_ROLE_EXPIRE, FailRolePayload};
-use crate::{custom_id, events, screen, settings};
+use crate::tasks::{self, FAIL_ROLE_EXPIRE, FailRolePayload, SYNC, TOPIC};
+use crate::{custom_id, events, screen, settings, sync, topic};
 
 pub struct CountingModule {
     state: Arc<CountingState>,
@@ -45,8 +45,14 @@ impl Default for CountingModule {
     }
 }
 
-async fn run_task(cx: &TaskCtx<'_>, task: &Task) -> Result<()> {
+async fn run_task(
+    state: &CountingState,
+    cx: &TaskCtx<'_>,
+    task: &Task,
+) -> Result<()> {
     match task.kind.as_str() {
+        SYNC => sync::run(state, cx, &task.key, task.payload()?).await,
+        TOPIC => topic::run(state, cx, &task.key, task.payload()?).await,
         FAIL_ROLE_EXPIRE => {
             let payload: FailRolePayload = task.payload()?;
             let removed = cx
@@ -167,7 +173,7 @@ impl Module for CountingModule {
         cx: &TaskCtx<'_>,
         task: &Task,
     ) -> Result<(), HandlerError> {
-        run_task(cx, task).await.map_err(HandlerError::from)
+        run_task(&self.state, cx, task).await.map_err(HandlerError::from)
     }
 }
 

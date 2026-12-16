@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO counting_position_roles (channel_id, role_id, top_n)\n        VALUES ($1, $2, $3)\n        ON CONFLICT (channel_id, role_id) DO UPDATE SET top_n = EXCLUDED.top_n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "893c8a23f9b7c61dae7db6a9957c26b2ef93f93e14dbe935a34d07f56ab04327"
+}

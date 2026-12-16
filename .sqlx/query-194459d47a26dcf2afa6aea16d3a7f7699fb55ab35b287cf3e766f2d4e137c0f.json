@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,\n            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math\n        FROM counting_channels WHERE guild_id = $1 AND enabled\n        ORDER BY created_at, channel_id",
+  "query": "UPDATE counting_channels SET goal = $3\n        WHERE guild_id = $1 AND channel_id = $2 AND enabled\n            AND ($3::bigint IS NULL OR $3 > idx)\n        RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,\n            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math,\n            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs",
   "describe": {
     "columns": [
       {
@@ -211,10 +211,111 @@
             "name": "render_math"
           }
         }
+      },
+      {
+        "ordinal": 19,
+        "name": "goal",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "goal"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "topic",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "topic"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "easter_eggs",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "easter_eggs"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "last_counter_role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "last_counter_role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "ruiner_role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "ruiner_role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "timeout_role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "timeout_role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "timeout_fails",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "timeout_fails"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "timeout_window_secs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "timeout_window_secs"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "timeout_secs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "timeout_secs"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
+        "Int8",
+        "Int8",
         "Int8"
       ]
     },
@@ -237,8 +338,17 @@
       false,
       false,
       false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
       false
     ]
   },
-  "hash": "843cf8056c2bb16938a501c16435bc373b7c2f7c95102afff81decdf35c3e70b"
+  "hash": "194459d47a26dcf2afa6aea16d3a7f7699fb55ab35b287cf3e766f2d4e137c0f"
 }

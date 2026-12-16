@@ -4,6 +4,20 @@ use zayden_core::error::{HandlerError, Respond};
 
 pub type Result<T, E = CountingError> = std::result::Result<T, E>;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum RuleError {
+    #[error("The count for a rule must be from 1 to 1000000000.")]
+    BadN,
+    #[error(
+        "That would fire too often. At-least rules can't send messages, pin, lock or react; messages and locks need every 10 or more counts; pins need every 100 or more."
+    )]
+    TooFrequent,
+    #[error("Rule messages must be 1 to 500 characters.")]
+    TemplateLength,
+    #[error("Reactions must be a single standard emoji.")]
+    BadEmoji,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum CountingError {
     #[error(transparent)]
@@ -40,12 +54,56 @@ pub enum CountingError {
     InvalidConsecutive,
     #[error("Fail role duration must be from 0 to 43200 minutes.")]
     InvalidDuration,
-    #[error("You need the Manage Roles permission to set a fail role.")]
+    #[error("You need the Manage Roles permission to set that role.")]
     NeedManageRoles,
     #[error(
-        "Pick a plain role for the fail role: not @everyone, not a bot or integration role, and without moderation or admin permissions."
+        "Pick a plain role: not @everyone, not a bot or integration role, and without moderation or admin permissions."
     )]
     UnsafeFailRole,
+    #[error(
+        "That role is above my highest role or yours. Move it lower in Server Settings → Roles."
+    )]
+    RoleTooHigh,
+    #[error("{0}")]
+    InvalidRule(#[from] RuleError),
+    #[error("That rule needs the {0} option.")]
+    RuleMissing(&'static str),
+    #[error("Free servers get 3 rules per channel. Zayden Pro unlocks up to 25.")]
+    RuleLimitFree,
+    #[error("A channel can have at most 25 rules.")]
+    RuleLimit,
+    #[error("There's no rule with that id in that channel.")]
+    RuleNotFound,
+    #[error("You can have at most 10 notifications per channel.")]
+    NotifyLimit,
+    #[error("That channel already has the maximum of 50 notifications.")]
+    NotifyChannelFull,
+    #[error("That count has already been passed in this run.")]
+    NotifyBehind,
+    #[error("Repeating notifications need to be every 10 or more counts.")]
+    NotifyTooFrequent,
+    #[error("You already have that notification.")]
+    NotifyDuplicate,
+    #[error("You don't have a notification with that id.")]
+    NotifyNotFound,
+    #[error("The goal must be a count number above the current count.")]
+    GoalBehind,
+    #[error(
+        "Timeout roles need 1 to 50 fails and windows and durations of 1 to 43200 minutes."
+    )]
+    InvalidTimeoutRole,
+    #[error("I need the Manage Permissions permission in that channel.")]
+    NeedManagePermissions,
+    #[error("Liveboards need Zayden Pro.")]
+    LiveboardNeedsPro,
+    #[error(
+        "I need Send Messages and Embed Links in that channel for the liveboard."
+    )]
+    LiveboardNoAccess,
+    #[error("Position roles need Zayden Pro.")]
+    PositionRolesNeedPro,
+    #[error("A channel can have at most 5 position roles.")]
+    PositionRoleLimit,
     #[error("That number isn't in this channel's sequence.")]
     NotInSequence,
     #[error("That number is too large to set for this sequence.")]
@@ -104,7 +162,26 @@ impl Respond for CountingError {
             | Self::BypassRoleLimit
             | Self::WebhookNeedsPro
             | Self::NeedManageWebhooks
-            | Self::WebhookCreateFailed => Some(Cow::Owned(self.to_string())),
+            | Self::WebhookCreateFailed
+            | Self::RoleTooHigh
+            | Self::InvalidRule(_)
+            | Self::RuleMissing(_)
+            | Self::RuleLimitFree
+            | Self::RuleLimit
+            | Self::RuleNotFound
+            | Self::NotifyLimit
+            | Self::NotifyChannelFull
+            | Self::NotifyBehind
+            | Self::NotifyTooFrequent
+            | Self::NotifyDuplicate
+            | Self::NotifyNotFound
+            | Self::GoalBehind
+            | Self::InvalidTimeoutRole
+            | Self::NeedManagePermissions
+            | Self::LiveboardNeedsPro
+            | Self::LiveboardNoAccess
+            | Self::PositionRolesNeedPro
+            | Self::PositionRoleLimit => Some(Cow::Owned(self.to_string())),
         }
     }
 }

@@ -1,6 +1,11 @@
 use sqlx::PgPool;
 
-use crate::engine::{GUILD_CAP_MAX, GUILD_CAP_MIN, QUARTERS_PER_SAVE};
+use crate::engine::{
+    DEFAULT_GUILD_CAP,
+    GUILD_CAP_MAX,
+    GUILD_CAP_MIN,
+    QUARTERS_PER_SAVE,
+};
 use crate::error::{CountingError, Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,10 +37,28 @@ pub async fn guild(pool: &PgPool, guild_id: i64) -> Result<GuildSaves> {
     )
     .fetch_optional(pool)
     .await?;
-    Ok(row.map_or(GuildSaves { quarters: 0, cap: 2 }, |row| GuildSaves {
-        quarters: row.quarters,
-        cap: row.cap,
+    Ok(row.map_or(GuildSaves { quarters: 0, cap: DEFAULT_GUILD_CAP }, |row| {
+        GuildSaves { quarters: row.quarters, cap: row.cap }
     }))
+}
+
+pub async fn refill_if_due<'e, E: sqlx::PgExecutor<'e>>(
+    executor: E,
+    guild_id: i64,
+) -> Result<bool> {
+    let refilled = sqlx::query!(
+        "INSERT INTO counting_guild_saves (guild_id, quarters, refilled_at)
+        SELECT $1, $2, clock_timestamp() WHERE EXISTS (SELECT 1 FROM guilds WHERE id = $1)
+        ON CONFLICT (guild_id) DO UPDATE SET quarters = counting_guild_saves.cap * 4, refilled_at = clock_timestamp()
+        WHERE counting_guild_saves.refilled_at IS NULL
+            OR counting_guild_saves.refilled_at < (date_trunc('month', clock_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')",
+        guild_id,
+        i32::from(DEFAULT_GUILD_CAP).saturating_mul(QUARTERS_PER_SAVE)
+    )
+    .execute(executor)
+    .await?
+    .rows_affected();
+    Ok(refilled == 1)
 }
 
 pub async fn donate(pool: &PgPool, guild_id: i64, user_id: i64) -> Result<Donated> {

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE counting_channels SET\n            consecutive = COALESCE($3, consecutive),\n            talking = COALESCE($4, talking),\n            ignore_bots = COALESCE($5, ignore_bots),\n            math = COALESCE($6, math),\n            delete_wrong = COALESCE($7, delete_wrong),\n            cooldown_secs = COALESCE($8, cooldown_secs),\n            checkpoint_every = COALESCE($9, checkpoint_every),\n            render_math = COALESCE($10, render_math),\n            fail_action = CASE WHEN $9::bigint IS NULL THEN fail_action\n                WHEN $9 > 0 THEN 'checkpoint' ELSE 'reset' END\n        WHERE guild_id = $1 AND channel_id = $2 AND enabled\n        RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,\n            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math",
+  "query": "UPDATE counting_channels SET\n            timeout_role_id = $3,\n            timeout_fails = COALESCE($4, timeout_fails),\n            timeout_window_secs = COALESCE($5, timeout_window_secs),\n            timeout_secs = COALESCE($6, timeout_secs)\n        WHERE guild_id = $1 AND channel_id = $2 AND enabled\n        RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,\n            system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math,\n            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs",
   "describe": {
     "columns": [
       {
@@ -211,20 +211,115 @@
             "name": "render_math"
           }
         }
+      },
+      {
+        "ordinal": 19,
+        "name": "goal",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "goal"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "topic",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "topic"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "easter_eggs",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "easter_eggs"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "last_counter_role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "last_counter_role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "ruiner_role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "ruiner_role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "timeout_role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "timeout_role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "timeout_fails",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "timeout_fails"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "timeout_window_secs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "timeout_window_secs"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "timeout_secs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "timeout_secs"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Int8",
         "Int8",
-        "Int2",
-        "Bool",
-        "Bool",
-        "Bool",
-        "Bool",
-        "Int4",
         "Int8",
-        "Bool"
+        "Int2",
+        "Int4",
+        "Int4"
       ]
     },
     "nullable": [
@@ -246,8 +341,17 @@
       false,
       false,
       false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
       false
     ]
   },
-  "hash": "8785401365e69e2ba4c2ff8df18f4a39a143b8ea31f6db3f6d55791c3932550e"
+  "hash": "92fd3da94a380931a74c9b9426a02e4f01d53aed0e2b1442ed501d8353e71859"
 }

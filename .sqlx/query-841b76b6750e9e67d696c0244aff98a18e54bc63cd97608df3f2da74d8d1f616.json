@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT target_channel_id, message_id FROM counting_liveboards WHERE channel_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "target_channel_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_liveboards",
+            "name": "target_channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "message_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_liveboards",
+            "name": "message_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "841b76b6750e9e67d696c0244aff98a18e54bc63cd97608df3f2da74d8d1f616"
+}

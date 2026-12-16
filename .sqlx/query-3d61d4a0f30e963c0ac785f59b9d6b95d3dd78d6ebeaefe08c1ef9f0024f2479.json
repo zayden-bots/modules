@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT guild_id, idx, current, best, fails, recent_user_ids, system, sequence, start, step, consecutive,\n            fail_action, checkpoint_every, cooldown_secs, checkpoint_idx, checkpoint_value, fail_role_id, fail_role_secs,\n            (best_at IS NOT NULL AND best_at >= run_started_at) AS \"record_run!\"\n        FROM counting_channels WHERE channel_id = $1 AND enabled FOR UPDATE",
+  "query": "SELECT guild_id, idx, current, best, fails, recent_user_ids, system, sequence, start, step, consecutive,\n            fail_action, checkpoint_every, cooldown_secs, checkpoint_idx, checkpoint_value, fail_role_id, fail_role_secs,\n            timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs,\n            (best_at IS NOT NULL AND best_at >= run_started_at) AS \"record_run!\"\n        FROM counting_channels WHERE channel_id = $1 AND enabled FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -203,6 +203,50 @@
       },
       {
         "ordinal": 18,
+        "name": "timeout_role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "timeout_role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "timeout_fails",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "timeout_fails"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "timeout_window_secs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "timeout_window_secs"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "timeout_secs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "timeout_secs"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
         "name": "record_run!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -232,8 +276,12 @@
       false,
       true,
       false,
+      true,
+      false,
+      false,
+      false,
       null
     ]
   },
-  "hash": "97054fe78eea41ec214d1d930bc42e606b0021c287e93e49542a6351578122a6"
+  "hash": "3d61d4a0f30e963c0ac785f59b9d6b95d3dd78d6ebeaefe08c1ef9f0024f2479"
 }

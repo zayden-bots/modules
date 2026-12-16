@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE counting_liveboards SET message_id = $3, updated_at = now()\n        WHERE channel_id = $1 AND target_channel_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ce7100648eaac39dab413ce05e8c15d6a122cc8bc7c611d272a9270c8daf4b95"
+}

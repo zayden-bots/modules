@@ -9,6 +9,7 @@ use serenity::all::{
     EditInteractionResponse,
     GenericInteractionChannel,
     Http,
+    MessageId,
     Permissions,
     ResolvedValue,
     Role,
@@ -22,6 +23,7 @@ use zayden_core::{
     as_u64,
     can_manage_roles,
     guild_command,
+    guild_owner,
     is_safe_role,
     is_staff,
     optional_option,
@@ -30,17 +32,35 @@ use zayden_core::{
 };
 
 use super::{guild_id, subcommand};
+use crate::automation::{
+    self,
+    Action,
+    FREE_RULES,
+    MAX_RULE_N,
+    PRO_RULES,
+    Rule,
+    Trigger,
+};
 use crate::error::{CountingError, Result};
 use crate::sequence::Sequence;
-use crate::settings::{self, Added, ChannelConfig, RulesPatch, WebhookCreds};
+use crate::settings::{
+    self,
+    Added,
+    ChannelConfig,
+    RulesPatch,
+    TimeoutRole,
+    UniqueRoleKind,
+    WebhookCreds,
+};
 use crate::state::CountingState;
 use crate::store::{self, ChannelRow};
 use crate::system::NumberSystem;
-use crate::{engine, saves, webhook};
+use crate::{automation_store, engine, lock, roles, saves, sync, tasks, webhook};
 
 const COUNT_BOUND: i64 = 1_000_000_000_000;
 const MESSAGE_CHARS: usize = 2000;
 const BYPASS_SHOWN: usize = 5;
+const RULE_PREVIEW: usize = 80;
 
 fn channel_option(required: bool) -> CreateCommandOption<'static> {
     CreateCommandOption::new(
@@ -173,6 +193,16 @@ pub(super) fn definition() -> CreateCommand<'static> {
                     CommandOptionType::Boolean,
                     "render-math",
                     "Reply with an image of math counts (Zayden Pro)",
+                ))
+                .add_sub_option(CreateCommandOption::new(
+                    CommandOptionType::Boolean,
+                    "topic",
+                    "Keep the channel topic updated with the next number",
+                ))
+                .add_sub_option(CreateCommandOption::new(
+                    CommandOptionType::Boolean,
+                    "easter-eggs",
+                    "React to fun numbers like 69 and 1000",
                 )),
         )
         .add_option(
@@ -269,6 +299,190 @@ pub(super) fn definition() -> CreateCommand<'static> {
                     "Repost counts through a webhook (Pro)",
                 )),
         )
+        .add_option(rule_group())
+        .add_option(
+            sub("goal", "Set a count goal for a channel.")
+                .add_sub_option(channel_option(true))
+                .add_sub_option(
+                    CreateCommandOption::new(
+                        CommandOptionType::Integer,
+                        "count",
+                        "Count number to reach (omit to clear)",
+                    )
+                    .min_int_value(1)
+                    .max_int_value(COUNT_BOUND),
+                ),
+        )
+        .add_option(optional_role_sub(
+            "last-counter-role",
+            "Give a role to whoever counted last.",
+        ))
+        .add_option(optional_role_sub(
+            "ruiner-role",
+            "Give a role to whoever ruined the count last.",
+        ))
+        .add_option(
+            optional_role_sub(
+                "timeout-role",
+                "Give a role to users who keep ruining the count.",
+            )
+            .add_sub_option(minutes_option(
+                "fails",
+                "Ruins that trigger it (default 3)",
+                50,
+            ))
+            .add_sub_option(minutes_option(
+                "window-minutes",
+                "Minutes the ruins must fall within (default 1440)",
+                43_200,
+            ))
+            .add_sub_option(minutes_option(
+                "minutes",
+                "Minutes the role is kept (default 60)",
+                43_200,
+            )),
+        )
+        .add_option(
+            sub("unlock", "Reopen a channel locked by a counting rule.")
+                .add_sub_option(channel_option(true)),
+        )
+        .add_option(
+            sub("liveboard", "Keep a live scoreboard message updated (Pro).")
+                .add_sub_option(channel_option(true))
+                .add_sub_option(
+                    CreateCommandOption::new(
+                        CommandOptionType::Channel,
+                        "target",
+                        "Where to post it (omit to remove)",
+                    )
+                    .channel_types(vec![ChannelType::Text, ChannelType::News]),
+                ),
+        )
+        .add_option(position_role_group())
+}
+
+fn position_role_group() -> CreateCommandOption<'static> {
+    CreateCommandOption::new(
+        CommandOptionType::SubCommandGroup,
+        "position-role",
+        "Give roles to the top counters (Pro).",
+    )
+    .add_sub_option(
+        role_sub("add", "Give a role to the top N counters.").add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::Integer,
+                "top",
+                "How many top counters get it (1-25)",
+            )
+            .required(true)
+            .min_int_value(1)
+            .max_int_value(25),
+        ),
+    )
+    .add_sub_option(role_sub("remove", "Stop managing a position role."))
+    .add_sub_option(
+        sub("list", "List a channel's position roles.")
+            .add_sub_option(channel_option(true)),
+    )
+}
+
+fn optional_role_sub(
+    name: &'static str,
+    description: &'static str,
+) -> CreateCommandOption<'static> {
+    sub(name, description).add_sub_option(channel_option(true)).add_sub_option(
+        CreateCommandOption::new(
+            CommandOptionType::Role,
+            "role",
+            "Role (omit to clear)",
+        ),
+    )
+}
+
+fn minutes_option(
+    name: &'static str,
+    description: &'static str,
+    max: i64,
+) -> CreateCommandOption<'static> {
+    CreateCommandOption::new(CommandOptionType::Integer, name, description)
+        .min_int_value(1)
+        .max_int_value(max)
+}
+
+fn rule_group() -> CreateCommandOption<'static> {
+    let trigger = CreateCommandOption::new(
+        CommandOptionType::String,
+        "trigger",
+        "When it fires",
+    )
+    .required(true)
+    .add_string_choice("Every N counts", "each")
+    .add_string_choice("At count #N", "at")
+    .add_string_choice("Every count from #N", "at_least")
+    .add_string_choice("When a user reaches N correct counts", "score")
+    .add_string_choice("When the count is ruined", "fail");
+    let action = CreateCommandOption::new(
+        CommandOptionType::String,
+        "action",
+        "What it does",
+    )
+    .required(true)
+    .add_string_choice("Give a role", "add_role")
+    .add_string_choice("Remove a role", "remove_role")
+    .add_string_choice("Move a role to the counter", "unique_role")
+    .add_string_choice("Pin the count", "pin")
+    .add_string_choice("Send a message", "message")
+    .add_string_choice("React with an emoji", "react")
+    .add_string_choice("Lock the channel", "lock");
+    CreateCommandOption::new(
+        CommandOptionType::SubCommandGroup,
+        "rule",
+        "Automatic actions on counts.",
+    )
+    .add_sub_option(
+        sub("add", "Add a counting rule.")
+            .add_sub_option(channel_option(true))
+            .add_sub_option(trigger)
+            .add_sub_option(action)
+            .add_sub_option(
+                CreateCommandOption::new(
+                    CommandOptionType::Integer,
+                    "n",
+                    "Count number, interval or score (not needed for fail)",
+                )
+                .min_int_value(1)
+                .max_int_value(MAX_RULE_N),
+            )
+            .add_sub_option(CreateCommandOption::new(
+                CommandOptionType::Role,
+                "role",
+                "Role for role actions",
+            ))
+            .add_sub_option(
+                CreateCommandOption::new(
+                    CommandOptionType::String,
+                    "text",
+                    "Message ({user} {channel} {count} {idx} {next}) or emoji",
+                )
+                .max_length(500),
+            ),
+    )
+    .add_sub_option(
+        sub("list", "List a channel's rules.").add_sub_option(channel_option(true)),
+    )
+    .add_sub_option(
+        sub("remove", "Remove a rule.")
+            .add_sub_option(channel_option(true))
+            .add_sub_option(
+                CreateCommandOption::new(
+                    CommandOptionType::Integer,
+                    "id",
+                    "Rule id",
+                )
+                .required(true)
+                .min_int_value(1),
+            ),
+    )
 }
 
 const fn on_off(value: bool) -> &'static str {
@@ -305,8 +519,26 @@ fn describe(config: &ChannelConfig) -> String {
             more => format!("{shown} +{more} more"),
         }
     };
+    let goal = config
+        .goal
+        .map_or_else(|| "none".to_owned(), |goal| format!("count #{goal}"));
+    let mention = |role: Option<i64>| {
+        role.map_or_else(|| "none".to_owned(), |id| format!("<@&{id}>"))
+    };
+    let timeout = config.timeout.map_or_else(
+        || "none".to_owned(),
+        |timeout| {
+            format!(
+                "<@&{}> after {} ruins in {} min, for {} min",
+                timeout.role_id,
+                timeout.fails,
+                timeout.window_secs / 60,
+                timeout.secs / 60
+            )
+        },
+    );
     format!(
-        "<#{}> — consecutive {}, talking {}, ignore bots {}, math {}, fail role {role}, system {}, {}, checkpoints {checkpoints}, cooldown {cooldown}, delete wrong {}, bypass roles {bypass}, webhook {}, render math {}",
+        "<#{}> — consecutive {}, talking {}, ignore bots {}, math {}, fail role {role}, system {}, {}, checkpoints {checkpoints}, cooldown {cooldown}, delete wrong {}, bypass roles {bypass}, webhook {}, render math {}, goal {goal}, topic {}, easter eggs {}, last counter role {}, ruiner role {}, timeout role {timeout}",
         config.channel_id,
         config.consecutive,
         on_off(config.talking),
@@ -317,7 +549,257 @@ fn describe(config: &ChannelConfig) -> String {
         on_off(config.delete_wrong),
         on_off(config.webhook),
         on_off(config.render_math),
+        on_off(config.topic),
+        on_off(config.easter_eggs),
+        mention(config.last_counter_role_id),
+        mention(config.ruiner_role_id),
     )
+}
+
+fn trigger_text(trigger: Trigger) -> String {
+    match trigger {
+        Trigger::Each(n) => format!("every {n} counts"),
+        Trigger::At(n) => format!("at count #{n}"),
+        Trigger::AtLeast(n) => format!("every count from #{n}"),
+        Trigger::Score(n) => format!("when a user reaches {n} correct counts"),
+        Trigger::Fail => "when the count is ruined".to_owned(),
+    }
+}
+
+fn action_text(action: &Action) -> String {
+    match action {
+        Action::AddRole(role) => format!("give <@&{role}>"),
+        Action::RemoveRole(role) => format!("remove <@&{role}>"),
+        Action::UniqueRole(role) => format!("move <@&{role}> to them"),
+        Action::Pin => "pin the count".to_owned(),
+        Action::Message(text) => {
+            let preview: String = text.chars().take(RULE_PREVIEW).collect();
+            if preview.len() < text.len() {
+                format!("send \"{preview}…\"")
+            } else {
+                format!("send \"{preview}\"")
+            }
+        },
+        Action::React(emoji) => format!("react {emoji}"),
+        Action::Lock => "lock the channel".to_owned(),
+    }
+}
+
+fn rule_text(rule: &Rule) -> String {
+    format!(
+        "`{}` {} → {}",
+        rule.id,
+        trigger_text(rule.trigger),
+        action_text(&rule.action)
+    )
+}
+
+async fn check_role(cx: &InvocationCtx<'_>, guild: i64, role: &Role) -> Result<()> {
+    if !can_manage_roles(cx.interaction.member.as_ref().and_then(|m| m.permissions))
+    {
+        return Err(CountingError::NeedManageRoles);
+    }
+    if !is_safe_role(as_u64(guild), role.id.get(), role.managed(), role.permissions)
+    {
+        return Err(CountingError::UnsafeFailRole);
+    }
+    let guild_id = cx.interaction.guild_id.ok_or(CountingError::GuildOnly)?;
+    let invoker =
+        cx.interaction.member.as_deref().ok_or(CountingError::GuildOnly)?;
+    let http = &cx.ctx.http;
+    let owner = guild_owner(http, guild_id).await?;
+    if !roles::assignable(http, guild_id, cx.me.user_id, invoker, role, owner)
+        .await?
+    {
+        return Err(CountingError::RoleTooHigh);
+    }
+    Ok(())
+}
+
+async fn rule_limit(cx: &InvocationCtx<'_>) -> Result<usize> {
+    let guild_id = cx.interaction.guild_id.ok_or(CountingError::GuildOnly)?;
+    let tier = server_tier(&cx.ctx.http, &cx.app.entitlements, guild_id).await;
+    Ok(if tier >= Tier::Pro { PRO_RULES } else { FREE_RULES })
+}
+
+async fn refresh_topic(cx: &InvocationCtx<'_>, guild: i64, channel: i64) {
+    let queued = tasks::ensure_topic_now(
+        &cx.app.db,
+        cx.me.application_i64(),
+        as_u64(guild),
+        as_u64(channel),
+    )
+    .await;
+    if let Err(error) = queued {
+        tracing::warn!(?error, "counting topic refresh failed");
+    }
+}
+
+async fn require_pro(
+    cx: &InvocationCtx<'_>,
+    otherwise: CountingError,
+) -> Result<()> {
+    let guild_id = cx.interaction.guild_id.ok_or(CountingError::GuildOnly)?;
+    let tier = server_tier(&cx.ctx.http, &cx.app.entitlements, guild_id).await;
+    if tier >= Tier::Pro { Ok(()) } else { Err(otherwise) }
+}
+
+async fn queue_sync(
+    state: &CountingState,
+    cx: &InvocationCtx<'_>,
+    guild: i64,
+    channel: i64,
+) {
+    let queued = tasks::ensure_sync(
+        state,
+        &cx.app.db,
+        cx.me.application_i64(),
+        as_u64(guild),
+        as_u64(channel),
+    )
+    .await;
+    if let Err(error) = queued {
+        tracing::warn!(?error, "counting sync queue failed");
+    }
+}
+
+async fn liveboard(
+    state: &CountingState,
+    cx: &InvocationCtx<'_>,
+    guild: i64,
+    options: &mut HashMap<&str, ResolvedValue<'_>>,
+) -> Result<String> {
+    let channel = channel_of(options)?;
+    let pool = &cx.app.db;
+    let http = &cx.ctx.http;
+    let target = optional_option::<&GenericInteractionChannel, _>(options, "target")
+        .map(|target| as_i64(target.id().get()));
+    let Some(target) = target else {
+        let old = automation_store::delete_liveboard(pool, guild, channel).await?;
+        state.automation.invalidate(channel).await;
+        return Ok(match old {
+            Some(old) => {
+                delete_board_message(http, old).await;
+                format!("The liveboard for <#{channel}> was removed.")
+            },
+            None => format!("<#{channel}> has no liveboard."),
+        });
+    };
+    require_pro(cx, CountingError::LiveboardNeedsPro).await?;
+    let old =
+        automation_store::upsert_liveboard(pool, guild, channel, target).await?;
+    state.automation.invalidate(channel).await;
+    if let Some(old) = old.filter(|old| old.target_channel_id != target) {
+        delete_board_message(http, old).await;
+    }
+    let board = automation_store::liveboard(pool, channel)
+        .await?
+        .ok_or(CountingError::NotCountingChannel)?;
+    match sync::publish_liveboard(http, pool, guild, channel, board).await? {
+        sync::Published::Done => {},
+        sync::Published::Forbidden => return Err(CountingError::LiveboardNoAccess),
+    }
+    queue_sync(state, cx, guild, channel).await;
+    Ok(format!("The liveboard for <#{channel}> is now in <#{target}>."))
+}
+
+async fn delete_board_message(http: &Http, board: automation_store::Liveboard) {
+    let Some(message) = board.message_id else {
+        return;
+    };
+    let deleted = ChannelId::new(as_u64(board.target_channel_id))
+        .widen()
+        .delete_message(http, MessageId::new(as_u64(message)))
+        .await;
+    if let Err(error) = deleted {
+        tracing::debug!(status = ?webhook::status(&error), "counting liveboard delete failed");
+    }
+}
+
+async fn add_rule(
+    state: &CountingState,
+    cx: &InvocationCtx<'_>,
+    guild: i64,
+    options: &mut HashMap<&str, ResolvedValue<'_>>,
+) -> Result<String> {
+    let channel = channel_of(options)?;
+    let trigger_kind = optional_option::<&str, _>(options, "trigger")
+        .ok_or(CountingError::MissingOption("trigger"))?;
+    let action_kind = optional_option::<&str, _>(options, "action")
+        .ok_or(CountingError::MissingOption("action"))?;
+    let n: Option<i64> = optional_option(options, "n");
+    let role: Option<&Role> = optional_option(options, "role");
+    let text: Option<&str> = optional_option(options, "text");
+
+    let trigger = if trigger_kind == "fail" {
+        Trigger::Fail
+    } else {
+        Trigger::from_db(trigger_kind, n.ok_or(CountingError::RuleMissing("n"))?)
+            .ok_or(CountingError::MissingOption("trigger"))?
+    };
+    let role = if matches!(action_kind, "add_role" | "remove_role" | "unique_role") {
+        Some(role.ok_or(CountingError::RuleMissing("role"))?)
+    } else {
+        None
+    };
+    let content = match action_kind {
+        "message" => {
+            Some(text.ok_or(CountingError::RuleMissing("text"))?.to_owned())
+        },
+        "react" => {
+            Some(text.ok_or(CountingError::RuleMissing("text"))?.trim().to_owned())
+        },
+        _ => None,
+    };
+    let action = Action::from_db(
+        action_kind,
+        role.map(|role| as_i64(role.id.get())),
+        content,
+    )
+    .ok_or(CountingError::MissingOption("action"))?;
+    automation::validate(trigger, &action)?;
+    if let Some(role) = role {
+        check_role(cx, guild, role).await?;
+    }
+    let limit = rule_limit(cx).await?;
+    let id = automation_store::add_rule(
+        &cx.app.db, guild, channel, trigger, &action, limit,
+    )
+    .await?;
+    state.automation.invalidate(channel).await;
+    let rule = Rule { id, trigger, action };
+    let mut reply = format!("Rule added to <#{channel}>: {}", rule_text(&rule));
+    if rule.action == Action::Lock {
+        reply.push_str("\nUse /counting-config unlock to reopen it.");
+    }
+    Ok(reply)
+}
+
+async fn unlock(cx: &InvocationCtx<'_>, channel: i64) -> Result<String> {
+    let guild_id = cx.interaction.guild_id.ok_or(CountingError::GuildOnly)?;
+    let owned = store::channel(&cx.app.db, channel)
+        .await?
+        .is_some_and(|row| row.guild_id == as_i64(guild_id.get()));
+    if !owned {
+        return Err(CountingError::NotCountingChannel);
+    }
+    let unlocked = lock::unlock(
+        &cx.ctx.http,
+        guild_id,
+        ChannelId::new(as_u64(channel)),
+        "Counting unlock",
+    )
+    .await;
+    match unlocked {
+        Ok(true) => Ok(format!("<#{channel}> is open again.")),
+        Ok(false) => Ok(format!("<#{channel}> wasn't locked.")),
+        Err(CountingError::Discord(error))
+            if webhook::status(&error) == Some(403) =>
+        {
+            Err(CountingError::NeedManagePermissions)
+        },
+        Err(error) => Err(error),
+    }
 }
 
 fn next_text(row: &ChannelRow) -> String {
@@ -410,12 +892,13 @@ pub(super) async fn run(
         return Err(CountingError::NotManager);
     }
     let (top, top_sub) = subcommand(cx.interaction.data.options())?;
-    let (group, name, sub) = if top == "channel" || top == "bypass" {
-        let (name, sub) = subcommand(top_sub)?;
-        (Some(top), name, sub)
-    } else {
-        (None, top, top_sub)
-    };
+    let (group, name, sub) =
+        if matches!(top, "channel" | "bypass" | "rule" | "position-role") {
+            let (name, sub) = subcommand(top_sub)?;
+            (Some(top), name, sub)
+        } else {
+            (None, top, top_sub)
+        };
     cx.interaction.defer_ephemeral(&cx.ctx.http).await?;
 
     let pool = &cx.app.db;
@@ -475,10 +958,15 @@ pub(super) async fn run(
                 ignore_bots: optional_option(&mut options, "ignore-bots"),
                 math: optional_option(&mut options, "math"),
                 render_math: optional_option(&mut options, "render-math"),
+                topic: optional_option(&mut options, "topic"),
+                easter_eggs: optional_option(&mut options, "easter-eggs"),
                 ..RulesPatch::default()
             };
             let config = settings::update_rules(pool, guild, channel, patch).await?;
             state.config.invalidate(channel).await;
+            if patch.topic == Some(true) {
+                refresh_topic(cx, guild, channel).await;
+            }
             describe(&config)
         },
         (None, "fail-role") => {
@@ -490,19 +978,7 @@ pub(super) async fn run(
                 0
             };
             if let Some(role) = role {
-                if !can_manage_roles(
-                    cx.interaction.member.as_ref().and_then(|m| m.permissions),
-                ) {
-                    return Err(CountingError::NeedManageRoles);
-                }
-                if !is_safe_role(
-                    as_u64(guild),
-                    role.id.get(),
-                    role.managed(),
-                    role.permissions,
-                ) {
-                    return Err(CountingError::UnsafeFailRole);
-                }
+                check_role(cx, guild, role).await?;
             }
             let role_id = role.map(|role| as_i64(role.id.get()));
             let config =
@@ -610,6 +1086,159 @@ pub(super) async fn run(
             state.webhook_backoff.invalidate(&channel);
             state.config.invalidate(channel).await;
             describe(&config?)
+        },
+        (Some("rule"), "add") => add_rule(state, cx, guild, &mut options).await?,
+        (Some("rule"), "list") => {
+            let channel = channel_of(&mut options)?;
+            let rules = automation_store::list_rules(pool, guild, channel).await?;
+            if rules.is_empty() {
+                format!("<#{channel}> has no rules.")
+            } else {
+                let limit = rule_limit(cx).await?;
+                let mut lines = vec![format!("Rules for <#{channel}>:")];
+                lines.extend(rules.iter().map(rule_text));
+                if rules.len() > limit {
+                    lines.push(format!(
+                        "Only the first {limit} rules run on this server's plan."
+                    ));
+                }
+                lines.join("\n")
+            }
+        },
+        (Some("rule"), "remove") => {
+            let channel = channel_of(&mut options)?;
+            let id: i64 = optional_option(&mut options, "id")
+                .ok_or(CountingError::MissingOption("id"))?;
+            if !automation_store::remove_rule(pool, guild, channel, id).await? {
+                return Err(CountingError::RuleNotFound);
+            }
+            state.automation.invalidate(channel).await;
+            format!("Rule `{id}` removed from <#{channel}>.")
+        },
+        (None, "goal") => {
+            let channel = channel_of(&mut options)?;
+            let goal: Option<i64> = optional_option(&mut options, "count");
+            let config = settings::set_goal(pool, guild, channel, goal).await?;
+            state.config.invalidate(channel).await;
+            if config.topic {
+                refresh_topic(cx, guild, channel).await;
+            }
+            goal.map_or_else(
+                || format!("The goal for <#{channel}> was cleared."),
+                |goal| format!("🎯 The goal for <#{channel}> is count #{goal}."),
+            )
+        },
+        (None, which @ ("last-counter-role" | "ruiner-role")) => {
+            let channel = channel_of(&mut options)?;
+            let role: Option<&Role> = optional_option(&mut options, "role");
+            if let Some(role) = role {
+                check_role(cx, guild, role).await?;
+            }
+            let kind = if which == "last-counter-role" {
+                UniqueRoleKind::LastCounter
+            } else {
+                UniqueRoleKind::Ruiner
+            };
+            let role_id = role.map(|role| as_i64(role.id.get()));
+            let config =
+                settings::set_unique_role(pool, guild, channel, kind, role_id)
+                    .await?;
+            state.config.invalidate(channel).await;
+            describe(&config)
+        },
+        (None, "timeout-role") => {
+            let channel = channel_of(&mut options)?;
+            let role: Option<&Role> = optional_option(&mut options, "role");
+            let fails: i64 = optional_option(&mut options, "fails").unwrap_or(3);
+            let window: i64 =
+                optional_option(&mut options, "window-minutes").unwrap_or(1440);
+            let minutes: i64 =
+                optional_option(&mut options, "minutes").unwrap_or(60);
+            let timeout = match role {
+                Some(role) => {
+                    check_role(cx, guild, role).await?;
+                    let to_secs = |minutes: i64| {
+                        i32::try_from(minutes)
+                            .ok()
+                            .and_then(|minutes| minutes.checked_mul(60))
+                            .ok_or(CountingError::InvalidTimeoutRole)
+                    };
+                    Some(TimeoutRole {
+                        role_id: as_i64(role.id.get()),
+                        fails: i16::try_from(fails)
+                            .ok()
+                            .ok_or(CountingError::InvalidTimeoutRole)?,
+                        window_secs: to_secs(window)?,
+                        secs: to_secs(minutes)?,
+                    })
+                },
+                None => None,
+            };
+            let config =
+                settings::set_timeout_role(pool, guild, channel, timeout).await?;
+            state.config.invalidate(channel).await;
+            describe(&config)
+        },
+        (None, "unlock") => {
+            let channel = channel_of(&mut options)?;
+            unlock(cx, channel).await?
+        },
+        (None, "liveboard") => liveboard(state, cx, guild, &mut options).await?,
+        (Some("position-role"), "add") => {
+            let channel = channel_of(&mut options)?;
+            let role = optional_option::<&Role, _>(&mut options, "role")
+                .ok_or(CountingError::MissingOption("role"))?;
+            let top: i64 = optional_option(&mut options, "top")
+                .ok_or(CountingError::MissingOption("top"))?;
+            let top = i16::try_from(top.clamp(1, 25))
+                .ok()
+                .ok_or(CountingError::MissingOption("top"))?;
+            require_pro(cx, CountingError::PositionRolesNeedPro).await?;
+            check_role(cx, guild, role).await?;
+            automation_store::add_position_role(
+                pool,
+                guild,
+                channel,
+                as_i64(role.id.get()),
+                top,
+            )
+            .await?;
+            state.automation.invalidate(channel).await;
+            queue_sync(state, cx, guild, channel).await;
+            format!(
+                "<@&{}> will go to the top {top} counters in <#{channel}>.",
+                role.id.get()
+            )
+        },
+        (Some("position-role"), "remove") => {
+            let channel = channel_of(&mut options)?;
+            let role = optional_option::<&Role, _>(&mut options, "role")
+                .ok_or(CountingError::MissingOption("role"))?;
+            let role_id = as_i64(role.id.get());
+            if !automation_store::remove_position_role(pool, guild, channel, role_id)
+                .await?
+            {
+                return Err(CountingError::RuleNotFound);
+            }
+            state.automation.invalidate(channel).await;
+            format!(
+                "<@&{}> is no longer a position role in <#{channel}>.",
+                role.id.get()
+            )
+        },
+        (Some("position-role"), "list") => {
+            let channel = channel_of(&mut options)?;
+            let roles =
+                automation_store::list_position_roles(pool, guild, channel).await?;
+            if roles.is_empty() {
+                format!("<#{channel}> has no position roles.")
+            } else {
+                let mut lines = vec![format!("Position roles for <#{channel}>:")];
+                lines.extend(roles.iter().map(|role| {
+                    format!("<@&{}> → top {}", role.role_id, role.top_n)
+                }));
+                lines.join("\n")
+            }
         },
         _ => return Err(CountingError::MissingOption("subcommand")),
     };

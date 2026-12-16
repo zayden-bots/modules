@@ -3,6 +3,7 @@ pub const QUARTERS_PER_SAVE: i32 = 4;
 pub const PERSONAL_CAP_QUARTERS: i32 = 12;
 pub const GUILD_CAP_MIN: i16 = 1;
 pub const GUILD_CAP_MAX: i16 = 5;
+pub const DEFAULT_GUILD_CAP: i16 = 2;
 
 use crate::sequence::Sequence;
 use crate::system::NumberSystem;

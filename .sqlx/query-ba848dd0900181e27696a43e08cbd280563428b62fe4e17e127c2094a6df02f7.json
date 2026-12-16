@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM counting_rules r USING counting_channels c\n        WHERE r.id = $3 AND r.channel_id = $2 AND c.channel_id = r.channel_id AND c.guild_id = $1\n        RETURNING r.action_kind, r.role_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "action_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "action_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "role_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "ba848dd0900181e27696a43e08cbd280563428b62fe4e17e127c2094a6df02f7"
+}

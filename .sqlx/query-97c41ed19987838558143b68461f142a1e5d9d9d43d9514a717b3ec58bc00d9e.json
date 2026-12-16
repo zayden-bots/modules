@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE counting_guild_saves\n        SET refilled_at = date_trunc('month', now()) - interval '1 day'\n        WHERE guild_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "97c41ed19987838558143b68461f142a1e5d9d9d43d9514a717b3ec58bc00d9e"
+}

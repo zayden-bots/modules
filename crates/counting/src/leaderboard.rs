@@ -252,7 +252,7 @@ pub async fn page(
     Ok(Page { rows, has_next })
 }
 
-fn line(board: Board, position: u64, row: &Row) -> String {
+pub(crate) fn line(board: Board, position: u64, row: &Row) -> String {
     let place = match position {
         1 => "🥇".to_owned(),
         2 => "🥈".to_owned(),
