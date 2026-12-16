@@ -4,6 +4,7 @@ pub const PERSONAL_CAP_QUARTERS: i32 = 12;
 pub const GUILD_CAP_MIN: i16 = 1;
 pub const GUILD_CAP_MAX: i16 = 5;
 pub const DEFAULT_GUILD_CAP: i16 = 2;
+pub const SAVE_PRICE_COINS: i64 = 5_000;
 
 use crate::sequence::Sequence;
 use crate::system::NumberSystem;
@@ -215,4 +216,20 @@ pub fn format_saves(quarters: i32) -> String {
         2 => format!("{whole}.5"),
         _ => format!("{whole}.75"),
     }
+}
+
+#[must_use]
+pub fn coins_text(amount: i64) -> String {
+    let digits = amount.unsigned_abs().to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3 + 1);
+    if amount < 0 {
+        out.push('-');
+    }
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
 }

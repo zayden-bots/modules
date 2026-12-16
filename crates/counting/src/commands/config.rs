@@ -40,6 +40,8 @@ use crate::automation::{
     PRO_RULES,
     Rule,
     Trigger,
+    action_text,
+    trigger_text,
 };
 use crate::error::{CountingError, Result};
 use crate::sequence::Sequence;
@@ -60,7 +62,6 @@ use crate::{automation_store, engine, lock, roles, saves, sync, tasks, webhook};
 const COUNT_BOUND: i64 = 1_000_000_000_000;
 const MESSAGE_CHARS: usize = 2000;
 const BYPASS_SHOWN: usize = 5;
-const RULE_PREVIEW: usize = 80;
 
 fn channel_option(required: bool) -> CreateCommandOption<'static> {
     CreateCommandOption::new(
@@ -203,6 +204,11 @@ pub(super) fn definition() -> CreateCommand<'static> {
                     CommandOptionType::Boolean,
                     "easter-eggs",
                     "React to fun numbers like 69 and 1000",
+                ))
+                .add_sub_option(CreateCommandOption::new(
+                    CommandOptionType::Boolean,
+                    "global",
+                    "Show this channel on global leaderboards",
                 )),
         )
         .add_option(
@@ -538,7 +544,7 @@ fn describe(config: &ChannelConfig) -> String {
         },
     );
     format!(
-        "<#{}> — consecutive {}, talking {}, ignore bots {}, math {}, fail role {role}, system {}, {}, checkpoints {checkpoints}, cooldown {cooldown}, delete wrong {}, bypass roles {bypass}, webhook {}, render math {}, goal {goal}, topic {}, easter eggs {}, last counter role {}, ruiner role {}, timeout role {timeout}",
+        "<#{}> — consecutive {}, talking {}, ignore bots {}, math {}, fail role {role}, system {}, {}, checkpoints {checkpoints}, cooldown {cooldown}, delete wrong {}, bypass roles {bypass}, webhook {}, render math {}, goal {goal}, topic {}, easter eggs {}, global boards {}, last counter role {}, ruiner role {}, timeout role {timeout}",
         config.channel_id,
         config.consecutive,
         on_off(config.talking),
@@ -551,38 +557,10 @@ fn describe(config: &ChannelConfig) -> String {
         on_off(config.render_math),
         on_off(config.topic),
         on_off(config.easter_eggs),
+        if config.global_listed { "listed" } else { "hidden" },
         mention(config.last_counter_role_id),
         mention(config.ruiner_role_id),
     )
-}
-
-fn trigger_text(trigger: Trigger) -> String {
-    match trigger {
-        Trigger::Each(n) => format!("every {n} counts"),
-        Trigger::At(n) => format!("at count #{n}"),
-        Trigger::AtLeast(n) => format!("every count from #{n}"),
-        Trigger::Score(n) => format!("when a user reaches {n} correct counts"),
-        Trigger::Fail => "when the count is ruined".to_owned(),
-    }
-}
-
-fn action_text(action: &Action) -> String {
-    match action {
-        Action::AddRole(role) => format!("give <@&{role}>"),
-        Action::RemoveRole(role) => format!("remove <@&{role}>"),
-        Action::UniqueRole(role) => format!("move <@&{role}> to them"),
-        Action::Pin => "pin the count".to_owned(),
-        Action::Message(text) => {
-            let preview: String = text.chars().take(RULE_PREVIEW).collect();
-            if preview.len() < text.len() {
-                format!("send \"{preview}…\"")
-            } else {
-                format!("send \"{preview}\"")
-            }
-        },
-        Action::React(emoji) => format!("react {emoji}"),
-        Action::Lock => "lock the channel".to_owned(),
-    }
 }
 
 fn rule_text(rule: &Rule) -> String {
@@ -590,7 +568,7 @@ fn rule_text(rule: &Rule) -> String {
         "`{}` {} → {}",
         rule.id,
         trigger_text(rule.trigger),
-        action_text(&rule.action)
+        action_text(&rule.action, &|role| format!("<@&{role}>"))
     )
 }
 
@@ -960,10 +938,14 @@ pub(super) async fn run(
                 render_math: optional_option(&mut options, "render-math"),
                 topic: optional_option(&mut options, "topic"),
                 easter_eggs: optional_option(&mut options, "easter-eggs"),
+                global_listed: optional_option(&mut options, "global"),
                 ..RulesPatch::default()
             };
             let config = settings::update_rules(pool, guild, channel, patch).await?;
             state.config.invalidate(channel).await;
+            if patch.global_listed.is_some() {
+                state.global_pages.invalidate_all();
+            }
             if patch.topic == Some(true) {
                 refresh_topic(cx, guild, channel).await;
             }

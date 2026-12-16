@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE counting_monthly SET month = (month - interval '1 month')::date WHERE channel_id = 20",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "f5a038509189736d5f245828fd43b2f8c4a045d5fd43adc5de592dabfcccab2d"
+}

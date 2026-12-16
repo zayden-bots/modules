@@ -59,3 +59,44 @@ fn rejects_malformed_ids() {
         );
     }
 }
+
+#[test]
+fn global_ids_round_trip_and_encode() {
+    for board in Board::ALL {
+        for period in [Period::All, Period::Month] {
+            for nav in [LbNav::Prev, LbNav::Next] {
+                let id =
+                    CountingId::GlobalLeaderboard { board, period, page: 7, nav };
+                assert_eq!(parse(&id.to_string()).unwrap(), id);
+            }
+        }
+    }
+    let id = CountingId::GlobalLeaderboard {
+        board: Board::High,
+        period: Period::Month,
+        page: 3,
+        nav: LbNav::Prev,
+    };
+    assert_eq!(id.to_string(), "counting:glb:h:m:3:p");
+}
+
+#[test]
+fn rejects_malformed_global_ids() {
+    let max_page = MAX_PAGE + 1;
+    let cases = [
+        "counting:glb:u:a:0:n".to_owned(),
+        "counting:glb:u:a:01:n".to_owned(),
+        format!("counting:glb:u:a:{max_page}:n"),
+        "counting:glb:u:a:1:q".to_owned(),
+        "counting:glb:u:a:1:n:x".to_owned(),
+        "counting:glb:x:a:1:n".to_owned(),
+        "counting:glb:u:x:1:n".to_owned(),
+        "counting:glb:u:a:n".to_owned(),
+    ];
+    for case in cases {
+        assert!(
+            matches!(parse(&case), Err(CountingError::InvalidCustomId(_))),
+            "{case}"
+        );
+    }
+}

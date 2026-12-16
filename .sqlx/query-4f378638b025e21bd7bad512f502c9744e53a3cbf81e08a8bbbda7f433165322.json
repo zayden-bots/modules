@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO counting_runs (channel_id, guild_id, started_at, ended_at, reached, last_value, ruined_by, reason, solo, no_fail)\n                SELECT channel_id, guild_id, run_started_at, clock_timestamp(), $2, $3, NULL, 'completed', run_solo, run_no_fail\n                FROM counting_channels WHERE channel_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4f378638b025e21bd7bad512f502c9744e53a3cbf81e08a8bbbda7f433165322"
+}

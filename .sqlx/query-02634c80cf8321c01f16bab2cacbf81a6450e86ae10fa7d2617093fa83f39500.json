@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE counting_runs SET ended_at = ended_at - interval '40 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "02634c80cf8321c01f16bab2cacbf81a6450e86ae10fa7d2617093fa83f39500"
+}

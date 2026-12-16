@@ -7,6 +7,7 @@ use counting::engine::{
     SaveSource,
     Turn,
     after_fail,
+    coins_text,
     expected,
     format_saves,
     is_bypass,
@@ -360,4 +361,16 @@ fn lenient_double_count_is_ignored() {
     let rules = Rules { consecutive: 1, ..Rules::default() };
     let s = state(2, 2, vec![1]);
     assert_eq!(lenient(&s, rules, 3, None), Judgement::Ignored);
+}
+
+#[test]
+fn coins_text_groups_thousands() {
+    assert_eq!(coins_text(0), "0");
+    assert_eq!(coins_text(999), "999");
+    assert_eq!(coins_text(1_000), "1,000");
+    assert_eq!(coins_text(5_000), "5,000");
+    assert_eq!(coins_text(1_234_567), "1,234,567");
+    assert_eq!(coins_text(-1_234), "-1,234");
+    assert_eq!(coins_text(-12), "-12");
+    assert_eq!(coins_text(i64::MIN), "-9,223,372,036,854,775,808");
 }

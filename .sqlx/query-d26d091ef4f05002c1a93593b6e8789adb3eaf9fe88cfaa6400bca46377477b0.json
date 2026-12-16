@@ -1,0 +1,80 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, reached, EXTRACT(EPOCH FROM ended_at)::bigint AS \"ended_secs!\",\n            reason, ruined_by, (NOT solo AND NOT no_fail) AS \"ranked!\"\n        FROM (\n            SELECT * FROM counting_runs\n            WHERE channel_id = $1 AND guild_id = $2\n            ORDER BY id DESC LIMIT $3\n        ) recent\n        ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_runs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "reached",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_runs",
+            "name": "reached"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "ended_secs!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_runs",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "ruined_by",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_runs",
+            "name": "ruined_by"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "ranked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "d26d091ef4f05002c1a93593b6e8789adb3eaf9fe88cfaa6400bca46377477b0"
+}

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT solo, no_fail FROM counting_runs WHERE channel_id = $1 AND reason = 'admin_reset'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "solo",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_runs",
+            "name": "solo"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "no_fail",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_runs",
+            "name": "no_fail"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "97e0cd3c8d01debd01a68d24ee480599310684be052ea087a153d07916cbddbf"
+}

@@ -8,6 +8,7 @@ mod effects;
 pub mod engine;
 pub mod error;
 mod events;
+pub mod global;
 pub mod holders;
 pub mod leaderboard;
 pub mod lock;

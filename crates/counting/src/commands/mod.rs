@@ -67,11 +67,15 @@ pub(crate) async fn run_command(
 }
 
 pub(crate) async fn run_component(
-    _state: &CountingState,
+    state: &CountingState,
     cx: &ComponentCtx<'_>,
 ) -> Result<()> {
     let id: CountingId = cx.interaction.data.custom_id.parse()?;
     match id {
+        CountingId::GlobalLeaderboard { board, period, page, .. } => {
+            counting::global_leaderboard_component(state, cx, board, period, page)
+                .await
+        },
         CountingId::Leaderboard { board, period, channel_id, page, .. } => {
             counting::leaderboard_component(cx, board, period, channel_id, page)
                 .await

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ranked FROM counting_user_stats WHERE channel_id = $1 AND user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ranked",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_user_stats",
+            "name": "ranked"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "af9d47dc1d32c9bcd26a590973c404df75abae11bd41f4b213529e26c0d04366"
+}

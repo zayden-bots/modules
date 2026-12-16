@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
+gambling = { workspace = true }
 jiff = { workspace = true, features = ["std"] }
 latex-rust = { workspace = true }
 moka = { workspace = true, features = ["future", "sync"] }

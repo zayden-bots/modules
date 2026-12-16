@@ -90,6 +90,8 @@ pub struct ChannelRow {
     pub system: NumberSystem,
     pub last_message_id: Option<i64>,
     pub enabled: bool,
+    pub run_solo: bool,
+    pub run_no_fail: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,6 +124,8 @@ struct RawChannel {
     checkpoint_value: i64,
     last_message_id: Option<i64>,
     enabled: bool,
+    run_solo: bool,
+    run_no_fail: bool,
 }
 
 fn sequence_of(kind: &str, start: i64, step: i64) -> Sequence {
@@ -175,6 +179,8 @@ impl From<RawChannel> for ChannelRow {
             system: NumberSystem::from_db(&row.system).unwrap_or_default(),
             last_message_id: row.last_message_id,
             enabled: row.enabled,
+            run_solo: row.run_solo,
+            run_no_fail: row.run_no_fail,
         }
     }
 }
@@ -195,11 +201,14 @@ async fn record_count(
     channel_id: i64,
     user_id: i64,
     guild_id: i64,
+    ranked: bool,
 ) -> Result<(bool, i64)> {
+    let ranked = i64::from(ranked);
     let user_correct = sqlx::query_scalar!(
-        "INSERT INTO counting_user_stats (channel_id, user_id, guild_id, correct, streak, best_streak, last_count_at)
-        VALUES ($1, $2, $3, 1, 1, 1, now())
+        "INSERT INTO counting_user_stats (channel_id, user_id, guild_id, correct, streak, best_streak, last_count_at, ranked)
+        VALUES ($1, $2, $3, 1, 1, 1, now(), $4::bigint)
         ON CONFLICT (channel_id, user_id) DO UPDATE SET
+            ranked = counting_user_stats.ranked + $4::bigint,
             correct = counting_user_stats.correct + 1,
             streak = counting_user_stats.streak + 1,
             best_streak = GREATEST(counting_user_stats.best_streak, counting_user_stats.streak + 1),
@@ -207,18 +216,21 @@ async fn record_count(
         RETURNING correct",
         channel_id,
         user_id,
-        guild_id
+        guild_id,
+        ranked
     )
     .fetch_one(&mut **tx)
     .await?;
     sqlx::query!(
-        "INSERT INTO counting_monthly (channel_id, month, user_id, guild_id, correct)
-        VALUES ($1, date_trunc('month', now() AT TIME ZONE 'UTC')::date, $2, $3, 1)
+        "INSERT INTO counting_monthly (channel_id, month, user_id, guild_id, correct, ranked)
+        VALUES ($1, date_trunc('month', now() AT TIME ZONE 'UTC')::date, $2, $3, 1, $4::bigint)
         ON CONFLICT (channel_id, month, user_id) DO UPDATE SET
-            correct = counting_monthly.correct + 1",
+            correct = counting_monthly.correct + 1,
+            ranked = counting_monthly.ranked + $4::bigint",
         channel_id,
         user_id,
-        guild_id
+        guild_id,
+        ranked
     )
     .execute(&mut **tx)
     .await?;
@@ -251,6 +263,7 @@ pub async fn apply(
         "SELECT guild_id, idx, current, best, fails, recent_user_ids, system, sequence, start, step, consecutive,
             fail_action, checkpoint_every, cooldown_secs, checkpoint_idx, checkpoint_value, fail_role_id, fail_role_secs,
             timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs,
+            run_solo, run_no_fail,
             (best_at IS NOT NULL AND best_at >= run_started_at) AS \"record_run!\"
         FROM counting_channels WHERE channel_id = $1 AND enabled FOR UPDATE",
         channel_id
@@ -262,6 +275,7 @@ pub async fn apply(
     };
 
     let guild_id = row.guild_id;
+    let ranked = !(row.run_solo || row.run_no_fail);
     let system = NumberSystem::from_db(&row.system).unwrap_or_default();
     if system != submitted {
         return Ok(Some(Applied {
@@ -325,7 +339,7 @@ pub async fn apply(
             .execute(&mut *tx)
             .await?;
             let (earned, user_correct) =
-                record_count(&mut tx, channel_id, user_id, guild_id).await?;
+                record_count(&mut tx, channel_id, user_id, guild_id, ranked).await?;
             earned_quarter = earned;
             Verdict::Counted {
                 value,
@@ -337,8 +351,8 @@ pub async fn apply(
         },
         Judgement::Completed { next, reached, new_record } => {
             sqlx::query!(
-                "INSERT INTO counting_runs (channel_id, guild_id, started_at, ended_at, reached, last_value, ruined_by, reason)
-                SELECT channel_id, guild_id, run_started_at, clock_timestamp(), $2, $3, NULL, 'completed'
+                "INSERT INTO counting_runs (channel_id, guild_id, started_at, ended_at, reached, last_value, ruined_by, reason, solo, no_fail)
+                SELECT channel_id, guild_id, run_started_at, clock_timestamp(), $2, $3, NULL, 'completed', run_solo, run_no_fail
                 FROM counting_channels WHERE channel_id = $1",
                 channel_id,
                 reached,
@@ -350,7 +364,8 @@ pub async fn apply(
                 "UPDATE counting_channels SET idx = 0, current = 0, best = $2,
                     best_at = CASE WHEN $2 > best THEN clock_timestamp() ELSE best_at END,
                     recent_user_ids = '{}', last_message_id = NULL,
-                    run_started_at = clock_timestamp(), checkpoint_idx = 0, checkpoint_value = 0
+                    run_started_at = clock_timestamp(), checkpoint_idx = 0, checkpoint_value = 0,
+                    run_solo = (consecutive = 0), run_no_fail = (fail_action = 'checkpoint')
                 WHERE channel_id = $1",
                 channel_id,
                 next.best
@@ -358,7 +373,7 @@ pub async fn apply(
             .execute(&mut *tx)
             .await?;
             let (earned, user_correct) =
-                record_count(&mut tx, channel_id, user_id, guild_id).await?;
+                record_count(&mut tx, channel_id, user_id, guild_id, ranked).await?;
             earned_quarter = earned;
             Verdict::Completed {
                 value,
@@ -453,8 +468,8 @@ pub async fn apply(
             } else {
                 let after = engine::after_fail(&state, rules);
                 sqlx::query!(
-                    "INSERT INTO counting_runs (channel_id, guild_id, started_at, ended_at, reached, last_value, ruined_by, reason)
-                    SELECT channel_id, guild_id, run_started_at, clock_timestamp(), $2, $3, $4, $5
+                    "INSERT INTO counting_runs (channel_id, guild_id, started_at, ended_at, reached, last_value, ruined_by, reason, solo, no_fail)
+                    SELECT channel_id, guild_id, run_started_at, clock_timestamp(), $2, $3, $4, $5, run_solo, run_no_fail
                     FROM counting_channels WHERE channel_id = $1",
                     channel_id,
                     state.idx,
@@ -467,7 +482,9 @@ pub async fn apply(
                 sqlx::query!(
                     "UPDATE counting_channels SET idx = $2, current = $3,
                         checkpoint_idx = $4, checkpoint_value = $5, recent_user_ids = '{}',
-                        last_message_id = NULL, fails = $6, run_started_at = clock_timestamp()
+                        last_message_id = NULL, fails = $6, run_started_at = clock_timestamp(),
+                        run_solo = (consecutive = 0),
+                        run_no_fail = (fail_action = 'checkpoint' OR $2::bigint > 0)
                     WHERE channel_id = $1",
                     channel_id,
                     after.idx,
@@ -541,6 +558,7 @@ pub async fn channel(pool: &PgPool, channel_id: i64) -> Result<Option<ChannelRow
         RawChannel,
         "SELECT channel_id, guild_id, idx, current, best, fails, recent_user_ids, system, sequence, start, step, consecutive,
             fail_action, checkpoint_every, cooldown_secs, checkpoint_idx, checkpoint_value, last_message_id, enabled,
+            run_solo, run_no_fail,
             (best_at IS NOT NULL AND best_at >= run_started_at) AS \"record_run!\"
         FROM counting_channels WHERE channel_id = $1",
         channel_id
@@ -558,6 +576,7 @@ pub async fn guild_channels(
         RawChannel,
         "SELECT channel_id, guild_id, idx, current, best, fails, recent_user_ids, system, sequence, start, step, consecutive,
             fail_action, checkpoint_every, cooldown_secs, checkpoint_idx, checkpoint_value, last_message_id, enabled,
+            run_solo, run_no_fail,
             (best_at IS NOT NULL AND best_at >= run_started_at) AS \"record_run!\"
         FROM counting_channels WHERE guild_id = $1 AND enabled
         ORDER BY created_at, channel_id",
@@ -626,8 +645,8 @@ async fn reset_run(
 ) -> Result<()> {
     if locked.idx > 0 {
         sqlx::query!(
-            "INSERT INTO counting_runs (channel_id, guild_id, started_at, ended_at, reached, last_value, ruined_by, reason)
-            SELECT channel_id, guild_id, run_started_at, clock_timestamp(), $2, $3, NULL, 'admin_reset'
+            "INSERT INTO counting_runs (channel_id, guild_id, started_at, ended_at, reached, last_value, ruined_by, reason, solo, no_fail)
+            SELECT channel_id, guild_id, run_started_at, clock_timestamp(), $2, $3, NULL, 'admin_reset', run_solo, run_no_fail
             FROM counting_channels WHERE channel_id = $1",
             channel_id,
             locked.idx,
@@ -639,7 +658,8 @@ async fn reset_run(
     sqlx::query!(
         "UPDATE counting_channels SET idx = 0, current = 0, recent_user_ids = '{}',
             last_message_id = NULL, run_started_at = clock_timestamp(),
-            checkpoint_idx = 0, checkpoint_value = 0
+            checkpoint_idx = 0, checkpoint_value = 0,
+            run_solo = (consecutive = 0), run_no_fail = (fail_action = 'checkpoint')
         WHERE channel_id = $1",
         channel_id
     )
@@ -719,7 +739,9 @@ pub async fn set_count(
     };
     reset_run(&mut tx, channel_id, &locked).await?;
     sqlx::query!(
-        "UPDATE counting_channels SET idx = $2, current = $3 WHERE channel_id = $1",
+        "UPDATE counting_channels SET idx = $2, current = $3,
+            run_no_fail = run_no_fail OR $2::bigint > 0
+        WHERE channel_id = $1",
         channel_id,
         target_idx,
         target_current
@@ -747,4 +769,84 @@ pub async fn set_last_message(
     .await?
     .rows_affected();
     Ok(changed > 0)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunEnd {
+    WrongNumber,
+    DoubleCount,
+    AdminReset,
+    Migrated,
+    Completed,
+}
+
+impl RunEnd {
+    #[must_use]
+    pub fn from_db(s: &str) -> Option<Self> {
+        match s {
+            "wrong_number" => Some(Self::WrongNumber),
+            "double_count" => Some(Self::DoubleCount),
+            "admin_reset" => Some(Self::AdminReset),
+            "migrated" => Some(Self::Migrated),
+            "completed" => Some(Self::Completed),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::WrongNumber => "Wrong number",
+            Self::DoubleCount => "Double count",
+            Self::AdminReset => "Reset by an admin",
+            Self::Migrated => "Migrated",
+            Self::Completed => "Completed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunRecord {
+    pub id: i64,
+    pub reached: i64,
+    pub ended_secs: i64,
+    pub end: RunEnd,
+    pub ruined_by: Option<i64>,
+    pub ranked: bool,
+}
+
+pub async fn recent_runs(
+    pool: &PgPool,
+    guild_id: i64,
+    channel_id: i64,
+    limit: i64,
+) -> Result<Vec<RunRecord>> {
+    let rows = sqlx::query!(
+        r#"SELECT id, reached, EXTRACT(EPOCH FROM ended_at)::bigint AS "ended_secs!",
+            reason, ruined_by, (NOT solo AND NOT no_fail) AS "ranked!"
+        FROM (
+            SELECT * FROM counting_runs
+            WHERE channel_id = $1 AND guild_id = $2
+            ORDER BY id DESC LIMIT $3
+        ) recent
+        ORDER BY id"#,
+        channel_id,
+        guild_id,
+        limit.clamp(1, 100)
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|row| {
+            Some(RunRecord {
+                id: row.id,
+                reached: row.reached,
+                ended_secs: row.ended_secs,
+                end: RunEnd::from_db(&row.reason)?,
+                ruined_by: row.ruined_by,
+                ranked: row.ranked,
+            })
+        })
+        .collect())
 }

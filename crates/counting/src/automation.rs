@@ -16,6 +16,7 @@ pub const NOTIFY_EACH_MIN: i64 = 10;
 pub const NOTIFY_FANOUT: usize = 25;
 
 const EMOJI_MAX_BYTES: usize = 32;
+const RULE_PREVIEW: usize = 80;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trigger {
@@ -313,4 +314,35 @@ pub fn notifications_due(
         })
         .copied()
         .collect()
+}
+
+#[must_use]
+pub fn trigger_text(trigger: Trigger) -> String {
+    match trigger {
+        Trigger::Each(n) => format!("every {n} counts"),
+        Trigger::At(n) => format!("at count #{n}"),
+        Trigger::AtLeast(n) => format!("every count from #{n}"),
+        Trigger::Score(n) => format!("when a user reaches {n} correct counts"),
+        Trigger::Fail => "when the count is ruined".to_owned(),
+    }
+}
+
+#[must_use]
+pub fn action_text(action: &Action, role: &dyn Fn(i64) -> String) -> String {
+    match action {
+        Action::AddRole(id) => format!("give {}", role(*id)),
+        Action::RemoveRole(id) => format!("remove {}", role(*id)),
+        Action::UniqueRole(id) => format!("move {} to them", role(*id)),
+        Action::Pin => "pin the count".to_owned(),
+        Action::Message(text) => {
+            let preview: String = text.chars().take(RULE_PREVIEW).collect();
+            if preview.len() < text.len() {
+                format!("send \"{preview}…\"")
+            } else {
+                format!("send \"{preview}\"")
+            }
+        },
+        Action::React(emoji) => format!("react {emoji}"),
+        Action::Lock => "lock the channel".to_owned(),
+    }
 }

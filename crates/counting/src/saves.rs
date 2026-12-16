@@ -1,10 +1,15 @@
+use gambling::GamblingManager;
+use serenity::all::UserId;
 use sqlx::PgPool;
+use zayden_core::as_u64;
 
 use crate::engine::{
     DEFAULT_GUILD_CAP,
     GUILD_CAP_MAX,
     GUILD_CAP_MIN,
+    PERSONAL_CAP_QUARTERS,
     QUARTERS_PER_SAVE,
+    SAVE_PRICE_COINS,
 };
 use crate::error::{CountingError, Result};
 
@@ -144,4 +149,54 @@ pub async fn set_cap(pool: &PgPool, guild_id: i64, cap: i64) -> Result<GuildSave
     .fetch_one(pool)
     .await?;
     Ok(GuildSaves { quarters: row.quarters, cap: row.cap })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bought {
+    pub user_quarters: i32,
+    pub price: i64,
+}
+
+pub async fn buy(pool: &PgPool, user_id: i64) -> Result<Bought> {
+    let mut tx = pool.begin().await?;
+    sqlx::query!(
+        "INSERT INTO counting_user_saves (user_id) VALUES ($1) ON CONFLICT DO NOTHING",
+        user_id
+    )
+    .execute(&mut *tx)
+    .await?;
+    let row = sqlx::query!(
+        r#"SELECT quarters,
+            (last_bought IS NOT DISTINCT FROM (now() AT TIME ZONE 'UTC')::date) AS "today!"
+        FROM counting_user_saves WHERE user_id = $1 FOR UPDATE"#,
+        user_id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if row.today {
+        return Err(CountingError::SaveBoughtToday);
+    }
+    if row.quarters.saturating_add(QUARTERS_PER_SAVE) > PERSONAL_CAP_QUARTERS {
+        return Err(CountingError::PersonalSavesFull);
+    }
+    let paid = GamblingManager::take_coins(
+        &mut tx,
+        UserId::new(as_u64(user_id)),
+        SAVE_PRICE_COINS,
+    )
+    .await?;
+    if !paid {
+        return Err(CountingError::NotEnoughCoins(SAVE_PRICE_COINS));
+    }
+    let user_quarters = sqlx::query_scalar!(
+        "UPDATE counting_user_saves
+        SET quarters = quarters + $2, last_bought = (now() AT TIME ZONE 'UTC')::date
+        WHERE user_id = $1 RETURNING quarters",
+        user_id,
+        QUARTERS_PER_SAVE
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Bought { user_quarters, price: SAVE_PRICE_COINS })
 }

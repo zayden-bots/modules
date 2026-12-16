@@ -30,6 +30,12 @@ pub enum CountingId {
         page: u32,
         nav: LbNav,
     },
+    GlobalLeaderboard {
+        board: Board,
+        period: Period,
+        page: u32,
+        nav: LbNav,
+    },
 }
 
 impl fmt::Display for CountingId {
@@ -38,6 +44,13 @@ impl fmt::Display for CountingId {
             Self::Leaderboard { board, period, channel_id, page, nav } => write!(
                 f,
                 "counting:lb:{}:{}:{channel_id:016x}:{page}:{}",
+                board.code(),
+                period.code(),
+                nav.as_str()
+            ),
+            Self::GlobalLeaderboard { board, period, page, nav } => write!(
+                f,
+                "counting:glb:{}:{}:{page}:{}",
                 board.code(),
                 period.code(),
                 nav.as_str()
@@ -72,6 +85,15 @@ fn parse_parts(parts: &[&str]) -> Option<CountingId> {
                 board: Board::from_code(single_char(board)?)?,
                 period: Period::from_code(single_char(period)?)?,
                 channel_id: parse_hex(channel, 16)?,
+                page: parse_page(page)?,
+                nav,
+            })
+        },
+        ["counting", "glb", board, period, page, nav @ ("p" | "n")] => {
+            let nav = if *nav == "p" { LbNav::Prev } else { LbNav::Next };
+            Some(CountingId::GlobalLeaderboard {
+                board: Board::from_code(single_char(board)?)?,
+                period: Period::from_code(single_char(period)?)?,
                 page: parse_page(page)?,
                 nav,
             })

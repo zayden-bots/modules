@@ -63,6 +63,26 @@ impl GamblingManager {
         Ok(result.rows_affected() > 0)
     }
 
+    pub async fn take_coins(
+        conn: &mut PgConnection,
+        id: UserId,
+        amount: i64,
+    ) -> sqlx::Result<bool> {
+        if amount <= 0 {
+            return Ok(false);
+        }
+
+        let result = sqlx::query_file!(
+            "sql/GamblingManager/bet.sql",
+            as_i64(id.get()),
+            amount
+        )
+        .execute(conn)
+        .await?;
+
+        Ok(result.rows_affected() == 1)
+    }
+
     pub async fn add_coins(
         conn: &mut PgConnection,
         id: UserId,

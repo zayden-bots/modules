@@ -1,11 +1,20 @@
 use counting::automation::{Action, FREE_RULES, NotifyMode, PRO_RULES, Trigger};
 use counting::engine::{self, FailReason, SaveSource};
 use counting::error::RuleError;
+use counting::global::{self, GlobalRow};
 use counting::leaderboard::{self, Board, Period, Row, Scope};
 use counting::saves::{self, GuildSaves};
 use counting::sequence::Sequence;
 use counting::settings::{self, Added, RulesPatch, TimeoutRole, UniqueRoleKind};
-use counting::store::{self, Applied, FailRole, LastCount, Submission, Verdict};
+use counting::store::{
+    self,
+    Applied,
+    FailRole,
+    LastCount,
+    RunEnd,
+    Submission,
+    Verdict,
+};
 use counting::system::NumberSystem;
 use counting::{CountingError, automation_store, holders};
 use sqlx::PgPool;
@@ -1210,5 +1219,424 @@ async fn removing_position_role_clears_its_holders(pool: PgPool) -> TestResult {
     assert!(automation_store::remove_position_role(&pool, 1, 10, 100).await?);
     assert_eq!(holders::holders(&pool, 10, 100).await?, Vec::<i64>::new());
     assert!(!automation_store::remove_position_role(&pool, 1, 10, 100).await?);
+    Ok(())
+}
+
+async fn fill(
+    pool: &PgPool,
+    channel: i64,
+    from: i64,
+    to: i64,
+    odd: i64,
+    even: i64,
+) -> Result<(), CountingError> {
+    for value in from..=to {
+        let user = if value % 2 == 1 { odd } else { even };
+        count(pool, channel, user, 1_000 + value, value).await?;
+    }
+    Ok(())
+}
+
+async fn ruin(pool: &PgPool, channel: i64, user: i64) -> Result<(), CountingError> {
+    let applied = count(pool, channel, user, 9_999, 987_654).await?;
+    assert!(matches!(applied.verdict, Verdict::Failed { .. }));
+    Ok(())
+}
+
+async fn ranked_of(
+    pool: &PgPool,
+    channel: i64,
+    user: i64,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT ranked FROM counting_user_stats WHERE channel_id = $1 AND user_id = $2",
+        channel,
+        user
+    )
+    .fetch_one(pool)
+    .await
+}
+
+async fn flags(pool: &PgPool, channel: i64) -> Result<(bool, bool), sqlx::Error> {
+    let row = sqlx::query!(
+        "SELECT run_solo, run_no_fail FROM counting_channels WHERE channel_id = $1",
+        channel
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok((row.run_solo, row.run_no_fail))
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn ranked_counts_increment_on_a_default_channel(pool: PgPool) -> TestResult {
+    setup(&pool, 1, 10).await?;
+    fill(&pool, 10, 1, 3, 1, 2).await?;
+    assert_eq!(ranked_of(&pool, 10, 1).await?, 2);
+    assert_eq!(ranked_of(&pool, 10, 2).await?, 1);
+    let monthly = sqlx::query_scalar!(
+        r#"SELECT SUM(ranked)::bigint AS "ranked!" FROM counting_monthly WHERE channel_id = $1"#,
+        10_i64
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(monthly, 3);
+    assert_eq!(flags(&pool, 10).await?, (false, false));
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn solo_runs_stop_ranking_until_they_end(pool: PgPool) -> TestResult {
+    setup(&pool, 1, 10).await?;
+    let solo = RulesPatch { consecutive: Some(0), ..RulesPatch::default() };
+    settings::update_rules(&pool, 1, 10, solo).await?;
+    assert_eq!(flags(&pool, 10).await?, (true, false));
+    for value in 1..=3 {
+        count(&pool, 10, 1, 100 + value, value).await?;
+    }
+    assert_eq!(correct_of(&pool, 10, 1).await?, 3);
+    assert_eq!(ranked_of(&pool, 10, 1).await?, 0);
+
+    let back = RulesPatch { consecutive: Some(1), ..RulesPatch::default() };
+    settings::update_rules(&pool, 1, 10, back).await?;
+    assert_eq!(flags(&pool, 10).await?, (true, false));
+    count(&pool, 10, 2, 200, 4).await?;
+    assert_eq!(ranked_of(&pool, 10, 2).await?, 0);
+
+    ruin(&pool, 10, 3).await?;
+    assert_eq!(flags(&pool, 10).await?, (false, false));
+    let run = sqlx::query!(
+        "SELECT solo, no_fail FROM counting_runs WHERE channel_id = $1",
+        10_i64
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(run.solo);
+    assert!(!run.no_fail);
+
+    count(&pool, 10, 1, 300, 1).await?;
+    assert_eq!(correct_of(&pool, 10, 1).await?, 4);
+    assert_eq!(ranked_of(&pool, 10, 1).await?, 1);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn checkpoint_runs_stay_no_fail_after_a_resume(pool: PgPool) -> TestResult {
+    setup(&pool, 1, 10).await?;
+    let on = RulesPatch { checkpoint_every: Some(2), ..RulesPatch::default() };
+    settings::update_rules(&pool, 1, 10, on).await?;
+    assert_eq!(flags(&pool, 10).await?, (false, true));
+    fill(&pool, 10, 1, 5, 1, 2).await?;
+    assert_eq!(ranked_of(&pool, 10, 1).await?, 0);
+
+    ruin(&pool, 10, 3).await?;
+    let row = store::channel(&pool, 10).await?.ok_or("missing channel")?;
+    assert!(row.state.idx > 0);
+    assert_eq!((row.run_solo, row.run_no_fail), (false, true));
+    let run = sqlx::query!(
+        "SELECT solo, no_fail FROM counting_runs WHERE channel_id = $1",
+        10_i64
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(run.no_fail);
+
+    let off = RulesPatch { checkpoint_every: Some(0), ..RulesPatch::default() };
+    settings::update_rules(&pool, 1, 10, off).await?;
+    assert_eq!(flags(&pool, 10).await?, (false, true));
+    ruin(&pool, 10, 3).await?;
+    let row = store::channel(&pool, 10).await?.ok_or("missing channel")?;
+    assert_eq!(row.state.idx, 0);
+    assert!(!row.run_no_fail);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn set_count_marks_no_fail_and_zero_is_ranked(pool: PgPool) -> TestResult {
+    setup(&pool, 1, 10).await?;
+    let row = store::set_count(&pool, 1, 10, Some(10)).await?;
+    assert!(row.run_no_fail);
+    assert!(!row.run_solo);
+    count(&pool, 10, 1, 100, 11).await?;
+    assert_eq!(ranked_of(&pool, 10, 1).await?, 0);
+
+    let row = store::set_count(&pool, 1, 10, None).await?;
+    assert!(!row.run_no_fail);
+    count(&pool, 10, 1, 101, 1).await?;
+    assert_eq!(ranked_of(&pool, 10, 1).await?, 1);
+
+    let run = sqlx::query!(
+        "SELECT solo, no_fail FROM counting_runs WHERE channel_id = $1 AND reason = 'admin_reset'",
+        10_i64
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(!run.solo);
+    assert!(run.no_fail);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn admin_reset_and_completion_copy_the_run_flags(pool: PgPool) -> TestResult {
+    setup(&pool, 1, 10).await?;
+    let solo = RulesPatch { consecutive: Some(0), ..RulesPatch::default() };
+    settings::update_rules(&pool, 1, 10, solo).await?;
+    for value in 1..=2 {
+        count(&pool, 10, 1, 100 + value, value).await?;
+    }
+    store::set_mode(&pool, 1, 10, None, None).await?;
+    let reset = sqlx::query!(
+        "SELECT solo, no_fail FROM counting_runs WHERE channel_id = $1 AND reason = 'admin_reset'",
+        10_i64
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(reset.solo);
+    assert!(!reset.no_fail);
+    assert_eq!(flags(&pool, 10).await?, (true, false));
+
+    setup(&pool, 1, 11).await?;
+    store::set_mode(&pool, 1, 11, Some(NumberSystem::Roman), None).await?;
+    store::set_count(&pool, 1, 11, Some(3998)).await?;
+    let applied = count(&pool, 11, 5, 500, 3999).await?;
+    assert!(matches!(applied.verdict, Verdict::Completed { .. }));
+    assert_eq!(ranked_of(&pool, 11, 5).await?, 0);
+    let done = sqlx::query!(
+        "SELECT solo, no_fail FROM counting_runs WHERE channel_id = $1 AND reason = 'completed'",
+        11_i64
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(!done.solo);
+    assert!(done.no_fail);
+    assert_eq!(flags(&pool, 11).await?, (false, false));
+    Ok(())
+}
+
+async fn seed_world(pool: &PgPool) -> TestResult {
+    setup(pool, 1, 10).await?;
+    setup(pool, 2, 20).await?;
+    setup(pool, 3, 30).await?;
+    setup(pool, 4, 40).await?;
+    setup(pool, 5, 50).await?;
+    let solo = RulesPatch { consecutive: Some(0), ..RulesPatch::default() };
+    settings::update_rules(pool, 3, 30, solo).await?;
+    let hidden = RulesPatch { global_listed: Some(false), ..RulesPatch::default() };
+    settings::update_rules(pool, 4, 40, hidden).await?;
+    store::set_count(pool, 5, 50, Some(10)).await?;
+
+    fill(pool, 10, 1, 3, 1, 2).await?;
+    fill(pool, 20, 1, 5, 3, 4).await?;
+    for value in 1..=4 {
+        count(pool, 30, 5, 3_000 + value, value).await?;
+    }
+    fill(pool, 40, 1, 2, 6, 7).await?;
+    fill(pool, 50, 11, 12, 8, 9).await?;
+    Ok(())
+}
+
+const fn row(id: i64, guild_id: i64, value: i64, live: bool) -> GlobalRow {
+    GlobalRow { id, guild_id, value, live }
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn global_users_board_sums_ranked_counts_only(pool: PgPool) -> TestResult {
+    seed_world(&pool).await?;
+    let page = global::global_page(&pool, Board::Users, Period::All, 1).await?;
+    assert!(!page.has_next);
+    let rows: Vec<(i64, i64)> = page.rows.iter().map(|r| (r.id, r.value)).collect();
+    assert_eq!(rows, vec![(3, 3), (1, 2), (4, 2), (2, 1), (6, 1), (7, 1)]);
+    assert!(page.rows.iter().all(|r| r.guild_id == 0 && !r.live));
+
+    let month = global::global_page(&pool, Board::Users, Period::Month, 1).await?;
+    assert_eq!(month, page);
+
+    sqlx::query!(
+        "UPDATE counting_monthly SET month = (month - interval '1 month')::date WHERE channel_id = 20"
+    )
+    .execute(&pool)
+    .await?;
+    let month = global::global_page(&pool, Board::Users, Period::Month, 1).await?;
+    let ids: Vec<i64> = month.rows.iter().map(|r| r.id).collect();
+    assert_eq!(ids, vec![1, 2, 6, 7]);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn global_channel_boards_exclude_solo_no_fail_and_unlisted(
+    pool: PgPool,
+) -> TestResult {
+    seed_world(&pool).await?;
+    let current = global::global_page(&pool, Board::Current, Period::All, 1).await?;
+    assert_eq!(current.rows, vec![row(20, 2, 5, false), row(10, 1, 3, false)]);
+    let total = global::global_page(&pool, Board::Total, Period::All, 1).await?;
+    assert_eq!(total.rows, vec![row(20, 2, 5, false), row(10, 1, 3, false)]);
+    let high = global::global_page(&pool, Board::High, Period::All, 1).await?;
+    assert_eq!(high.rows, vec![row(20, 2, 5, true), row(10, 1, 3, true)]);
+
+    let mut listed = global::listed_subset(&pool, &[10, 20, 30, 40, 50]).await?;
+    listed.sort_unstable();
+    assert_eq!(listed, vec![10, 20, 30, 50]);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn global_high_board_prefers_the_live_run_when_higher(
+    pool: PgPool,
+) -> TestResult {
+    seed_world(&pool).await?;
+    ruin(&pool, 20, 9).await?;
+    ruin(&pool, 10, 9).await?;
+    fill(&pool, 10, 1, 4, 1, 2).await?;
+
+    let high = global::global_page(&pool, Board::High, Period::All, 1).await?;
+    assert_eq!(high.rows, vec![row(20, 2, 5, false), row(10, 1, 4, true)]);
+    let current = global::global_page(&pool, Board::Current, Period::All, 1).await?;
+    assert_eq!(current.rows, vec![row(10, 1, 4, false)]);
+
+    fill(&pool, 10, 5, 6, 1, 2).await?;
+    let high = global::global_page(&pool, Board::High, Period::All, 1).await?;
+    assert_eq!(high.rows, vec![row(10, 1, 6, true), row(20, 2, 5, false)]);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn global_boards_filter_by_month(pool: PgPool) -> TestResult {
+    seed_world(&pool).await?;
+    ruin(&pool, 20, 9).await?;
+    let high = global::global_page(&pool, Board::High, Period::Month, 1).await?;
+    assert_eq!(high.rows, vec![row(20, 2, 5, false), row(10, 1, 3, true)]);
+
+    sqlx::query!(
+        "UPDATE counting_runs SET ended_at = ended_at - interval '40 days'"
+    )
+    .execute(&pool)
+    .await?;
+    let high = global::global_page(&pool, Board::High, Period::Month, 1).await?;
+    assert_eq!(high.rows, vec![row(10, 1, 3, true)]);
+    let all = global::global_page(&pool, Board::High, Period::All, 1).await?;
+    assert_eq!(all.rows, vec![row(20, 2, 5, false), row(10, 1, 3, true)]);
+
+    sqlx::query!(
+        "UPDATE counting_monthly SET month = (month - interval '1 month')::date WHERE channel_id = 20"
+    )
+    .execute(&pool)
+    .await?;
+    let total = global::global_page(&pool, Board::Total, Period::Month, 1).await?;
+    assert_eq!(total.rows, vec![row(10, 1, 3, false)]);
+    let total = global::global_page(&pool, Board::Total, Period::All, 1).await?;
+    assert_eq!(total.rows, vec![row(20, 2, 5, false), row(10, 1, 3, false)]);
+    Ok(())
+}
+
+async fn give_coins(
+    pool: &PgPool,
+    user: i64,
+    coins: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO users (id, username) VALUES ($1, 'tester') ON CONFLICT DO NOTHING",
+        user
+    )
+        .execute(pool)
+        .await?;
+    sqlx::query!(
+        "INSERT INTO gambling (user_id, coins) VALUES ($1, $2)
+        ON CONFLICT (user_id) DO UPDATE SET coins = EXCLUDED.coins",
+        user,
+        coins
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn coins_of(pool: &PgPool, user: i64) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!("SELECT coins FROM gambling WHERE user_id = $1", user)
+        .fetch_one(pool)
+        .await
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn buying_a_save_debits_coins_and_credits_a_save(pool: PgPool) -> TestResult {
+    give_coins(&pool, 7, 12_000).await?;
+    let bought = saves::buy(&pool, 7).await?;
+    assert_eq!(bought, saves::Bought { user_quarters: 4, price: 5_000 });
+    assert_eq!(coins_of(&pool, 7).await?, 7_000);
+    assert_eq!(saves::user(&pool, 7).await?, 4);
+
+    assert!(matches!(
+        saves::buy(&pool, 7).await,
+        Err(CountingError::SaveBoughtToday)
+    ));
+    assert_eq!(coins_of(&pool, 7).await?, 7_000);
+    assert_eq!(saves::user(&pool, 7).await?, 4);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn buying_refuses_a_full_stack_without_charging(pool: PgPool) -> TestResult {
+    give_coins(&pool, 7, 12_000).await?;
+    give_user_quarters(&pool, 7, 9).await?;
+    assert!(matches!(
+        saves::buy(&pool, 7).await,
+        Err(CountingError::PersonalSavesFull)
+    ));
+    assert_eq!(coins_of(&pool, 7).await?, 12_000);
+    assert_eq!(saves::user(&pool, 7).await?, 9);
+
+    give_user_quarters(&pool, 7, 8).await?;
+    assert_eq!(saves::buy(&pool, 7).await?.user_quarters, 12);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn buying_without_enough_coins_changes_nothing(pool: PgPool) -> TestResult {
+    assert!(matches!(
+        saves::buy(&pool, 7).await,
+        Err(CountingError::NotEnoughCoins(5_000))
+    ));
+    assert_eq!(saves::user(&pool, 7).await?, 0);
+
+    give_coins(&pool, 7, 4_999).await?;
+    assert!(matches!(
+        saves::buy(&pool, 7).await,
+        Err(CountingError::NotEnoughCoins(5_000))
+    ));
+    assert_eq!(coins_of(&pool, 7).await?, 4_999);
+    assert_eq!(saves::user(&pool, 7).await?, 0);
+
+    give_coins(&pool, 7, 5_000).await?;
+    saves::buy(&pool, 7).await?;
+    assert_eq!(coins_of(&pool, 7).await?, 0);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn recent_runs_are_scoped_limited_and_oldest_first(
+    pool: PgPool,
+) -> TestResult {
+    setup(&pool, 1, 10).await?;
+    setup(&pool, 1, 11).await?;
+    for run in 1..=3 {
+        fill(&pool, 10, 1, run, 1, 2).await?;
+        ruin(&pool, 10, 9).await?;
+    }
+    fill(&pool, 11, 1, 1, 1, 2).await?;
+    ruin(&pool, 11, 9).await?;
+
+    let runs = store::recent_runs(&pool, 1, 10, 100).await?;
+    let reached: Vec<i64> = runs.iter().map(|r| r.reached).collect();
+    assert_eq!(reached, vec![1, 2, 3]);
+    assert!(runs.iter().all(|r| r.end == RunEnd::WrongNumber
+        && r.ruined_by == Some(9)
+        && r.ranked
+        && r.ended_secs > 0));
+
+    let last_two = store::recent_runs(&pool, 1, 10, 2).await?;
+    let reached: Vec<i64> = last_two.iter().map(|r| r.reached).collect();
+    assert_eq!(reached, vec![2, 3]);
+    assert_eq!(store::recent_runs(&pool, 1, 10, 0).await?.len(), 1);
+    assert_eq!(store::recent_runs(&pool, 2, 10, 10).await?.len(), 0);
+    assert_eq!(store::recent_runs(&pool, 1, 11, 10).await?.len(), 1);
     Ok(())
 }

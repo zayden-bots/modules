@@ -111,7 +111,14 @@ pub(crate) async fn run(
     key: &str,
     payload: ChannelPayload,
 ) -> Result<()> {
-    if !screen::module_enabled(&cx.app, cx.me, GuildId::new(payload.guild_id)).await
+    if !screen::module_on(
+        &cx.app,
+        cx.me,
+        GuildId::new(payload.guild_id),
+        "counting",
+        true,
+    )
+    .await
     {
         return Ok(());
     }

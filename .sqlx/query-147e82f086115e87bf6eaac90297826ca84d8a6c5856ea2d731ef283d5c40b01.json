@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO counting_user_stats (channel_id, user_id, guild_id, correct, streak, best_streak, last_count_at, ranked)\n        VALUES ($1, $2, $3, 1, 1, 1, now(), $4::bigint)\n        ON CONFLICT (channel_id, user_id) DO UPDATE SET\n            ranked = counting_user_stats.ranked + $4::bigint,\n            correct = counting_user_stats.correct + 1,\n            streak = counting_user_stats.streak + 1,\n            best_streak = GREATEST(counting_user_stats.best_streak, counting_user_stats.streak + 1),\n            last_count_at = now()\n        RETURNING correct",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "correct",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_user_stats",
+            "name": "correct"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "147e82f086115e87bf6eaac90297826ca84d8a6c5856ea2d731ef283d5c40b01"
+}

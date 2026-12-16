@@ -14,7 +14,7 @@ use crate::error::Result;
 pub const PAGE_SIZE: i64 = 10;
 pub const MAX_PAGE: u32 = 1_000;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Board {
     Users,
     Current,
@@ -22,7 +22,7 @@ pub enum Board {
     Total,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Period {
     All,
     Month,

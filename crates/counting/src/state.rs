@@ -7,6 +7,8 @@ use tokio::sync::Mutex;
 use tokio::sync::mpsc::Sender;
 
 use crate::automation_store::AutomationCache;
+use crate::global::{GlobalPage, NameKey};
+use crate::leaderboard::{Board, Period};
 use crate::settings::ConfigCache;
 use crate::tasks::{SYNC_DELAY_SECS, TOPIC_DELAY_SECS};
 use crate::webhook::RepostJob;
@@ -24,6 +26,8 @@ pub struct CountingState {
     pub topic_edited: moka::future::Cache<i64, Timestamp>,
     pub topic_last: moka::future::Cache<i64, String>,
     pub(crate) sync_locks: Cache<i64, Arc<Mutex<()>>>,
+    pub global_pages: moka::future::Cache<(Board, Period, u32), Arc<GlobalPage>>,
+    pub names: moka::future::Cache<NameKey, Arc<str>>,
 }
 
 const fn secs(value: i64) -> Duration {
@@ -75,6 +79,14 @@ impl CountingState {
             sync_locks: Cache::builder()
                 .max_capacity(10_000)
                 .time_to_idle(Duration::from_mins(10))
+                .build(),
+            global_pages: moka::future::Cache::builder()
+                .max_capacity(512)
+                .time_to_live(Duration::from_mins(5))
+                .build(),
+            names: moka::future::Cache::builder()
+                .max_capacity(20_000)
+                .time_to_live(Duration::from_mins(60))
                 .build(),
         }
     }

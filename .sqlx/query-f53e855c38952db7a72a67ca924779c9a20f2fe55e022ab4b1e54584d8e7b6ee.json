@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO counting_monthly (channel_id, month, user_id, guild_id, correct, ranked)\n        VALUES ($1, date_trunc('month', now() AT TIME ZONE 'UTC')::date, $2, $3, 1, $4::bigint)\n        ON CONFLICT (channel_id, month, user_id) DO UPDATE SET\n            correct = counting_monthly.correct + 1,\n            ranked = counting_monthly.ranked + $4::bigint",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f53e855c38952db7a72a67ca924779c9a20f2fe55e022ab4b1e54584d8e7b6ee"
+}

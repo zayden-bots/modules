@@ -49,6 +49,7 @@ pub struct ChannelConfig {
     pub last_counter_role_id: Option<i64>,
     pub ruiner_role_id: Option<i64>,
     pub timeout: Option<TimeoutRole>,
+    pub global_listed: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +78,7 @@ pub struct RulesPatch {
     pub render_math: Option<bool>,
     pub topic: Option<bool>,
     pub easter_eggs: Option<bool>,
+    pub global_listed: Option<bool>,
 }
 
 #[derive(Clone, Debug)]
@@ -128,6 +130,7 @@ struct ConfigRow {
     timeout_fails: i16,
     timeout_window_secs: i32,
     timeout_secs: i32,
+    global_listed: bool,
 }
 
 impl From<ConfigRow> for ChannelConfig {
@@ -157,6 +160,7 @@ impl From<ConfigRow> for ChannelConfig {
             goal: row.goal,
             topic: row.topic,
             easter_eggs: row.easter_eggs,
+            global_listed: row.global_listed,
             last_counter_role_id: row.last_counter_role_id,
             ruiner_role_id: row.ruiner_role_id,
             timeout: row.timeout_role_id.map(|role_id| TimeoutRole {
@@ -174,7 +178,7 @@ pub async fn load(pool: &PgPool, channel_id: i64) -> Result<Option<ChannelConfig
         ConfigRow,
         "SELECT channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
             system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math,
-            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs
+            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs, global_listed
         FROM counting_channels WHERE channel_id = $1 AND enabled",
         channel_id
     )
@@ -188,7 +192,7 @@ pub async fn list(pool: &PgPool, guild_id: i64) -> Result<Vec<ChannelConfig>> {
         ConfigRow,
         "SELECT channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
             system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math,
-            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs
+            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs, global_listed
         FROM counting_channels WHERE guild_id = $1 AND enabled
         ORDER BY created_at, channel_id",
         guild_id
@@ -311,6 +315,10 @@ pub async fn update_rules(
     let row = sqlx::query_as!(
         ConfigRow,
         "UPDATE counting_channels SET
+            run_solo = counting_channels.run_solo OR COALESCE($3, counting_channels.consecutive) = 0,
+            run_no_fail = counting_channels.run_no_fail OR (CASE WHEN $9::bigint IS NULL THEN counting_channels.fail_action
+                WHEN $9 > 0 THEN 'checkpoint' ELSE 'reset' END) = 'checkpoint',
+            global_listed = COALESCE($13, global_listed),
             consecutive = COALESCE($3, consecutive),
             talking = COALESCE($4, talking),
             ignore_bots = COALESCE($5, ignore_bots),
@@ -326,7 +334,7 @@ pub async fn update_rules(
         WHERE guild_id = $1 AND channel_id = $2 AND enabled
         RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
             system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math,
-            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs",
+            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs, global_listed",
         guild_id,
         channel_id,
         consecutive,
@@ -338,7 +346,8 @@ pub async fn update_rules(
         checkpoint,
         patch.render_math,
         patch.topic,
-        patch.easter_eggs
+        patch.easter_eggs,
+        patch.global_listed
     )
     .fetch_optional(pool)
     .await?
@@ -364,7 +373,7 @@ pub async fn set_fail_role(
         WHERE guild_id = $1 AND channel_id = $2 AND enabled
         RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
             system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math,
-            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs",
+            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs, global_listed",
         guild_id,
         channel_id,
         role_id,
@@ -392,7 +401,7 @@ pub async fn set_goal(
             AND ($3::bigint IS NULL OR $3 > idx)
         RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
             system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math,
-            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs",
+            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs, global_listed",
         guild_id,
         channel_id,
         goal
@@ -465,7 +474,7 @@ pub async fn set_unique_role(
         WHERE guild_id = $1 AND channel_id = $2
         RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
             system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math,
-            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs",
+            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs, global_listed",
         guild_id,
         channel_id,
         last_counter,
@@ -503,7 +512,7 @@ pub async fn set_timeout_role(
         WHERE guild_id = $1 AND channel_id = $2 AND enabled
         RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
             system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math,
-            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs",
+            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs, global_listed",
         guild_id,
         channel_id,
         role.map(|role| role.role_id),
@@ -530,7 +539,7 @@ pub async fn add_bypass_role(
             AND NOT ($3 = ANY(bypass_role_ids)) AND cardinality(bypass_role_ids) < 25
         RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
             system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math,
-            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs",
+            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs, global_listed",
         guild_id,
         channel_id,
         role_id
@@ -563,7 +572,7 @@ pub async fn remove_bypass_role(
         WHERE guild_id = $1 AND channel_id = $2 AND enabled
         RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
             system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math,
-            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs",
+            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs, global_listed",
         guild_id,
         channel_id,
         role_id
@@ -621,7 +630,7 @@ pub async fn enable_webhook(
         WHERE guild_id = $1 AND channel_id = $2 AND enabled
         RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
             system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math,
-            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs",
+            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs, global_listed",
         guild_id,
         channel_id
     )
@@ -659,7 +668,7 @@ pub async fn disable_webhook(
         WHERE guild_id = $1 AND channel_id = $2 AND enabled
         RETURNING channel_id, guild_id, consecutive, talking, ignore_bots, math, fail_role_id, fail_role_secs,
             system, sequence, start, step, delete_wrong, cooldown_secs, fail_action, checkpoint_every, bypass_role_ids, webhook, render_math,
-            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs",
+            goal, topic, easter_eggs, last_counter_role_id, ruiner_role_id, timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs, global_listed",
         guild_id,
         channel_id
     )

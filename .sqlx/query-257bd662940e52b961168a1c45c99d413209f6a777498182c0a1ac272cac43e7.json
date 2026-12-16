@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT solo, no_fail FROM counting_runs WHERE channel_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "solo",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_runs",
+            "name": "solo"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "no_fail",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_runs",
+            "name": "no_fail"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "257bd662940e52b961168a1c45c99d413209f6a777498182c0a1ac272cac43e7"
+}

@@ -255,3 +255,45 @@ fn notifications_due_filters() {
     assert_eq!(ids(0, 0), Vec::<i64>::new());
     assert_eq!(ids(150, 0), vec![2, 4]);
 }
+
+fn role_text(id: i64) -> String {
+    format!("<@&{id}>")
+}
+
+#[test]
+fn trigger_text_covers_every_variant() {
+    assert_eq!(automation::trigger_text(Trigger::Each(5)), "every 5 counts");
+    assert_eq!(automation::trigger_text(Trigger::At(100)), "at count #100");
+    assert_eq!(automation::trigger_text(Trigger::AtLeast(7)), "every count from #7");
+    assert_eq!(
+        automation::trigger_text(Trigger::Score(50)),
+        "when a user reaches 50 correct counts"
+    );
+    assert_eq!(automation::trigger_text(Trigger::Fail), "when the count is ruined");
+}
+
+#[test]
+fn action_text_covers_every_variant() {
+    let text = |action: Action| automation::action_text(&action, &role_text);
+    assert_eq!(text(Action::AddRole(1)), "give <@&1>");
+    assert_eq!(text(Action::RemoveRole(2)), "remove <@&2>");
+    assert_eq!(text(Action::UniqueRole(3)), "move <@&3> to them");
+    assert_eq!(text(Action::Pin), "pin the count");
+    assert_eq!(text(Action::Message("hi".to_owned())), "send \"hi\"");
+    assert_eq!(text(Action::React("🎉".to_owned())), "react 🎉");
+    assert_eq!(text(Action::Lock), "lock the channel");
+}
+
+#[test]
+fn long_messages_are_previewed_with_an_ellipsis() {
+    let long = "x".repeat(200);
+    let text = automation::action_text(&Action::Message(long), &role_text);
+    assert_eq!(text, format!("send \"{}…\"", "x".repeat(80)));
+}
+
+#[test]
+fn action_text_uses_the_role_renderer() {
+    let text =
+        automation::action_text(&Action::AddRole(9), &|id| format!("@role{id}"));
+    assert_eq!(text, "give @role9");
+}

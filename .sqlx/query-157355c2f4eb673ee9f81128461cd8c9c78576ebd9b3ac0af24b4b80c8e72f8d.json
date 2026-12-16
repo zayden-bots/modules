@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT user_id AS \"id!\", 0::bigint AS \"guild_id!\", SUM(ranked)::bigint AS \"value!\"\n            FROM counting_monthly\n            WHERE month = date_trunc('month', now() AT TIME ZONE 'UTC')::date AND ranked > 0\n            GROUP BY user_id HAVING SUM(ranked) > 0\n            ORDER BY 3 DESC, 1 LIMIT $1 OFFSET $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_monthly",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "guild_id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "157355c2f4eb673ee9f81128461cd8c9c78576ebd9b3ac0af24b4b80c8e72f8d"
+}

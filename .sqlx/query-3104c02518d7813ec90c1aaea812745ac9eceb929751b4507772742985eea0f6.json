@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE counting_channels SET idx = $2, current = $3,\n                        checkpoint_idx = $4, checkpoint_value = $5, recent_user_ids = '{}',\n                        last_message_id = NULL, fails = $6, run_started_at = clock_timestamp(),\n                        run_solo = (consecutive = 0),\n                        run_no_fail = (fail_action = 'checkpoint' OR $2::bigint > 0)\n                    WHERE channel_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3104c02518d7813ec90c1aaea812745ac9eceb929751b4507772742985eea0f6"
+}

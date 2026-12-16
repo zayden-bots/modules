@@ -234,3 +234,23 @@ pub async fn ensure_topic_now(
     let payload = ChannelPayload { guild_id, channel_id, attempt: 0 };
     enqueue(pool, application_id, TOPIC, key, payload, now).await
 }
+
+pub async fn ensure_sync_now(
+    pool: &PgPool,
+    application_id: i64,
+    guild_id: u64,
+    channel_id: u64,
+) -> Result<()> {
+    let now = Timestamp::now();
+    let key = format!(
+        "{}:now",
+        bucket_key(
+            SYNC_PREFIX,
+            as_i64(channel_id),
+            now.as_second(),
+            SYNC_DELAY_SECS
+        )
+    );
+    let payload = ChannelPayload { guild_id, channel_id, attempt: 0 };
+    enqueue(pool, application_id, SYNC, key, payload, now).await
+}

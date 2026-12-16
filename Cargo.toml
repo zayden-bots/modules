@@ -145,6 +145,7 @@ redundant_pub_crate = "allow"
 # -- Workspace members
 ai = { path = "./crates/ai" }
 jellyfin = { path = "./crates/jellyfin" }
+gambling = { path = "./crates/gambling" }
 levels = { path = "./crates/levels" }
 moderation = { path = "./crates/moderation" }
 

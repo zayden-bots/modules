@@ -26,12 +26,19 @@ use zayden_core::{
 
 use super::{guild_id, subcommand};
 use crate::automation::{MAX_RULE_N, Notification, NotifyMode};
-use crate::engine::{self, PERSONAL_CAP_QUARTERS, QUARTERS_PER_SAVE, format_saves};
+use crate::engine::{
+    self,
+    PERSONAL_CAP_QUARTERS,
+    QUARTERS_PER_SAVE,
+    SAVE_PRICE_COINS,
+    format_saves,
+};
 use crate::error::{CountingError, Result};
+use crate::global::{self, GlobalStatus};
 use crate::leaderboard::{self, Board, Period, Scope};
 use crate::state::CountingState;
 use crate::store::{self, ChannelRow};
-use crate::{automation_store, saves, settings, stats};
+use crate::{automation_store, saves, screen, settings, stats};
 
 const NOTIFY_LIST_CHARS: usize = 2000;
 
@@ -202,7 +209,8 @@ fn leaderboard_option() -> CreateCommandOption<'static> {
     let scope =
         CreateCommandOption::new(CommandOptionType::String, "scope", "Which scope")
             .add_string_choice("This server", "server")
-            .add_string_choice("This channel", "channel");
+            .add_string_choice("This channel", "channel")
+            .add_string_choice("Global (all servers)", "global");
     let period = CreateCommandOption::new(
         CommandOptionType::String,
         "period",
@@ -270,6 +278,11 @@ pub(super) fn definition() -> CreateCommand<'static> {
                 CommandOptionType::SubCommand,
                 "donate",
                 "Give one of your saves to the server.",
+            ))
+            .add_sub_option(CreateCommandOption::new(
+                CommandOptionType::SubCommand,
+                "buy",
+                "Buy one save with coins (once a day).",
             )),
         )
         .add_option(notify_group())
@@ -279,6 +292,10 @@ fn saves_embed(user: i32, guild: saves::GuildSaves) -> CreateEmbed<'static> {
     CreateEmbed::new()
         .title("🔢 Counting saves")
         .colour(Colour::TEAL)
+        .description(format!(
+            "Buy one a day for {} coins with /counting saves buy.",
+            engine::coins_text(SAVE_PRICE_COINS)
+        ))
         .field(
             "Your saves",
             format!(
@@ -411,8 +428,14 @@ pub(super) async fn run(
             let period = optional_option::<&str, _>(&mut options, "period")
                 .map_or(Some(Period::All), Period::parse)
                 .ok_or(CountingError::MissingOption("period"))?;
-            let channel_scope =
-                optional_option::<&str, _>(&mut options, "scope") == Some("channel");
+            let scope_name = optional_option::<&str, _>(&mut options, "scope");
+            if scope_name == Some("global") {
+                let (embed, components) =
+                    global::view(state, &cx.ctx.http, pool, board, period, 1)
+                        .await?;
+                return reply(&cx.ctx.http, cx.interaction, embed, components).await;
+            }
+            let channel_scope = scope_name == Some("channel");
             let channel_id = if channel_scope {
                 let here = as_i64(cx.interaction.channel_id.get());
                 settings::load(pool, here)
@@ -442,6 +465,13 @@ pub(super) async fn run(
                 .recent
                 .first()
                 .map_or_else(|| "-".to_owned(), |id| format!("<@{id}>"));
+            let listed = state
+                .config
+                .get(pool, row.channel_id)
+                .await?
+                .is_none_or(|config| config.global_listed);
+            let global =
+                GlobalStatus::of(row.run_solo, row.run_no_fail, listed).label();
             let embed = CreateEmbed::new()
                 .title("🔢 Counting")
                 .colour(Colour::TEAL)
@@ -458,7 +488,8 @@ pub(super) async fn run(
                 )
                 .field("Best", row.state.best.to_string(), true)
                 .field("Fails", row.state.fails.to_string(), true)
-                .field("Last counter", last, true);
+                .field("Last counter", last, true)
+                .field("Global", global, false);
             (embed, Vec::new())
         },
         "saves" => {
@@ -491,6 +522,28 @@ pub(super) async fn run(
                         ));
                     (embed, Vec::new())
                 },
+                "buy" => {
+                    let guild_id =
+                        cx.interaction.guild_id.ok_or(CountingError::GuildOnly)?;
+                    if !screen::module_on(
+                        &cx.app, cx.me, guild_id, "gambling", false,
+                    )
+                    .await
+                    {
+                        return Err(CountingError::EconomyOff);
+                    }
+                    let bought = saves::buy(pool, user_id).await?;
+                    let embed = CreateEmbed::new()
+                        .title("🔢 Counting saves")
+                        .colour(Colour::TEAL)
+                        .description(format!(
+                            "You bought 1 save for {} coins. You have {} / {}.",
+                            engine::coins_text(bought.price),
+                            format_saves(bought.user_quarters),
+                            PERSONAL_CAP_QUARTERS / QUARTERS_PER_SAVE
+                        ));
+                    (embed, Vec::new())
+                },
                 _ => return Err(CountingError::MissingOption("subcommand")),
             }
         },
@@ -513,5 +566,17 @@ pub(super) async fn leaderboard_component(
     };
     let data = leaderboard::page(&cx.app.db, board, scope, period, page).await?;
     let (embed, components) = leaderboard::render(board, scope, period, page, &data);
+    update(&cx.ctx.http, cx.interaction, embed, components).await
+}
+
+pub(super) async fn global_leaderboard_component(
+    state: &CountingState,
+    cx: &ComponentCtx<'_>,
+    board: Board,
+    period: Period,
+    page: u32,
+) -> Result<()> {
+    let (embed, components) =
+        global::view(state, &cx.ctx.http, &cx.app.db, board, period, page).await?;
     update(&cx.ctx.http, cx.interaction, embed, components).await
 }

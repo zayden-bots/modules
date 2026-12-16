@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE counting_channels SET idx = $2, current = $3,\n            run_no_fail = run_no_fail OR $2::bigint > 0\n        WHERE channel_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7618b00fdced6e8b26981b2d1015ce34e2ce41a0b7f12fa7273ff10ddcd75057"
+}

@@ -120,21 +120,23 @@ async fn is_pro(
 }
 
 pub(crate) async fn counting_enabled(cx: &EventCtx<'_>, guild_id: GuildId) -> bool {
-    module_enabled(&cx.app, cx.me, guild_id).await
+    module_on(&cx.app, cx.me, guild_id, "counting", true).await
 }
 
-pub(crate) async fn module_enabled(
+pub(crate) async fn module_on(
     app_state: &AppState,
     me: Identity,
     guild_id: GuildId,
+    module: &str,
+    fail_open: bool,
 ) -> bool {
     let guild = as_i64(guild_id.get());
     let app = me.application_i64();
     match app_state.modules.states(guild, app).await {
-        Ok(states) => states.get("counting") != Some(&false),
+        Ok(states) => states.get(module) != Some(&false),
         Err(error) => {
-            tracing::warn!(?error, %guild_id, "failed to read module state; screening anyway");
-            true
+            tracing::warn!(?error, %guild_id, module, "failed to read module state");
+            fail_open
         },
     }
 }

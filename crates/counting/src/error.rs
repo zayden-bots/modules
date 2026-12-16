@@ -124,6 +124,18 @@ pub enum CountingError {
     NeedManageWebhooks,
     #[error("I couldn't create a webhook in that channel. It may already have 15.")]
     WebhookCreateFailed,
+    #[error(
+        "The economy is turned off in this server, so saves can't be bought here."
+    )]
+    EconomyOff,
+    #[error(
+        "A save costs {0} coins and you don't have enough. Earn coins with /daily."
+    )]
+    NotEnoughCoins(i64),
+    #[error("You've already bought a save today. Try again after midnight UTC.")]
+    SaveBoughtToday,
+    #[error("You already hold the most saves you can (3).")]
+    PersonalSavesFull,
     #[error("math render failed: {0}")]
     MathRender(String),
     #[error(transparent)]
@@ -181,6 +193,10 @@ impl Respond for CountingError {
             | Self::LiveboardNeedsPro
             | Self::LiveboardNoAccess
             | Self::PositionRolesNeedPro
+            | Self::EconomyOff
+            | Self::NotEnoughCoins(_)
+            | Self::SaveBoughtToday
+            | Self::PersonalSavesFull
             | Self::PositionRoleLimit => Some(Cow::Owned(self.to_string())),
         }
     }
