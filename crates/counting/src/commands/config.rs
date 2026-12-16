@@ -37,13 +37,16 @@ use crate::automation::{
     Action,
     FREE_RULES,
     MAX_RULE_N,
+    MAX_SET_COUNT,
     PRO_RULES,
     Rule,
     Trigger,
     action_text,
+    pattern_preview,
     trigger_text,
 };
-use crate::error::{CountingError, Result};
+use crate::error::{CountingError, PatternError, Result, RuleError};
+use crate::pattern::Pattern;
 use crate::sequence::Sequence;
 use crate::settings::{
     self,
@@ -57,11 +60,22 @@ use crate::settings::{
 use crate::state::CountingState;
 use crate::store::{self, ChannelRow};
 use crate::system::NumberSystem;
-use crate::{automation_store, engine, lock, roles, saves, sync, tasks, webhook};
+use crate::{
+    automation_store,
+    engine,
+    filter,
+    lock,
+    roles,
+    saves,
+    sync,
+    tasks,
+    webhook,
+};
 
 const COUNT_BOUND: i64 = 1_000_000_000_000;
 const MESSAGE_CHARS: usize = 2000;
 const BYPASS_SHOWN: usize = 5;
+const MAX_PATTERN_CHARS_U16: u16 = 200;
 
 fn channel_option(required: bool) -> CreateCommandOption<'static> {
     CreateCommandOption::new(
@@ -126,11 +140,11 @@ fn sequence_sub() -> CreateCommandOption<'static> {
         .add_sub_option(sequence)
         .add_sub_option(bounded_integer(
             "start",
-            "First number (step only, default 1)",
+            "First number (step only, default 1) (Decimals: tenths, 15 = 1.5; Time: seconds)",
         ))
         .add_sub_option(bounded_integer(
             "step",
-            "Step; negative counts down (step only, default 1)",
+            "Step; negative counts down (step only, default 1) (Decimals: tenths, 15 = 1.5; Time: seconds)",
         ))
 }
 
@@ -249,7 +263,7 @@ pub(super) fn definition() -> CreateCommand<'static> {
                 .add_sub_option(channel_option(true))
                 .add_sub_option(bounded_integer(
                     "value",
-                    "Last number counted, as a plain number (omit to restart)",
+                    "Last number counted, as a plain number (omit to restart) (Decimals: tenths, 15 = 1.5; Time: seconds)",
                 )),
         )
         .add_option(
@@ -306,6 +320,7 @@ pub(super) fn definition() -> CreateCommand<'static> {
                 )),
         )
         .add_option(rule_group())
+        .add_option(filter_group())
         .add_option(
             sub("goal", "Set a count goal for a channel.")
                 .add_sub_option(channel_option(true))
@@ -415,6 +430,44 @@ fn minutes_option(
         .max_int_value(max)
 }
 
+fn filter_group() -> CreateCommandOption<'static> {
+    CreateCommandOption::new(
+        CommandOptionType::SubCommandGroup,
+        "filter",
+        "Delete messages that match a pattern",
+    )
+    .add_sub_option(
+        sub("add", "Delete messages that match a pattern.")
+            .add_sub_option(channel_option(true))
+            .add_sub_option(
+                CreateCommandOption::new(
+                    CommandOptionType::String,
+                    "pattern",
+                    "Regex; messages matching it are deleted",
+                )
+                .required(true)
+                .max_length(MAX_PATTERN_CHARS_U16),
+            ),
+    )
+    .add_sub_option(
+        sub("list", "List a channel's filters.")
+            .add_sub_option(channel_option(true)),
+    )
+    .add_sub_option(
+        sub("remove", "Remove a filter.")
+            .add_sub_option(channel_option(true))
+            .add_sub_option(
+                CreateCommandOption::new(
+                    CommandOptionType::Integer,
+                    "id",
+                    "Filter id",
+                )
+                .required(true)
+                .min_int_value(1),
+            ),
+    )
+}
+
 fn rule_group() -> CreateCommandOption<'static> {
     let trigger = CreateCommandOption::new(
         CommandOptionType::String,
@@ -426,7 +479,8 @@ fn rule_group() -> CreateCommandOption<'static> {
     .add_string_choice("At count #N", "at")
     .add_string_choice("Every count from #N", "at_least")
     .add_string_choice("When a user reaches N correct counts", "score")
-    .add_string_choice("When the count is ruined", "fail");
+    .add_string_choice("When the count is ruined", "fail")
+    .add_string_choice("When a count matches a pattern", "regex");
     let action = CreateCommandOption::new(
         CommandOptionType::String,
         "action",
@@ -439,7 +493,8 @@ fn rule_group() -> CreateCommandOption<'static> {
     .add_string_choice("Pin the count", "pin")
     .add_string_choice("Send a message", "message")
     .add_string_choice("React with an emoji", "react")
-    .add_string_choice("Lock the channel", "lock");
+    .add_string_choice("Lock the channel", "lock")
+    .add_string_choice("Set the count", "set_count");
     CreateCommandOption::new(
         CommandOptionType::SubCommandGroup,
         "rule",
@@ -471,6 +526,23 @@ fn rule_group() -> CreateCommandOption<'static> {
                     "Message ({user} {channel} {count} {idx} {next}) or emoji",
                 )
                 .max_length(500),
+            )
+            .add_sub_option(
+                CreateCommandOption::new(
+                    CommandOptionType::String,
+                    "pattern",
+                    "Regex for the pattern trigger",
+                )
+                .max_length(MAX_PATTERN_CHARS_U16),
+            )
+            .add_sub_option(
+                CreateCommandOption::new(
+                    CommandOptionType::Integer,
+                    "value",
+                    "Count to set for the set-count action",
+                )
+                .min_int_value(0)
+                .max_int_value(MAX_SET_COUNT),
             ),
     )
     .add_sub_option(
@@ -567,7 +639,7 @@ fn rule_text(rule: &Rule) -> String {
     format!(
         "`{}` {} → {}",
         rule.id,
-        trigger_text(rule.trigger),
+        trigger_text(&rule.trigger),
         action_text(&rule.action, &|role| format!("<@&{role}>"))
     )
 }
@@ -709,11 +781,23 @@ async fn add_rule(
     let role: Option<&Role> = optional_option(options, "role");
     let text: Option<&str> = optional_option(options, "text");
 
-    let trigger = if trigger_kind == "fail" {
-        Trigger::Fail
-    } else {
-        Trigger::from_db(trigger_kind, n.ok_or(CountingError::RuleMissing("n"))?)
-            .ok_or(CountingError::MissingOption("trigger"))?
+    let pattern: Option<&str> = optional_option(options, "pattern");
+    let value: Option<i64> = optional_option(options, "value");
+
+    let trigger = match trigger_kind {
+        "fail" => Trigger::Fail,
+        "regex" => Trigger::Regex(
+            Pattern::new(pattern.ok_or(CountingError::InvalidRule(
+                RuleError::Pattern(PatternError::Empty),
+            ))?)
+            .map_err(|e| CountingError::InvalidRule(RuleError::Pattern(e)))?,
+        ),
+        _ => Trigger::from_db(
+            trigger_kind,
+            n.ok_or(CountingError::RuleMissing("n"))?,
+            None,
+        )
+        .ok_or(CountingError::MissingOption("trigger"))?,
     };
     let role = if matches!(action_kind, "add_role" | "remove_role" | "unique_role") {
         Some(role.ok_or(CountingError::RuleMissing("role"))?)
@@ -733,15 +817,24 @@ async fn add_rule(
         action_kind,
         role.map(|role| as_i64(role.id.get())),
         content,
+        value,
     )
     .ok_or(CountingError::MissingOption("action"))?;
-    automation::validate(trigger, &action)?;
+    if action_kind == "set_count" && value.is_none() {
+        return Err(CountingError::InvalidRule(RuleError::BadTarget));
+    }
+    automation::validate(&trigger, &action)?;
+    if let Action::SetCount(target) = &action
+        && let Some(config) = state.config.get(&cx.app.db, channel).await?
+    {
+        engine::set_count_target(config.system, config.sequence, *target)?;
+    }
     if let Some(role) = role {
         check_role(cx, guild, role).await?;
     }
     let limit = rule_limit(cx).await?;
     let id = automation_store::add_rule(
-        &cx.app.db, guild, channel, trigger, &action, limit,
+        &cx.app.db, guild, channel, &trigger, &action, limit,
     )
     .await?;
     state.automation.invalidate(channel).await;
@@ -871,7 +964,8 @@ pub(super) async fn run(
     }
     let (top, top_sub) = subcommand(cx.interaction.data.options())?;
     let (group, name, sub) =
-        if matches!(top, "channel" | "bypass" | "rule" | "position-role") {
+        if matches!(top, "channel" | "bypass" | "rule" | "filter" | "position-role")
+        {
             let (name, sub) = subcommand(top_sub)?;
             (Some(top), name, sub)
         } else {
@@ -1068,6 +1162,46 @@ pub(super) async fn run(
             state.webhook_backoff.invalidate(&channel);
             state.config.invalidate(channel).await;
             describe(&config?)
+        },
+        (Some("filter"), "add") => {
+            let channel = channel_of(&mut options)?;
+            let pattern: &str = optional_option(&mut options, "pattern")
+                .ok_or(CountingError::MissingOption("pattern"))?;
+            let filter = filter::add(pool, guild, channel, pattern).await?;
+            state.filters.invalidate(channel).await;
+            format!(
+                "Filter `{}` added. Messages matching it are deleted and never counted.",
+                filter.id
+            )
+        },
+        (Some("filter"), "list") => {
+            let channel = channel_of(&mut options)?;
+            let filters = filter::list(pool, guild, channel).await?;
+            if filters.is_empty() {
+                "No filters.".to_owned()
+            } else {
+                filters
+                    .iter()
+                    .map(|filter| {
+                        format!(
+                            "`{}` `{}`",
+                            filter.id,
+                            pattern_preview(filter.pattern.as_str())
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }
+        },
+        (Some("filter"), "remove") => {
+            let channel = channel_of(&mut options)?;
+            let id: i64 = optional_option(&mut options, "id")
+                .ok_or(CountingError::MissingOption("id"))?;
+            if !filter::remove(pool, guild, channel, id).await? {
+                return Err(CountingError::FilterNotFound);
+            }
+            state.filters.invalidate(channel).await;
+            format!("Filter `{id}` removed from <#{channel}>.")
         },
         (Some("rule"), "add") => add_rule(state, cx, guild, &mut options).await?,
         (Some("rule"), "list") => {

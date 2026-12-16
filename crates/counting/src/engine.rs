@@ -6,7 +6,8 @@ pub const GUILD_CAP_MAX: i16 = 5;
 pub const DEFAULT_GUILD_CAP: i16 = 2;
 pub const SAVE_PRICE_COINS: i64 = 5_000;
 
-use crate::sequence::Sequence;
+use crate::error::CountingError;
+use crate::sequence::{PRIME_INDEX_CAP, Sequence};
 use crate::system::NumberSystem;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -78,6 +79,22 @@ pub fn next_valid(rules: Rules, idx: i64, current: i64) -> Option<i64> {
         .sequence
         .successor(idx, current)
         .filter(|&next| rules.system.represents(next))
+}
+
+pub fn set_count_target(
+    system: NumberSystem,
+    sequence: Sequence,
+    value: i64,
+) -> Result<i64, CountingError> {
+    if matches!(sequence, Sequence::Primes) && value > PRIME_INDEX_CAP {
+        return Err(CountingError::CountTooLarge);
+    }
+    let idx = sequence.index_of(value).ok_or(CountingError::NotInSequence)?;
+    let rules = Rules { system, sequence, ..Rules::default() };
+    if !system.represents(value) || next_valid(rules, idx, value).is_none() {
+        return Err(CountingError::Unrepresentable);
+    }
+    Ok(idx)
 }
 
 #[must_use]

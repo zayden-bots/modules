@@ -37,7 +37,7 @@ const fn plain(value: i64) -> Attempt {
     Attempt::Value(Evaluated { value, expr: None })
 }
 
-fn retry_prefixes(candidate: &str) -> Attempt {
+fn retry_prefixes(candidate: &str, scale: i64) -> Attempt {
     candidate
         .char_indices()
         .rev()
@@ -45,7 +45,7 @@ fn retry_prefixes(candidate: &str) -> Attempt {
         .filter_map(|(i, _)| candidate.get(..i))
         .map(str::trim_end)
         .filter(|p| p.bytes().any(|b| b.is_ascii_digit()))
-        .find_map(|p| math::evaluate(p).ok())
+        .find_map(|p| math::evaluate_scaled(p, scale).ok())
         .map_or(Attempt::Ignore, Attempt::Value)
 }
 
@@ -56,7 +56,9 @@ fn classify_other(content: &str, system: NumberSystem, talking: bool) -> Attempt
     }
     let attempt = |candidate: &str| {
         system.parse(candidate).map(|value| {
-            if candidate.bytes().any(|b| b.is_ascii_digit()) {
+            if system == NumberSystem::Base64
+                || candidate.bytes().any(|b| b.is_ascii_digit())
+            {
                 plain(value)
             } else {
                 Attempt::Guess(value)
@@ -104,7 +106,7 @@ pub fn classify(
         } else {
             text
         };
-        return NumberSystem::Decimal
+        return system
             .parse(candidate.trim_end_matches('!'))
             .map_or(Attempt::Ignore, plain);
     }
@@ -128,7 +130,7 @@ pub fn classify(
 
     let literal = candidate.trim_end_matches('!');
     if literal.len() < candidate.len()
-        && let Some(value) = NumberSystem::Decimal.parse(literal)
+        && let Some(value) = system.parse(literal)
     {
         return plain(value);
     }
@@ -139,11 +141,17 @@ pub fn classify(
         return Attempt::Ignore;
     }
 
-    match math::evaluate(candidate) {
+    if system != NumberSystem::Decimal
+        && let Some(value) = system.parse(candidate)
+    {
+        return plain(value);
+    }
+
+    match math::evaluate_scaled(candidate, system.scale()) {
         Ok(e) => Attempt::Value(e),
         Err(MathError::TooComplex) => Attempt::Ignore,
         Err(MathError::Syntax | MathError::Irrational) if talking => {
-            retry_prefixes(candidate)
+            retry_prefixes(candidate, system.scale())
         },
         Err(e) => Attempt::Error(e),
     }

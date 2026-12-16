@@ -13,7 +13,9 @@ use counting::engine::{
     is_bypass,
     judge as judge_turn,
     pick_save,
+    set_count_target,
 };
+use counting::error::CountingError;
 use counting::sequence::Sequence;
 use counting::system::NumberSystem;
 
@@ -373,4 +375,37 @@ fn coins_text_groups_thousands() {
     assert_eq!(coins_text(-1_234), "-1,234");
     assert_eq!(coins_text(-12), "-12");
     assert_eq!(coins_text(i64::MIN), "-9,223,372,036,854,775,808");
+}
+
+#[test]
+fn set_count_target_checks() {
+    assert_eq!(
+        set_count_target(
+            NumberSystem::Decimal,
+            Sequence::Step { start: 1, step: 1 },
+            50
+        )
+        .ok(),
+        Some(50)
+    );
+    assert!(matches!(
+        set_count_target(NumberSystem::Decimal, Sequence::Squares, 5),
+        Err(CountingError::NotInSequence)
+    ));
+    assert_eq!(
+        set_count_target(NumberSystem::Decimal, Sequence::Squares, 25).ok(),
+        Some(5)
+    );
+    assert!(matches!(
+        set_count_target(NumberSystem::Decimal, Sequence::Primes, 20_000_000),
+        Err(CountingError::CountTooLarge)
+    ));
+    assert!(matches!(
+        set_count_target(
+            NumberSystem::Roman,
+            Sequence::Step { start: 1, step: 1 },
+            4000
+        ),
+        Err(CountingError::Unrepresentable)
+    ));
 }

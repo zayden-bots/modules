@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.trigger_kind, r.n, r.action_kind, r.role_id, r.content\n        FROM counting_rules r\n        JOIN counting_channels c ON c.channel_id = r.channel_id\n        WHERE r.channel_id = $1 AND c.guild_id = $2\n        ORDER BY r.id",
+  "query": "SELECT r.id, r.trigger_kind, r.n, r.action_kind, r.role_id, r.content, r.pattern, r.target\n        FROM counting_rules r\n        JOIN counting_channels c ON c.channel_id = r.channel_id\n        WHERE r.channel_id = $1 AND c.guild_id = $2\n        ORDER BY r.id",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,28 @@
             "name": "content"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "pattern",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "pattern"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "target",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "target"
+          }
+        }
       }
     ],
     "parameters": {
@@ -82,8 +104,10 @@
       false,
       false,
       true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "d46ab346d3c108fba15c9b492e18418541d48588f9a139765f167751e8992363"
+  "hash": "b8b12f18b8cac0c86a055f9c9b417da1bb947a2a1659f38b1af35e297526008f"
 }

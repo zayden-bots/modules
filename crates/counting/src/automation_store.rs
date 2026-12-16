@@ -34,14 +34,25 @@ struct RuleRow {
     action_kind: String,
     role_id: Option<i64>,
     content: Option<String>,
+    pattern: Option<String>,
+    target: Option<i64>,
 }
 
 impl RuleRow {
     fn into_rule(self) -> Option<Rule> {
         Some(Rule {
             id: self.id,
-            trigger: Trigger::from_db(&self.trigger_kind, self.n)?,
-            action: Action::from_db(&self.action_kind, self.role_id, self.content)?,
+            trigger: Trigger::from_db(
+                &self.trigger_kind,
+                self.n,
+                self.pattern.as_deref(),
+            )?,
+            action: Action::from_db(
+                &self.action_kind,
+                self.role_id,
+                self.content,
+                self.target,
+            )?,
         })
     }
 }
@@ -67,7 +78,7 @@ impl NotificationRow {
 async fn load(pool: &PgPool, channel_id: i64) -> Result<Automation> {
     let rules = sqlx::query_as!(
         RuleRow,
-        "SELECT id, trigger_kind, n, action_kind, role_id, content
+        "SELECT id, trigger_kind, n, action_kind, role_id, content, pattern, target
         FROM counting_rules WHERE channel_id = $1 ORDER BY id",
         channel_id
     )
@@ -147,7 +158,7 @@ pub async fn add_rule(
     pool: &PgPool,
     guild_id: i64,
     channel_id: i64,
-    trigger: Trigger,
+    trigger: &Trigger,
     action: &Action,
     limit: usize,
 ) -> Result<i64> {
@@ -176,14 +187,16 @@ pub async fn add_rule(
         });
     }
     let id = sqlx::query_scalar!(
-        "INSERT INTO counting_rules (channel_id, trigger_kind, n, action_kind, role_id, content)
-        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+        "INSERT INTO counting_rules (channel_id, trigger_kind, n, action_kind, role_id, content, pattern, target)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
         channel_id,
         trigger.kind(),
         trigger.n(),
         action.kind(),
         action.role_id(),
-        action.content()
+        action.content(),
+        trigger.pattern(),
+        action.target()
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -198,7 +211,7 @@ pub async fn list_rules(
 ) -> Result<Vec<Rule>> {
     let rows = sqlx::query_as!(
         RuleRow,
-        "SELECT r.id, r.trigger_kind, r.n, r.action_kind, r.role_id, r.content
+        "SELECT r.id, r.trigger_kind, r.n, r.action_kind, r.role_id, r.content, r.pattern, r.target
         FROM counting_rules r
         JOIN counting_channels c ON c.channel_id = r.channel_id
         WHERE r.channel_id = $1 AND c.guild_id = $2

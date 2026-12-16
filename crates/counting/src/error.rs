@@ -5,17 +5,37 @@ use zayden_core::error::{HandlerError, Respond};
 pub type Result<T, E = CountingError> = std::result::Result<T, E>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum PatternError {
+    #[error("The pattern is empty.")]
+    Empty,
+    #[error("Patterns can be at most 200 characters.")]
+    TooLong,
+    #[error("That isn't a valid regular expression.")]
+    Invalid,
+    #[error("That pattern is too complex.")]
+    TooComplex,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum RuleError {
     #[error("The count for a rule must be from 1 to 1000000000.")]
     BadN,
     #[error(
-        "That would fire too often. At-least rules can't send messages, pin, lock or react; messages and locks need every 10 or more counts; pins need every 100 or more."
+        "That would fire too often. At-least and pattern rules can't send messages, pin, lock, react or set the count; messages and locks need every 10 or more counts; pins and set count need every 100 or more."
     )]
     TooFrequent,
     #[error("Rule messages must be 1 to 500 characters.")]
     TemplateLength,
     #[error("Reactions must be a single standard emoji.")]
     BadEmoji,
+    #[error(transparent)]
+    Pattern(#[from] PatternError),
+    #[error(
+        "Set count can't run when the count is ruined; use checkpoints instead."
+    )]
+    SetCountTrigger,
+    #[error("The count to set must be from 0 to 1000000.")]
+    BadTarget,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -74,6 +94,14 @@ pub enum CountingError {
     RuleLimit,
     #[error("There's no rule with that id in that channel.")]
     RuleNotFound,
+    #[error("{0}")]
+    InvalidFilter(PatternError),
+    #[error("A counting channel can have at most 10 filters.")]
+    FilterLimit,
+    #[error("That filter already exists in this channel.")]
+    FilterExists,
+    #[error("There's no filter with that id in this channel.")]
+    FilterNotFound,
     #[error("You can have at most 10 notifications per channel.")]
     NotifyLimit,
     #[error("That channel already has the maximum of 50 notifications.")]
@@ -181,6 +209,10 @@ impl Respond for CountingError {
             | Self::RuleLimitFree
             | Self::RuleLimit
             | Self::RuleNotFound
+            | Self::InvalidFilter(_)
+            | Self::FilterLimit
+            | Self::FilterExists
+            | Self::FilterNotFound
             | Self::NotifyLimit
             | Self::NotifyChannelFull
             | Self::NotifyBehind

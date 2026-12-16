@@ -18,6 +18,7 @@ latex-rust = { workspace = true }
 moka = { workspace = true, features = ["future", "sync"] }
 num-rational = { workspace = true }
 num-traits = { workspace = true }
+regex = { workspace = true, features = ["std", "unicode"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true, features = ["std"] }
 serenity = { workspace = true }

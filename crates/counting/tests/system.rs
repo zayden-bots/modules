@@ -140,3 +140,112 @@ fn positional_rules() {
     assert_eq!(NumberSystem::Decimal.parse("012"), None);
     assert_eq!(NumberSystem::Decimal.parse("-12"), Some(-12));
 }
+
+#[test]
+fn tenths_format_and_parse() {
+    let t = NumberSystem::Tenths;
+    assert_eq!(t.format(0), "0.0");
+    assert_eq!(t.format(10), "1.0");
+    assert_eq!(t.format(15), "1.5");
+    assert_eq!(t.format(-3), "-0.3");
+    assert_ne!(t.format(i64::MIN), "");
+    for (s, v) in [
+        ("1.5", Some(15)),
+        ("1.50", Some(15)),
+        (".5", Some(5)),
+        ("-0.3", Some(-3)),
+        ("2", Some(20)),
+        ("0", Some(0)),
+        ("0.0", Some(0)),
+        ("-.5", Some(-5)),
+    ] {
+        assert_eq!(t.parse(s), v, "{s}");
+    }
+    for s in [
+        "1.55",
+        "5.",
+        ".",
+        "",
+        "-0",
+        "-0.0",
+        "+1",
+        "01.5",
+        "1.05",
+        "1..5",
+        "a",
+        "1.5.5",
+        "9999999999999999999999",
+    ] {
+        assert_eq!(t.parse(s), None, "{s}");
+    }
+    for n in -10_000..=10_000 {
+        assert_eq!(t.parse(&t.format(n)), Some(n), "{n}");
+    }
+}
+
+#[test]
+fn time_format_and_parse() {
+    let t = NumberSystem::Time;
+    assert_eq!(t.format(1), "00:01");
+    assert_eq!(t.format(3599), "59:59");
+    assert_eq!(t.format(3600), "01:00:00");
+    assert_eq!(t.format(86_399), "23:59:59");
+    assert_eq!(t.format(86_400), "1d:00:00:00");
+    assert_eq!(t.format(86_401), "1d:00:00:01");
+    assert_eq!(t.format(-5), "-5");
+    for (s, v) in [
+        ("0:01", Some(1)),
+        ("1:00:00", Some(3600)),
+        ("00:00:01", Some(1)),
+        ("1d:00:00:01", Some(86_401)),
+        ("12:30", Some(750)),
+    ] {
+        assert_eq!(t.parse(s), v, "{s}");
+    }
+    for s in [
+        "60:00",
+        "1:60",
+        "24:00:00",
+        "0d:00:00:01",
+        "1d:00:01",
+        "1:5",
+        "-00:01",
+        "",
+        "1d:24:00:00",
+        "001:00",
+        "1:00:00:00",
+    ] {
+        assert_eq!(t.parse(s), None, "{s}");
+    }
+    for n in (0..=200_000).step_by(7).chain([86_400 * 400 + 1]) {
+        assert_eq!(t.parse(&t.format(n)), Some(n), "{n}");
+    }
+    assert!(!t.represents(-1));
+}
+
+#[test]
+fn base64_format_and_parse() {
+    let t = NumberSystem::Base64;
+    assert_eq!(t.format(1337), "MTMzNw==");
+    assert_eq!(t.format(10), "MTA=");
+    assert_eq!(t.parse("MTMzNw=="), Some(1337));
+    assert_eq!(t.parse("MTMzNw"), Some(1337));
+    assert_eq!(t.parse("MTA="), Some(10));
+    for s in
+        ["MTMzNw=", "MDEz", "LTA=", "aGVsbG8=", "MTMzNx==", "", "M", "MTMz Nw=="]
+    {
+        assert_eq!(t.parse(s), None, "{s}");
+    }
+    for n in (-1_000..=10_000).chain([i64::MIN, i64::MAX]) {
+        assert_eq!(t.parse(&t.format(n)), Some(n), "{n}");
+    }
+}
+
+#[test]
+fn scale_and_math() {
+    assert_eq!(NumberSystem::Tenths.scale(), 10);
+    assert_eq!(NumberSystem::Decimal.scale(), 1);
+    assert!(NumberSystem::Tenths.allows_math());
+    assert!(!NumberSystem::Time.allows_math());
+    assert_eq!(NumberSystem::ALL.len(), 11);
+}

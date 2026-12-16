@@ -1,6 +1,7 @@
 use std::fmt::Write as _;
 
 use crate::error::RuleError;
+use crate::pattern::Pattern;
 
 pub const FREE_RULES: usize = 3;
 pub const PRO_RULES: usize = 25;
@@ -9,6 +10,7 @@ pub const MIN_EACH_PIN: i64 = 100;
 pub const MAX_RULE_N: i64 = 1_000_000_000;
 pub const MAX_TEMPLATE: usize = 500;
 pub const MAX_MESSAGE: usize = 2000;
+pub const MAX_SET_COUNT: i64 = 1_000_000;
 pub const MAX_PLAN_OPS: usize = 6;
 pub const NOTIFY_USER_CAP: i64 = 10;
 pub const NOTIFY_CHANNEL_CAP: i64 = 50;
@@ -17,14 +19,16 @@ pub const NOTIFY_FANOUT: usize = 25;
 
 const EMOJI_MAX_BYTES: usize = 32;
 const RULE_PREVIEW: usize = 80;
+const PATTERN_PREVIEW: usize = 60;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Trigger {
     Each(i64),
     At(i64),
     AtLeast(i64),
     Score(i64),
     Fail,
+    Regex(Pattern),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +40,7 @@ pub enum Action {
     Message(String),
     React(String),
     Lock,
+    SetCount(i64),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,8 +51,8 @@ pub struct Rule {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CountEvent {
-    Counted { idx: i64, user_correct: i64 },
+pub enum CountEvent<'a> {
+    Counted { idx: i64, user_correct: i64, content: &'a str },
     Failed,
 }
 
@@ -76,33 +81,47 @@ pub struct TemplateVars<'a> {
 
 impl Trigger {
     #[must_use]
-    pub fn from_db(kind: &str, n: i64) -> Option<Self> {
+    pub fn from_db(kind: &str, n: i64, pattern: Option<&str>) -> Option<Self> {
         match kind {
             "each" => Some(Self::Each(n)),
             "at" => Some(Self::At(n)),
             "at_least" => Some(Self::AtLeast(n)),
             "score" => Some(Self::Score(n)),
             "fail" => Some(Self::Fail),
+            "regex" => pattern.and_then(|p| Pattern::new(p).ok()).map(Self::Regex),
             _ => None,
         }
     }
 
     #[must_use]
-    pub const fn kind(self) -> &'static str {
+    pub const fn kind(&self) -> &'static str {
         match self {
             Self::Each(_) => "each",
             Self::At(_) => "at",
             Self::AtLeast(_) => "at_least",
             Self::Score(_) => "score",
             Self::Fail => "fail",
+            Self::Regex(_) => "regex",
         }
     }
 
     #[must_use]
-    pub const fn n(self) -> i64 {
+    pub const fn n(&self) -> i64 {
         match self {
-            Self::Each(n) | Self::At(n) | Self::AtLeast(n) | Self::Score(n) => n,
-            Self::Fail => 0,
+            Self::Each(n) | Self::At(n) | Self::AtLeast(n) | Self::Score(n) => *n,
+            Self::Fail | Self::Regex(_) => 0,
+        }
+    }
+
+    #[must_use]
+    pub fn pattern(&self) -> Option<&str> {
+        match self {
+            Self::Regex(pattern) => Some(pattern.as_str()),
+            Self::Each(_)
+            | Self::At(_)
+            | Self::AtLeast(_)
+            | Self::Score(_)
+            | Self::Fail => None,
         }
     }
 }
@@ -113,6 +132,7 @@ impl Action {
         kind: &str,
         role_id: Option<i64>,
         content: Option<String>,
+        target: Option<i64>,
     ) -> Option<Self> {
         match kind {
             "add_role" => role_id.map(Self::AddRole),
@@ -122,6 +142,7 @@ impl Action {
             "message" => content.map(Self::Message),
             "react" => content.map(Self::React),
             "lock" => Some(Self::Lock),
+            "set_count" => target.map(Self::SetCount),
             _ => None,
         }
     }
@@ -136,6 +157,7 @@ impl Action {
             Self::Message(_) => "message",
             Self::React(_) => "react",
             Self::Lock => "lock",
+            Self::SetCount(_) => "set_count",
         }
     }
 
@@ -145,7 +167,25 @@ impl Action {
             Self::AddRole(role)
             | Self::RemoveRole(role)
             | Self::UniqueRole(role) => Some(*role),
-            Self::Pin | Self::Message(_) | Self::React(_) | Self::Lock => None,
+            Self::Pin
+            | Self::Message(_)
+            | Self::React(_)
+            | Self::Lock
+            | Self::SetCount(_) => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn target(&self) -> Option<i64> {
+        match self {
+            Self::SetCount(target) => Some(*target),
+            Self::AddRole(_)
+            | Self::RemoveRole(_)
+            | Self::UniqueRole(_)
+            | Self::Pin
+            | Self::Message(_)
+            | Self::React(_)
+            | Self::Lock => None,
         }
     }
 
@@ -157,7 +197,8 @@ impl Action {
             | Self::RemoveRole(_)
             | Self::UniqueRole(_)
             | Self::Pin
-            | Self::Lock => None,
+            | Self::Lock
+            | Self::SetCount(_) => None,
         }
     }
 }
@@ -182,49 +223,74 @@ impl NotifyMode {
 }
 
 #[must_use]
-pub const fn fires(trigger: Trigger, event: CountEvent) -> bool {
+pub fn fires(trigger: &Trigger, event: CountEvent<'_>) -> bool {
     match (trigger, event) {
         (Trigger::Fail, CountEvent::Failed) => true,
         (Trigger::Each(n), CountEvent::Counted { idx, .. }) => {
-            n > 0 && idx > 0 && idx % n == 0
+            *n > 0 && idx > 0 && idx % n == 0
         },
-        (Trigger::At(n), CountEvent::Counted { idx, .. }) => n > 0 && idx == n,
-        (Trigger::AtLeast(n), CountEvent::Counted { idx, .. }) => n > 0 && idx >= n,
+        (Trigger::At(n), CountEvent::Counted { idx, .. }) => *n > 0 && idx == *n,
+        (Trigger::AtLeast(n), CountEvent::Counted { idx, .. }) => {
+            *n > 0 && idx >= *n
+        },
         (Trigger::Score(n), CountEvent::Counted { user_correct, .. }) => {
-            n > 0 && user_correct == n
+            *n > 0 && user_correct == *n
+        },
+        (Trigger::Regex(pattern), CountEvent::Counted { content, .. }) => {
+            pattern.is_match(content)
         },
         (Trigger::Fail, CountEvent::Counted { .. })
         | (
             Trigger::Each(_)
             | Trigger::At(_)
             | Trigger::AtLeast(_)
-            | Trigger::Score(_),
+            | Trigger::Score(_)
+            | Trigger::Regex(_),
             CountEvent::Failed,
         ) => false,
     }
 }
 
 #[must_use]
-pub fn fired(rules: &[Rule], event: CountEvent, limit: usize) -> Vec<&Rule> {
-    rules.iter().take(limit).filter(|rule| fires(rule.trigger, event)).collect()
+pub fn fired<'a>(
+    rules: &'a [Rule],
+    event: CountEvent<'_>,
+    limit: usize,
+) -> Vec<&'a Rule> {
+    rules.iter().take(limit).filter(|rule| fires(&rule.trigger, event)).collect()
 }
 
-pub fn validate(trigger: Trigger, action: &Action) -> Result<(), RuleError> {
-    if !matches!(trigger, Trigger::Fail) && !(1..=MAX_RULE_N).contains(&trigger.n())
+pub fn validate(trigger: &Trigger, action: &Action) -> Result<(), RuleError> {
+    if !matches!(trigger, Trigger::Fail | Trigger::Regex(_))
+        && !(1..=MAX_RULE_N).contains(&trigger.n())
     {
         return Err(RuleError::BadN);
     }
     let too_frequent = match (trigger, action) {
         (
-            Trigger::AtLeast(_),
-            Action::Message(_) | Action::Pin | Action::Lock | Action::React(_),
+            Trigger::AtLeast(_) | Trigger::Regex(_),
+            Action::Message(_)
+            | Action::Pin
+            | Action::Lock
+            | Action::React(_)
+            | Action::SetCount(_),
         ) => true,
-        (Trigger::Each(n), Action::Message(_) | Action::Lock) => n < MIN_EACH_SPAMMY,
-        (Trigger::Each(n), Action::Pin) => n < MIN_EACH_PIN,
+        (Trigger::Each(n), Action::Message(_) | Action::Lock) => {
+            *n < MIN_EACH_SPAMMY
+        },
+        (Trigger::Each(n), Action::Pin | Action::SetCount(_)) => *n < MIN_EACH_PIN,
         _ => false,
     };
     if too_frequent {
         return Err(RuleError::TooFrequent);
+    }
+    if let Action::SetCount(target) = action {
+        if matches!(trigger, Trigger::Fail) {
+            return Err(RuleError::SetCountTrigger);
+        }
+        if !(0..=MAX_SET_COUNT).contains(target) {
+            return Err(RuleError::BadTarget);
+        }
     }
     match action {
         Action::Message(text) => {
@@ -241,7 +307,8 @@ pub fn validate(trigger: Trigger, action: &Action) -> Result<(), RuleError> {
         | Action::RemoveRole(_)
         | Action::UniqueRole(_)
         | Action::Pin
-        | Action::Lock => {},
+        | Action::Lock
+        | Action::SetCount(_) => {},
     }
     Ok(())
 }
@@ -317,13 +384,23 @@ pub fn notifications_due(
 }
 
 #[must_use]
-pub fn trigger_text(trigger: Trigger) -> String {
+pub fn pattern_preview(source: &str) -> String {
+    let cleaned = source.replace('`', "'");
+    let preview: String = cleaned.chars().take(PATTERN_PREVIEW).collect();
+    if preview.len() < cleaned.len() { format!("{preview}…") } else { preview }
+}
+
+#[must_use]
+pub fn trigger_text(trigger: &Trigger) -> String {
     match trigger {
         Trigger::Each(n) => format!("every {n} counts"),
         Trigger::At(n) => format!("at count #{n}"),
         Trigger::AtLeast(n) => format!("every count from #{n}"),
         Trigger::Score(n) => format!("when a user reaches {n} correct counts"),
         Trigger::Fail => "when the count is ruined".to_owned(),
+        Trigger::Regex(pattern) => {
+            format!("when a count matches `{}`", pattern_preview(pattern.as_str()))
+        },
     }
 }
 
@@ -344,5 +421,6 @@ pub fn action_text(action: &Action, role: &dyn Fn(i64) -> String) -> String {
         },
         Action::React(emoji) => format!("react {emoji}"),
         Action::Lock => "lock the channel".to_owned(),
+        Action::SetCount(value) => format!("set the count to {value}"),
     }
 }

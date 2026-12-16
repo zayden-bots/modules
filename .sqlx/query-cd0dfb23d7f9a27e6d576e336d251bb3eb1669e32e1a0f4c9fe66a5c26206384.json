@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.id, f.pattern FROM counting_filters f\n        JOIN counting_channels c ON c.channel_id = f.channel_id\n        WHERE f.channel_id = $1 AND c.guild_id = $2\n        ORDER BY f.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_filters",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "pattern",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_filters",
+            "name": "pattern"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "cd0dfb23d7f9a27e6d576e336d251bb3eb1669e32e1a0f4c9fe66a5c26206384"
+}

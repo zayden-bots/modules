@@ -7,6 +7,7 @@ use tokio::sync::Mutex;
 use tokio::sync::mpsc::Sender;
 
 use crate::automation_store::AutomationCache;
+use crate::filter::FilterCache;
 use crate::global::{GlobalPage, NameKey};
 use crate::leaderboard::{Board, Period};
 use crate::settings::ConfigCache;
@@ -16,6 +17,7 @@ use crate::webhook::RepostJob;
 pub struct CountingState {
     pub config: ConfigCache,
     pub automation: AutomationCache,
+    pub filters: FilterCache,
     pub edit_reposts: Cache<u64, ()>,
     pub pro: moka::future::Cache<u64, bool>,
     pub webhook_backoff: Cache<i64, ()>,
@@ -40,6 +42,7 @@ impl CountingState {
         Self {
             config: ConfigCache::new(),
             automation: AutomationCache::new(),
+            filters: FilterCache::new(),
             edit_reposts: Cache::builder()
                 .max_capacity(10_000)
                 .time_to_live(Duration::from_mins(60))

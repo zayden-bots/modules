@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO counting_rules (channel_id, trigger_kind, n, action_kind, role_id, content)\n        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+  "query": "INSERT INTO counting_filters (channel_id, pattern) VALUES ($1, $2)\n        ON CONFLICT (channel_id, pattern) DO NOTHING RETURNING id",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "counting_rules",
+            "table": "counting_filters",
             "name": "id"
           }
         }
@@ -18,10 +18,6 @@
     "parameters": {
       "Left": [
         "Int8",
-        "Text",
-        "Int8",
-        "Text",
-        "Int8",
         "Text"
       ]
     },
@@ -29,5 +25,5 @@
       false
     ]
   },
-  "hash": "a1a4f0e4a3b99b87202514a7cc00ed3ac0283658935b637f1186ddaf725fade7"
+  "hash": "b8f8218711e9506e0aad98d477f3bb3b2ac00a9ef730710f5dda7e91fa094f6a"
 }

@@ -29,9 +29,10 @@ use crate::automation::{
 };
 use crate::error::{CountingError, Result};
 use crate::state::CountingState;
-use crate::store::FailRole;
+use crate::store::{self, FailRole};
+use crate::system::NumberSystem;
 use crate::tasks::{self, FailRolePayload};
-use crate::{automation_store, holders, lock};
+use crate::{automation_store, engine, holders, lock};
 
 const RULE_REASON: &str = "Counting rule";
 
@@ -57,6 +58,8 @@ pub(crate) struct Plan {
     pub vars: OwnedVars,
     pub sync: bool,
     pub topic: bool,
+    pub set_count_guard: Option<(i64, i64)>,
+    pub system: NumberSystem,
 }
 
 struct Budget(usize);
@@ -326,6 +329,52 @@ impl Runner<'_> {
         }
     }
 
+    async fn set_count(&mut self, value: i64) {
+        let Some((idx, current)) = self.plan.set_count_guard else {
+            tracing::debug!("counting set count skipped: no counted verdict");
+            return;
+        };
+        if !self.budget.take("set count") {
+            return;
+        }
+        let channel = self.channel();
+        let result = store::set_count_if(
+            self.pool,
+            as_i64(self.plan.guild_id.get()),
+            channel,
+            idx,
+            current,
+            value,
+        )
+        .await;
+        let row = match result {
+            Ok(Some(row)) => row,
+            Ok(None) => {
+                tracing::debug!("counting set count skipped: state moved");
+                return;
+            },
+            Err(error) => {
+                tracing::warn!(?error, "counting set count failed");
+                return;
+            },
+        };
+        self.state.config.invalidate(channel).await;
+        let system = self.plan.system;
+        let next = engine::expected(&row.state, row.rules)
+            .map_or_else(|| "-".to_owned(), |n| system.format(n));
+        let builder = CreateMessage::new()
+            .content(format!(
+                "🔢 An automation set the count to **{}**. The next number is **{next}**.",
+                system.format(row.state.current)
+            ))
+            .allowed_mentions(CreateAllowedMentions::new());
+        if let Err(error) =
+            self.plan.channel_id.send_message(self.http, builder).await
+        {
+            log_discord(&error, "set count notice");
+        }
+    }
+
     async fn timeout(&self, role: FailRole) {
         let role_id = RoleId::new(as_u64(role.role_id));
         if let Err(error) = self
@@ -447,6 +496,7 @@ pub(crate) async fn run(
             Action::Message(template) => runner.message(template).await,
             Action::React(emoji) => runner.react(emoji).await,
             Action::Lock => runner.lock().await,
+            Action::SetCount(value) => runner.set_count(*value).await,
         }
     }
     if let Some(role) = plan.timeout {

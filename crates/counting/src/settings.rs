@@ -101,76 +101,76 @@ pub enum Added {
     AlreadyOn,
 }
 
-struct ConfigRow {
-    channel_id: i64,
-    guild_id: i64,
-    consecutive: i16,
-    talking: bool,
-    ignore_bots: bool,
-    math: bool,
-    fail_role_id: Option<i64>,
-    fail_role_secs: i32,
-    system: String,
-    sequence: String,
-    start: i64,
-    step: i64,
-    delete_wrong: bool,
-    cooldown_secs: i32,
-    fail_action: String,
-    checkpoint_every: i64,
-    bypass_role_ids: Vec<i64>,
-    webhook: bool,
-    render_math: bool,
-    goal: Option<i64>,
-    topic: bool,
-    easter_eggs: bool,
-    last_counter_role_id: Option<i64>,
-    ruiner_role_id: Option<i64>,
-    timeout_role_id: Option<i64>,
-    timeout_fails: i16,
-    timeout_window_secs: i32,
-    timeout_secs: i32,
-    global_listed: bool,
+pub struct ConfigRow {
+    pub channel_id: i64,
+    pub guild_id: i64,
+    pub consecutive: i16,
+    pub talking: bool,
+    pub ignore_bots: bool,
+    pub math: bool,
+    pub fail_role_id: Option<i64>,
+    pub fail_role_secs: i32,
+    pub system: String,
+    pub sequence: String,
+    pub start: i64,
+    pub step: i64,
+    pub delete_wrong: bool,
+    pub cooldown_secs: i32,
+    pub fail_action: String,
+    pub checkpoint_every: i64,
+    pub bypass_role_ids: Vec<i64>,
+    pub webhook: bool,
+    pub render_math: bool,
+    pub goal: Option<i64>,
+    pub topic: bool,
+    pub easter_eggs: bool,
+    pub last_counter_role_id: Option<i64>,
+    pub ruiner_role_id: Option<i64>,
+    pub timeout_role_id: Option<i64>,
+    pub timeout_fails: i16,
+    pub timeout_window_secs: i32,
+    pub timeout_secs: i32,
+    pub global_listed: bool,
 }
 
-impl From<ConfigRow> for ChannelConfig {
-    fn from(row: ConfigRow) -> Self {
-        Self {
-            system: NumberSystem::from_db(&row.system).unwrap_or_default(),
-            sequence: Sequence::from_db(&row.sequence, row.start, row.step)
-                .unwrap_or(Sequence::Step { start: row.start, step: row.step }),
-            delete_wrong: row.delete_wrong,
-            cooldown_secs: row.cooldown_secs,
-            checkpoint_every: if row.fail_action == "checkpoint" {
-                row.checkpoint_every
-            } else {
-                0
-            },
-            bypass_role_ids: row.bypass_role_ids,
-            webhook: row.webhook,
-            render_math: row.render_math,
-            channel_id: row.channel_id,
-            guild_id: row.guild_id,
-            consecutive: u8::try_from(row.consecutive).unwrap_or(1),
-            talking: row.talking,
-            ignore_bots: row.ignore_bots,
-            math: row.math,
-            fail_role_id: row.fail_role_id,
-            fail_role_secs: row.fail_role_secs,
-            goal: row.goal,
-            topic: row.topic,
-            easter_eggs: row.easter_eggs,
-            global_listed: row.global_listed,
-            last_counter_role_id: row.last_counter_role_id,
-            ruiner_role_id: row.ruiner_role_id,
-            timeout: row.timeout_role_id.map(|role_id| TimeoutRole {
-                role_id,
-                fails: row.timeout_fails,
-                window_secs: row.timeout_window_secs,
-                secs: row.timeout_secs,
-            }),
-        }
-    }
+#[must_use]
+pub fn config_of(row: ConfigRow) -> Option<ChannelConfig> {
+    let system = NumberSystem::from_db(&row.system)?;
+    Some(ChannelConfig {
+        system,
+        sequence: Sequence::from_db(&row.sequence, row.start, row.step)
+            .unwrap_or(Sequence::Step { start: row.start, step: row.step }),
+        delete_wrong: row.delete_wrong,
+        cooldown_secs: row.cooldown_secs,
+        checkpoint_every: if row.fail_action == "checkpoint" {
+            row.checkpoint_every
+        } else {
+            0
+        },
+        bypass_role_ids: row.bypass_role_ids,
+        webhook: row.webhook,
+        render_math: row.render_math,
+        channel_id: row.channel_id,
+        guild_id: row.guild_id,
+        consecutive: u8::try_from(row.consecutive).unwrap_or(1),
+        talking: row.talking,
+        ignore_bots: row.ignore_bots,
+        math: row.math,
+        fail_role_id: row.fail_role_id,
+        fail_role_secs: row.fail_role_secs,
+        goal: row.goal,
+        topic: row.topic,
+        easter_eggs: row.easter_eggs,
+        global_listed: row.global_listed,
+        last_counter_role_id: row.last_counter_role_id,
+        ruiner_role_id: row.ruiner_role_id,
+        timeout: row.timeout_role_id.map(|role_id| TimeoutRole {
+            role_id,
+            fails: row.timeout_fails,
+            window_secs: row.timeout_window_secs,
+            secs: row.timeout_secs,
+        }),
+    })
 }
 
 pub async fn load(pool: &PgPool, channel_id: i64) -> Result<Option<ChannelConfig>> {
@@ -184,7 +184,17 @@ pub async fn load(pool: &PgPool, channel_id: i64) -> Result<Option<ChannelConfig
     )
     .fetch_optional(pool)
     .await?;
-    Ok(row.map(ChannelConfig::from))
+    Ok(row.and_then(|row| {
+        let channel_id = row.channel_id;
+        let config = config_of(row);
+        if config.is_none() {
+            tracing::warn!(
+                channel_id,
+                "counting channel has an unknown number system"
+            );
+        }
+        config
+    }))
 }
 
 pub async fn list(pool: &PgPool, guild_id: i64) -> Result<Vec<ChannelConfig>> {
@@ -199,7 +209,7 @@ pub async fn list(pool: &PgPool, guild_id: i64) -> Result<Vec<ChannelConfig>> {
     )
     .fetch_all(pool)
     .await?;
-    Ok(rows.into_iter().map(ChannelConfig::from).collect())
+    Ok(rows.into_iter().filter_map(config_of).collect())
 }
 
 pub async fn add_channel(
@@ -352,7 +362,7 @@ pub async fn update_rules(
     .fetch_optional(pool)
     .await?
     .ok_or(CountingError::NotCountingChannel)?;
-    Ok(row.into())
+    config_of(row).ok_or(CountingError::NotCountingChannel)
 }
 
 pub async fn set_fail_role(
@@ -382,7 +392,7 @@ pub async fn set_fail_role(
     .fetch_optional(pool)
     .await?
     .ok_or(CountingError::NotCountingChannel)?;
-    Ok(row.into())
+    config_of(row).ok_or(CountingError::NotCountingChannel)
 }
 
 pub async fn set_goal(
@@ -409,7 +419,7 @@ pub async fn set_goal(
     .fetch_optional(pool)
     .await?;
     if let Some(row) = row {
-        return Ok(row.into());
+        return config_of(row).ok_or(CountingError::NotCountingChannel);
     }
     let exists = sqlx::query_scalar!(
         r#"SELECT EXISTS(
@@ -486,7 +496,7 @@ pub async fn set_unique_role(
         holders::release_if_unused(&mut tx, channel_id, old).await?;
     }
     tx.commit().await?;
-    Ok(row.into())
+    config_of(row).ok_or(CountingError::NotCountingChannel)
 }
 
 pub async fn set_timeout_role(
@@ -523,7 +533,7 @@ pub async fn set_timeout_role(
     .fetch_optional(pool)
     .await?
     .ok_or(CountingError::NotCountingChannel)?;
-    Ok(row.into())
+    config_of(row).ok_or(CountingError::NotCountingChannel)
 }
 
 pub async fn add_bypass_role(
@@ -547,7 +557,7 @@ pub async fn add_bypass_role(
     .fetch_optional(pool)
     .await?;
     if let Some(row) = row {
-        return Ok(row.into());
+        return config_of(row).ok_or(CountingError::NotCountingChannel);
     }
     let config = load(pool, channel_id)
         .await?
@@ -580,7 +590,7 @@ pub async fn remove_bypass_role(
     .fetch_optional(pool)
     .await?
     .ok_or(CountingError::NotCountingChannel)?;
-    Ok(row.into())
+    config_of(row).ok_or(CountingError::NotCountingChannel)
 }
 
 pub async fn webhook_creds(
@@ -653,7 +663,7 @@ pub async fn enable_webhook(
         false
     };
     tx.commit().await?;
-    Ok((row.into(), inserted))
+    Ok((config_of(row).ok_or(CountingError::NotCountingChannel)?, inserted))
 }
 
 pub async fn disable_webhook(
@@ -683,7 +693,7 @@ pub async fn disable_webhook(
     .await?;
     tx.commit().await?;
     Ok((
-        row.into(),
+        config_of(row).ok_or(CountingError::NotCountingChannel)?,
         old.and_then(|old| creds(Some(old.webhook_id), Some(old.token))),
     ))
 }

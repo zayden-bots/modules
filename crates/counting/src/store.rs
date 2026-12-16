@@ -13,7 +13,7 @@ use crate::engine::{
 };
 use crate::error::{CountingError, Result};
 use crate::saves;
-use crate::sequence::{PRIME_INDEX_CAP, Sequence};
+use crate::sequence::Sequence;
 use crate::system::NumberSystem;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -276,7 +276,9 @@ pub async fn apply(
 
     let guild_id = row.guild_id;
     let ranked = !(row.run_solo || row.run_no_fail);
-    let system = NumberSystem::from_db(&row.system).unwrap_or_default();
+    let Some(system) = NumberSystem::from_db(&row.system) else {
+        return Ok(None);
+    };
     if system != submitted {
         return Ok(Some(Applied {
             verdict: Verdict::Ignored,
@@ -714,30 +716,54 @@ pub async fn set_count(
 ) -> Result<ChannelRow> {
     let mut tx = pool.begin().await?;
     let locked = lock_channel(&mut tx, guild_id, channel_id).await?;
+    apply_set_count(&mut tx, channel_id, &locked, value).await?;
+    tx.commit().await?;
+    channel(pool, channel_id).await?.ok_or(CountingError::NotCountingChannel)
+}
+
+pub async fn set_count_if(
+    pool: &PgPool,
+    guild_id: i64,
+    channel_id: i64,
+    expected_idx: i64,
+    expected_current: i64,
+    value: i64,
+) -> Result<Option<ChannelRow>> {
+    let mut tx = pool.begin().await?;
+    let locked = lock_channel(&mut tx, guild_id, channel_id).await?;
+    if locked.idx != expected_idx || locked.current != expected_current {
+        return Ok(None);
+    }
+    let target_idx = target_of(&locked, Some(value))?.0;
+    if target_idx == locked.idx {
+        return Ok(None);
+    }
+    apply_set_count(&mut tx, channel_id, &locked, Some(value)).await?;
+    tx.commit().await?;
+    channel(pool, channel_id).await
+}
+
+fn target_of(locked: &Locked, value: Option<i64>) -> Result<(i64, i64)> {
+    let system = NumberSystem::from_db(&locked.system)
+        .ok_or(CountingError::NotCountingChannel)?;
     let sequence = Sequence::from_db(&locked.sequence, locked.start, locked.step)
         .unwrap_or_default();
-    let rules = Rules {
-        system: NumberSystem::from_db(&locked.system).unwrap_or_default(),
-        sequence,
-        ..Rules::default()
-    };
-    let (target_idx, target_current) = match value {
-        None => (0, 0),
+    match value {
+        None => Ok((0, 0)),
         Some(value) => {
-            if matches!(sequence, Sequence::Primes) && value > PRIME_INDEX_CAP {
-                return Err(CountingError::CountTooLarge);
-            }
-            let idx =
-                sequence.index_of(value).ok_or(CountingError::NotInSequence)?;
-            if !rules.system.represents(value)
-                || engine::next_valid(rules, idx, value).is_none()
-            {
-                return Err(CountingError::Unrepresentable);
-            }
-            (idx, value)
+            Ok((engine::set_count_target(system, sequence, value)?, value))
         },
-    };
-    reset_run(&mut tx, channel_id, &locked).await?;
+    }
+}
+
+async fn apply_set_count(
+    tx: &mut Transaction<'_, Postgres>,
+    channel_id: i64,
+    locked: &Locked,
+    value: Option<i64>,
+) -> Result<()> {
+    let (target_idx, target_current) = target_of(locked, value)?;
+    reset_run(tx, channel_id, locked).await?;
     sqlx::query!(
         "UPDATE counting_channels SET idx = $2, current = $3,
             run_no_fail = run_no_fail OR $2::bigint > 0
@@ -746,10 +772,9 @@ pub async fn set_count(
         target_idx,
         target_current
     )
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
-    tx.commit().await?;
-    channel(pool, channel_id).await?.ok_or(CountingError::NotCountingChannel)
+    Ok(())
 }
 
 pub async fn set_last_message(

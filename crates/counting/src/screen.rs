@@ -178,6 +178,20 @@ pub(crate) async fn screen(
         return Ok(());
     }
 
+    let patterns = match state.filters.get(&cx.app.db, channel).await {
+        Ok(patterns) => patterns,
+        Err(error) => {
+            tracing::warn!(?error, "counting filter load failed");
+            Arc::default()
+        },
+    };
+    if patterns.iter().any(|pattern| pattern.is_match(&msg.content)) {
+        tokio::spawn(async move {
+            delete(&http, channel_id, message_id).await;
+        });
+        return Ok(());
+    }
+
     let (value, lenient, expr) = match attempt::classify(
         &msg.content,
         config.system,
@@ -209,8 +223,15 @@ pub(crate) async fn screen(
 
     let pro = is_pro(state, cx, guild_id).await;
     let webhook_mode = config.webhook && pro;
-    let echo_expr =
-        if config.render_math && expr.is_some() && pro { expr } else { None };
+    let echo_expr = if config.render_math
+        && config.system == NumberSystem::Decimal
+        && expr.is_some()
+        && pro
+    {
+        expr
+    } else {
+        None
+    };
     let _order_guard = if webhook_mode {
         let lock = state.apply_locks.get_with(channel, || Arc::new(Mutex::new(())));
         Some(lock.lock_owned().await)
@@ -373,6 +394,7 @@ pub(crate) async fn screen(
         message_id: (!delete_user && !queued).then_some(message_id),
         member_roles: roles,
         system,
+        content: &msg.content,
     });
 
     let pool = cx.app.db.clone();
@@ -477,19 +499,24 @@ struct PlanInput<'a> {
     message_id: Option<MessageId>,
     member_roles: Vec<i64>,
     system: NumberSystem,
+    content: &'a str,
 }
 
 fn build_plan(input: &PlanInput<'_>) -> Option<Plan> {
     let fmt = |n: i64| input.system.format(n);
     let (event, vars, unique, timeout) = match input.verdict {
         Verdict::Counted { value, idx, next, user_correct, .. } => (
-            CountEvent::Counted { idx, user_correct },
+            CountEvent::Counted { idx, user_correct, content: input.content },
             OwnedVars { count: fmt(value), idx, next: fmt(next) },
             input.config.last_counter_role_id,
             None,
         ),
         Verdict::Completed { value, reached, restart, user_correct, .. } => (
-            CountEvent::Counted { idx: reached, user_correct },
+            CountEvent::Counted {
+                idx: reached,
+                user_correct,
+                content: input.content,
+            },
             OwnedVars { count: fmt(value), idx: reached, next: fmt(restart) },
             input.config.last_counter_role_id,
             None,
@@ -533,5 +560,15 @@ fn build_plan(input: &PlanInput<'_>) -> Option<Plan> {
         vars,
         sync: input.automation.liveboard || input.automation.position_roles,
         topic: input.config.topic,
+        set_count_guard: match input.verdict {
+            Verdict::Counted { value, idx, .. } => Some((idx, value)),
+            Verdict::Completed { .. }
+            | Verdict::Saved { .. }
+            | Verdict::Failed { .. }
+            | Verdict::WrongStart { .. }
+            | Verdict::Cooldown { .. }
+            | Verdict::Ignored => None,
+        },
+        system: input.system,
     })
 }

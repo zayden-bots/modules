@@ -66,6 +66,10 @@ impl Evaluated {
 }
 
 pub fn evaluate(input: &str) -> Result<Evaluated, MathError> {
+    evaluate_scaled(input, 1)
+}
+
+pub fn evaluate_scaled(input: &str, scale: i64) -> Result<Evaluated, MathError> {
     let input = input.trim();
     if input.len() > MAX_INPUT_BYTES {
         return Err(MathError::TooComplex);
@@ -80,7 +84,11 @@ pub fn evaluate(input: &str) -> Result<Evaluated, MathError> {
         return Err(MathError::TooComplex);
     }
     let expr = parse(&tokens)?;
-    let value = eval(&expr)?.rational()?.to_i64()?;
+    let mut rational = eval(&expr)?.rational()?;
+    if scale != 1 {
+        rational = rational.mul(rational::Rational::integer(i128::from(scale))?)?;
+    }
+    let value = rational.to_i64()?;
     let used_math =
         !matches!(tokens.as_slice(), [Token::Num { form: NumForm::Int(_), .. }]);
     Ok(Evaluated { value, expr: used_math.then_some(Expression(expr)) })

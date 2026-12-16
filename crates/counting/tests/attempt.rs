@@ -181,3 +181,24 @@ fn other_systems() {
         );
     }
 }
+
+#[test]
+fn tenths_and_time_and_base64() {
+    let tenths = |content: &str, talking, math| {
+        want(classify(content, NumberSystem::Tenths, talking, math))
+    };
+    assert_eq!(tenths("0.1+0.2", false, true), val(3, true));
+    assert_eq!(tenths("1.5", false, true), val(15, false));
+    assert_ne!(tenths("1.55", false, true), val(15, false));
+    assert_ne!(tenths("1.55", false, true), val(16, false));
+    assert_eq!(tenths("1.5", false, false), val(15, false));
+    assert_eq!(tenths("1.5 nice", true, true), val(15, false));
+    assert_eq!(
+        want(classify("12:30", NumberSystem::Time, false, true)),
+        val(750, false)
+    );
+    assert_eq!(
+        want(classify("MTMzNw==", NumberSystem::Base64, false, true)),
+        val(1337, false)
+    );
+}
