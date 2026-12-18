@@ -7,6 +7,7 @@ use zayden_app::state::AppState;
 use zayden_core::{
     EventCtx,
     EventKind,
+    Feature,
     HandlerError,
     Module,
     ModuleCtx,
@@ -14,11 +15,12 @@ use zayden_core::{
     OverlapError,
     RegistryBuilder,
     as_i64,
+    feature_tier,
     require,
-    server_tier,
 };
 
 use crate::chat::{Message as ChatMessage, Role, strip_speaker_prefix};
+use crate::factory::{self, Purpose};
 use crate::openai::AiClient;
 use crate::persona::Persona;
 
@@ -84,14 +86,15 @@ impl<'a> ChatParams<'a> {
     const PRO_WORD_LIMIT: u32 = 300;
 
     fn for_tier(app: &'a AppState, tier: Tier) -> Self {
+        let model = factory::model(app, Purpose::Chat(tier));
         match tier {
             Tier::Free => Self {
-                model: &app.ai_model,
+                model,
                 max_tokens: Self::FREE_MAX_TOKENS,
                 word_limit: Self::FREE_WORD_LIMIT,
             },
             Tier::Pro | Tier::Ultra => Self {
-                model: &app.ai_model_pro,
+                model,
                 max_tokens: Self::PRO_MAX_TOKENS,
                 word_limit: Self::PRO_WORD_LIMIT,
             },
@@ -264,16 +267,19 @@ impl AiModule {
             return Ok(());
         }
 
-        let author_tier = app.entitlements.user_tier(message.author.id.get()).await;
-        let server_tier = server_tier(&ctx.http, &app.entitlements, guild_id).await;
-        let tier = author_tier.max(server_tier);
+        let tier = feature_tier(
+            &ctx.http,
+            &app.entitlements,
+            Feature::AiChat,
+            message.author.id,
+            Some(guild_id),
+        )
+        .await;
 
         let params = ChatParams::for_tier(app, tier);
         debug!(
             author_id = %message.author.id,
             %guild_id,
-            author_tier = author_tier.as_str(),
-            server_tier = server_tier.as_str(),
             tier = tier.as_str(),
             model = params.model,
             "generating AI reply"

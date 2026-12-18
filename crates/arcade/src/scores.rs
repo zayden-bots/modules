@@ -1,9 +1,10 @@
 use sqlx::PgPool;
+use zayden_app::parents::ensure_guild;
+use zayden_core::paginate::{self, PAGE_SIZE, Window};
 
 use crate::error::Result;
 use crate::game::Game;
 
-pub const PAGE_SIZE: i64 = 10;
 pub const MAX_PAGE: u32 = 10_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,16 +18,6 @@ pub struct ScoreRow {
 pub struct Page {
     pub rows: Vec<ScoreRow>,
     pub has_next: bool,
-}
-
-pub(crate) async fn ensure_guild(pool: &PgPool, guild_id: i64) -> Result<()> {
-    sqlx::query!(
-        "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT DO NOTHING",
-        guild_id
-    )
-    .execute(pool)
-    .await?;
-    Ok(())
 }
 
 pub async fn award(
@@ -62,8 +53,8 @@ pub async fn page(
     page: u32,
 ) -> Result<Page> {
     let page = page.clamp(1, MAX_PAGE);
-    let offset = i64::from(page - 1) * PAGE_SIZE;
-    let mut rows: Vec<ScoreRow> = sqlx::query!(
+    let window = Window::new(page, PAGE_SIZE);
+    let rows: Vec<ScoreRow> = sqlx::query!(
         r#"SELECT user_id, SUM(score)::bigint AS "score!", MAX(best) AS "best!"
         FROM arcade_scores
         WHERE game = $1 AND ($2::bigint IS NULL OR guild_id = $2)
@@ -72,8 +63,8 @@ pub async fn page(
         LIMIT $3 OFFSET $4"#,
         game.as_str(),
         guild_id,
-        PAGE_SIZE + 1,
-        offset
+        window.fetch_limit(),
+        window.offset()
     )
     .fetch_all(pool)
     .await?
@@ -81,8 +72,7 @@ pub async fn page(
     .map(|row| ScoreRow { user_id: row.user_id, score: row.score, best: row.best })
     .collect();
 
-    let has_next = i64::try_from(rows.len()).is_ok_and(|len| len > PAGE_SIZE);
-    rows.truncate(usize::try_from(PAGE_SIZE).unwrap_or(usize::MAX));
+    let (rows, has_next) = window.split(rows);
     Ok(Page { rows, has_next })
 }
 
@@ -110,6 +100,5 @@ pub async fn rank(
 
 #[must_use]
 pub fn page_of_rank(rank: i64) -> u32 {
-    let page = (rank.max(1) - 1) / PAGE_SIZE + 1;
-    u32::try_from(page).unwrap_or(MAX_PAGE).clamp(1, MAX_PAGE)
+    paginate::page_of_rank(rank.max(1).unsigned_abs(), PAGE_SIZE).clamp(1, MAX_PAGE)
 }

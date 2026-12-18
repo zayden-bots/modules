@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
-use reqwest::Client;
+use reqwest::{Client, header};
 use serde_json::Value;
 use tokio::sync::Mutex;
+use zayden_app::services::scrape;
 
 use crate::error::{MarathonError, Result};
 use crate::parse::html;
@@ -10,8 +11,6 @@ use crate::parse::html;
 const GAME: &str = "marathon";
 const SEED_MAP: &str = "perimeter";
 const MAP_DATA_MARKER: &str = "window.mapData = ";
-const BROWSER_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
-                                   (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
 struct Manifest {
     taxonomy: Arc<Value>,
@@ -90,8 +89,8 @@ impl MapGenie {
         Ok(self
             .client
             .get(url)
-            .header(reqwest::header::USER_AGENT, BROWSER_USER_AGENT)
-            .header(reqwest::header::ACCEPT, "text/html,application/json")
+            .header(header::USER_AGENT, scrape::BROWSER_USER_AGENT)
+            .header(header::ACCEPT, "text/html,application/json")
             .send()
             .await?
             .text()

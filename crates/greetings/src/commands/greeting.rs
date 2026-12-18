@@ -10,12 +10,13 @@ use serenity::all::{
     User,
 };
 use zayden_app::config::GreetingsSettingsRow;
+use zayden_app::entitlement::Feature;
 use zayden_core::{
     InvocationCtx,
+    feature_tier,
     optional_option,
     parse_options,
     parse_subcommand,
-    server_tier,
 };
 
 use crate::attachment;
@@ -33,7 +34,14 @@ async fn check_cooldown(
         return Err(GreetingsError::GuildOnly);
     };
 
-    let tier = server_tier(&cx.ctx.http, &cx.app.entitlements, guild_id).await;
+    let tier = feature_tier(
+        &cx.ctx.http,
+        &cx.app.entitlements,
+        Feature::Greetings,
+        cx.interaction.user.id,
+        Some(guild_id),
+    )
+    .await;
     let limits = config.cooldowns.clamp_to(GreetingsSettingsRow::floors_for(tier));
 
     match COOLDOWNS.check_and_record(guild_id, cx.interaction.user.id, limits) {

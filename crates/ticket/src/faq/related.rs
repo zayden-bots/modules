@@ -1,7 +1,7 @@
 use ai::chat::{Message as ChatMessage, Role};
-use ai::openai::AiClient;
-use secrecy::ExposeSecret;
+use ai::factory::Purpose;
 use serde::Deserialize;
+use zayden_app::entitlement::Tier;
 use zayden_app::state::AppState;
 
 use crate::faq::article::NewArticle;
@@ -99,6 +99,7 @@ pub fn user_prompt(transcript: &str, primary: NewArticle<'_>) -> String {
 
 pub(crate) async fn draft(
     app: &AppState,
+    tier: Tier,
     transcript: &str,
     primary: NewArticle<'_>,
 ) -> Result<Vec<RelatedEntry>, ai::Error> {
@@ -110,11 +111,7 @@ pub(crate) async fn draft(
         ChatMessage::new(Role::User, user_prompt(transcript, primary)),
     ];
 
-    let client = AiClient::new(
-        app.ai_provider_key.expose_secret(),
-        &app.ai_api_endpoint,
-        &app.ai_model_pro,
-    )?;
+    let client = ai::factory::client(app, Purpose::Chat(tier))?;
 
     let mut related: Related = client
         .chat_json(messages, MAX_TOKENS, Some(TEMPERATURE), SCHEMA_NAME, schema())

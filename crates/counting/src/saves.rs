@@ -1,6 +1,7 @@
 use gambling::GamblingManager;
 use serenity::all::UserId;
 use sqlx::PgPool;
+use zayden_app::parents::ensure_guild;
 use zayden_core::as_u64;
 
 use crate::engine::{
@@ -79,12 +80,7 @@ pub async fn donate(pool: &PgPool, guild_id: i64, user_id: i64) -> Result<Donate
         return Err(CountingError::NotEnoughSaves);
     }
 
-    sqlx::query!(
-        "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT DO NOTHING",
-        guild_id
-    )
-    .execute(&mut *tx)
-    .await?;
+    ensure_guild(&mut *tx, guild_id).await?;
     sqlx::query!(
         "INSERT INTO counting_guild_saves (guild_id) VALUES ($1) ON CONFLICT DO NOTHING",
         guild_id
@@ -131,12 +127,7 @@ pub async fn set_cap(pool: &PgPool, guild_id: i64, cap: i64) -> Result<GuildSave
         .ok()
         .filter(|cap| (GUILD_CAP_MIN..=GUILD_CAP_MAX).contains(cap))
         .ok_or(CountingError::InvalidCap)?;
-    sqlx::query!(
-        "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT DO NOTHING",
-        guild_id
-    )
-    .execute(pool)
-    .await?;
+    ensure_guild(pool, guild_id).await?;
     let row = sqlx::query!(
         "INSERT INTO counting_guild_saves (guild_id, cap) VALUES ($1, $2)
         ON CONFLICT (guild_id) DO UPDATE SET

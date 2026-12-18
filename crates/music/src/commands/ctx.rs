@@ -77,6 +77,7 @@ impl<'a> MusicCtx<'a> {
             stay_connected: settings.stay_connected,
             announce: AnnounceConfig::from(settings),
             entitlements: Arc::clone(&self.entitlements),
+            http: Arc::clone(&self.http_owned),
         }
     }
 

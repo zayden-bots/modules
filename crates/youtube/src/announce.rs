@@ -1,12 +1,11 @@
 use std::time::Duration;
 
-use futures::StreamExt;
 use jiff::{SignedDuration, Timestamp};
 use reqwest::Client;
 use sqlx::PgPool;
 use tracing::{debug, error};
 use zayden_core::announce::{allowed_roles, escape, render};
-use zayden_core::{Post, WebhookPool};
+use zayden_core::{Post, WebhookPool, feed};
 
 use crate::error::Result;
 use crate::model::video_url;
@@ -100,7 +99,7 @@ async fn broadcast(
     video: &PendingVideo,
     rows: Vec<YoutubeTarget>,
 ) {
-    futures::stream::iter(rows.into_iter().map(|target| async move {
+    feed::fan_out(rows, CONCURRENCY, |target| async move {
         let YoutubeTarget { row, application_id } = target;
         // The URL alone unfurls into Discord's playable YouTube embed.
         let post = Post::content(message_content(video, &row))
@@ -114,8 +113,6 @@ async fn broadcast(
                 "youtube: failed to post announcement; it is not retried"
             );
         }
-    }))
-    .buffer_unordered(CONCURRENCY)
-    .for_each(|()| async {})
+    })
     .await;
 }

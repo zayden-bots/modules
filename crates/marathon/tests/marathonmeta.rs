@@ -1,6 +1,6 @@
 //! `MarathonMeta` parse tests against live-captured rendered HTML (2026-07-10).
-//! The fixtures are the fully hydrated pages `FlareSolverr` returns, from which
-//! the parsers read the stat grids with `scraper`.
+//! The fixtures are the fully hydrated pages the Cloudflare proxy returns, from
+//! which the parsers read the stat grids with `scraper`.
 
 use std::fs;
 
@@ -60,17 +60,18 @@ fn maps_runner_identity_and_base_stats() {
     assert!(!runner.stats.iter().any(|s| s.name == "MARATHON"));
 }
 
-/// Opt-in: `MARATHONMETA_FLARESOLVERR=http://10.0.3.119:8191/v1 \
+/// Opt-in, needs a Cloudflare proxy (`FlareSolverr`-compatible, e.g. `FlareSolverr`
+/// or `Byparr`): `MARATHONMETA_CF_PROXY=http://10.0.3.119:8191/v1 \
 /// cargo test -p marathon --test marathonmeta -- --ignored`. Proves the live
 /// page's rendered DOM still matches the parser.
 #[tokio::test]
-#[ignore = "hits the live MarathonMeta site through FlareSolverr"]
+#[ignore = "hits the live MarathonMeta site through the Cloudflare proxy"]
 async fn live_weapon_parses_non_empty() {
-    let Ok(flaresolverr) = std::env::var("MARATHONMETA_FLARESOLVERR") else {
-        panic!("set MARATHONMETA_FLARESOLVERR to the FlareSolverr /v1 endpoint");
+    let Ok(cf_proxy) = std::env::var("MARATHONMETA_CF_PROXY") else {
+        panic!("set MARATHONMETA_CF_PROXY to the Cloudflare proxy /v1 endpoint");
     };
     let client = reqwest::Client::new();
-    let marathonmeta = marathon::transport::MarathonMeta::new(client, flaresolverr);
+    let marathonmeta = marathon::transport::MarathonMeta::new(client, cf_proxy);
     let html = marathonmeta.weapon("m77-assault-rifle").await.expect("live fetch");
     let weapon = parse::marathonmeta_html_to_weapon("m77-assault-rifle", &html);
     assert_eq!(weapon.name, "M77 Assault Rifle");

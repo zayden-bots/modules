@@ -2,6 +2,7 @@ use std::fmt::Display;
 
 use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
+use zayden_app::parents::{ensure_guild, ensure_user};
 use zayden_core::as_i64;
 
 pub const NO_REASON: &str = "No reason provided.";
@@ -48,30 +49,11 @@ impl NewInfraction<'_> {
 
         let mut tx = pool.begin().await?;
 
-        sqlx::query!(
-            "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT (id) DO NOTHING",
-            guild_id
-        )
-        .execute(&mut *tx)
-        .await?;
+        ensure_guild(&mut *tx, guild_id).await?;
 
-        sqlx::query!(
-            "INSERT INTO users (id, username) VALUES ($1, $2) \
-             ON CONFLICT (id) DO NOTHING",
-            target_id,
-            self.target_username
-        )
-        .execute(&mut *tx)
-        .await?;
+        ensure_user(&mut *tx, target_id, self.target_username).await?;
 
-        sqlx::query!(
-            "INSERT INTO users (id, username) VALUES ($1, $2) \
-             ON CONFLICT (id) DO NOTHING",
-            moderator_id,
-            self.moderator_username
-        )
-        .execute(&mut *tx)
-        .await?;
+        ensure_user(&mut *tx, moderator_id, self.moderator_username).await?;
 
         sqlx::query!(
             "INSERT INTO infractions

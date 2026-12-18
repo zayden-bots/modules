@@ -3,6 +3,7 @@ use std::sync::Arc;
 use serenity::all::{CreateMessage, GuildId, Http, Mentionable, ThreadId, UserId};
 use tracing::{error, warn};
 use zayden_app::state::AppState;
+use zayden_core::{Feature, feature_tier};
 
 use crate::Result;
 use crate::faq::article::FaqArticle;
@@ -51,10 +52,19 @@ pub(crate) async fn triage_ticket(
     let TicketOpening { thread_id, guild_id, author, title, tags, content, images } =
         opening;
 
+    let tier = feature_tier(
+        http,
+        &app.entitlements,
+        Feature::TicketAi,
+        author,
+        Some(guild_id),
+    )
+    .await;
+
     let screenshots = if images.is_empty() {
         String::new()
     } else {
-        screenshots::read(app, &title, images).await.unwrap_or_else(|e| {
+        screenshots::read(app, tier, &title, images).await.unwrap_or_else(|e| {
             warn!(error = ?e, %thread_id, "faq triage could not read screenshots");
             String::new()
         })
@@ -79,6 +89,7 @@ pub(crate) async fn triage_ticket(
 
     let triage = triage::synthesize(
         app,
+        tier,
         Opening {
             title: &title,
             tags: &tags,

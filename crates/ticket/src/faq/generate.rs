@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use serenity::all::{GuildId, Http, ThreadId};
+use serenity::all::{GuildId, Http, ThreadId, UserId};
 use tracing::{debug, error, info, warn};
+use zayden_app::entitlement::Tier;
 use zayden_app::state::AppState;
-use zayden_core::as_i64;
+use zayden_core::{Feature, as_i64, feature_tier};
 
 use crate::faq::article::{FaqArticle, NewArticle, PRIMARY_POSITION};
 use crate::faq::reconcile::{Outcome, Reconciler, Subject, candidates};
@@ -47,7 +48,16 @@ async fn run(
 
     let transcript = scrub::redact(&transcript);
 
-    let draft = match writer::draft(&app, &transcript).await {
+    let tier = feature_tier(
+        &http,
+        &app.entitlements,
+        Feature::TicketAi,
+        UserId::new(1),
+        Some(guild_id),
+    )
+    .await;
+
+    let draft = match writer::draft(&app, tier, &transcript).await {
         Ok(draft) => draft,
         Err(e) => {
             error!(error = ?e, %thread_id, "faq article synthesis failed");
@@ -63,9 +73,9 @@ async fn run(
     let guild = as_i64(guild_id.get());
     let primary = draft.article.as_new();
 
-    settle(&app, guild, thread_id, PRIMARY_POSITION, primary).await;
+    settle(&app, tier, guild, thread_id, PRIMARY_POSITION, primary).await;
 
-    let entries = match related::draft(&app, &transcript, primary).await {
+    let entries = match related::draft(&app, tier, &transcript, primary).await {
         Ok(entries) => entries,
         Err(e) => {
             warn!(error = ?e, %thread_id, "related faq article synthesis failed");
@@ -79,7 +89,8 @@ async fn run(
         match sifted {
             Ok(article) => {
                 position += 1;
-                settle(&app, guild, thread_id, position, article.as_new()).await;
+                settle(&app, tier, guild, thread_id, position, article.as_new())
+                    .await;
             },
             Err(rejected) => {
                 info!(
@@ -95,12 +106,13 @@ async fn run(
 
 async fn settle(
     app: &AppState,
+    tier: Tier,
     guild: i64,
     thread_id: ThreadId,
     position: i16,
     new: NewArticle<'_>,
 ) {
-    match reconcile(app, guild, thread_id, new).await {
+    match reconcile(app, tier, guild, thread_id, new).await {
         Outcome::Create => publish(app, guild, thread_id, position, new).await,
         Outcome::Unresolved { reason } => {
             info!(%thread_id, reason, "faq reconcile unresolved, publishing new article");
@@ -128,6 +140,7 @@ async fn settle(
 
 async fn reconcile(
     app: &AppState,
+    tier: Tier,
     guild: i64,
     thread_id: ThreadId,
     new: NewArticle<'_>,
@@ -142,7 +155,7 @@ async fn reconcile(
 
     let subject = Subject { article: new, dated: Timestamp::now() };
 
-    let result = match Reconciler::from_app(app) {
+    let result = match Reconciler::from_app(app, tier) {
         Ok(reconciler) => reconciler.reconcile(subject, &existing).await,
         Err(e) => Err(e),
     };

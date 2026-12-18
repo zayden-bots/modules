@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use zayden_app::error::CfProxyError;
 use zayden_core::error::{HandlerError, Respond};
 
 pub type Result<T> = std::result::Result<T, MarathonError>;
@@ -21,8 +22,8 @@ pub enum MarathonError {
     CloudflareChallenge,
     #[error("Mobalytics rejected the request (CSRF).")]
     Csrf,
-    #[error("FlareSolverr error: {0}")]
-    FlareSolverr(String),
+    #[error("Cloudflare proxy error: {0}")]
+    CfProxy(String),
     #[error("failed to parse widget-tree content: {0}")]
     Parse(String),
 
@@ -43,7 +44,7 @@ impl Respond for MarathonError {
             | Self::NotPrivileged => Some(Cow::Owned(self.to_string())),
             Self::CloudflareChallenge
             | Self::Csrf
-            | Self::FlareSolverr(_)
+            | Self::CfProxy(_)
             | Self::Parse(_)
             | Self::Reqwest(_)
             | Self::Serenity(_)
@@ -55,6 +56,18 @@ impl Respond for MarathonError {
 impl From<MarathonError> for HandlerError {
     fn from(e: MarathonError) -> Self {
         Self::from_respond(e)
+    }
+}
+
+impl From<CfProxyError> for MarathonError {
+    fn from(e: CfProxyError) -> Self {
+        match e {
+            CfProxyError::Request(e) => Self::Reqwest(e),
+            CfProxyError::Rejected(message) => Self::CfProxy(message),
+            CfProxyError::MissingSolution => {
+                Self::CfProxy("missing solution".to_string())
+            },
+        }
     }
 }
 

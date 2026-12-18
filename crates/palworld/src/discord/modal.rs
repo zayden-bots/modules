@@ -20,6 +20,10 @@ impl ModuleModal for PalworldUploadModal {
         IdMatch::Exact(Cow::Borrowed("palworld_save_upload"))
     }
 
+    fn module(&self) -> Option<&'static str> {
+        Some("palworld")
+    }
+
     async fn run(&self, cx: &ModalCtx<'_>) -> Result<(), HandlerError> {
         PalworldCommand::upload_submit(cx, &self.client, &cx.app.db).await?;
         Ok(())

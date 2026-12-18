@@ -70,6 +70,10 @@ impl ModuleCommand for PanelCmd {
 
 #[async_trait]
 impl ModuleComponent for PanelCmd {
+    fn module(&self) -> Option<&'static str> {
+        Some("verify")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("verify"))
     }

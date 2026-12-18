@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use ai::chat::{Message as ChatMessage, Role};
-use ai::openai::AiClient;
+use ai::factory::Purpose;
 use futures::future;
 use jellyfin::JellyfinError;
 use jellyfin::runtime::JellyfinRuntime;
@@ -89,12 +89,8 @@ pub async fn facets(app: &AppState, description: &str) -> Result<VibeFacets> {
         return Err(JellyfinError::AiUnavailable.into());
     }
 
-    let client = AiClient::new(
-        app.ai_provider_key.expose_secret(),
-        &app.ai_api_endpoint,
-        &app.ai_model_structured,
-    )
-    .map_err(|e| WatchError::Jellyfin(JellyfinError::Ai(e.to_string())))?;
+    let client = ai::factory::client(app, Purpose::Structured)
+        .map_err(|e| WatchError::Jellyfin(JellyfinError::Ai(e.to_string())))?;
 
     let messages = vec![
         ChatMessage::new(Role::System, SYSTEM_PROMPT),

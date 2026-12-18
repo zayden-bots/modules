@@ -17,7 +17,8 @@ use serenity::all::{
     ResolvedOption,
     ResolvedValue,
 };
-use sqlx::PgPool;
+use zayden_app::config::SettingsStore;
+use zayden_app::config::tables::SuggestionsSettingsRow;
 use zayden_core::{CoreError as ZaydenError, parse_options};
 
 use crate::{Result, SuggestionsError, SuggestionsGuildRow};
@@ -29,7 +30,7 @@ impl FetchSuggestions {
         http: &Http,
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
-        pool: &PgPool,
+        settings: &SettingsStore<SuggestionsSettingsRow>,
     ) -> Result<()> {
         let start_time = time::Instant::now();
 
@@ -39,7 +40,7 @@ impl FetchSuggestions {
 
         let channel_id = match options.remove("channel") {
             Some(ResolvedValue::Channel(channel)) => channel.id().expect_channel(),
-            _ => SuggestionsGuildRow::get(pool, guild_id)
+            _ => SuggestionsGuildRow::get(settings, guild_id)
                 .await?
                 .ok_or(SuggestionsError::MissingSuggesionChannel)?
                 .channel_id()

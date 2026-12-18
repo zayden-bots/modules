@@ -1,3 +1,4 @@
+pub mod blocked;
 pub mod commands;
 pub mod common;
 pub mod components;

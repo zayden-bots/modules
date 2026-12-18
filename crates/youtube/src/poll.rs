@@ -1,12 +1,11 @@
 use reqwest::Client;
 use sqlx::PgPool;
-use tracing::{error, warn};
+use tracing::error;
+use zayden_core::feed;
 
 use crate::api;
 use crate::error::{Result, YoutubeError};
 use crate::store::{self, YoutubeChannelRow};
-
-const FAILURE_ALERT: i32 = 5;
 
 pub async fn poll_channel(
     client: &Client,
@@ -64,14 +63,5 @@ pub async fn on_failure(pool: &PgPool, channel_id: &str, error: &YoutubeError) {
         },
     };
 
-    if failures >= FAILURE_ALERT {
-        error!(
-            error = ?error,
-            channel_id,
-            failures,
-            "youtube: channel has failed to poll repeatedly"
-        );
-    } else {
-        warn!(error = ?error, channel_id, failures, "youtube: channel poll failed");
-    }
+    feed::log_failure("youtube", "channel", channel_id, failures, &error);
 }

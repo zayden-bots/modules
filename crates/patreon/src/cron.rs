@@ -3,7 +3,7 @@ use std::sync::Arc;
 use reqwest::Client;
 use sqlx::PgPool;
 use tracing::{debug, error, info, warn};
-use zayden_core::WorkerJob;
+use zayden_core::{WorkerJob, feed};
 
 use crate::error::{PatreonError, Result};
 use crate::oauth::{self, PatreonApp};
@@ -11,8 +11,6 @@ use crate::store::{self, PatreonCampaignRow, PatreonConnection};
 use crate::{announce, api};
 
 const MAX_PAGES: usize = 25;
-const FAILURE_ALERT: i32 = 5;
-
 pub struct PatreonPollCron;
 
 impl PatreonPollCron {
@@ -184,14 +182,5 @@ async fn on_failure(pool: &PgPool, campaign_id: &str, error: &PatreonError) {
         },
     };
 
-    if failures >= FAILURE_ALERT {
-        error!(
-            error = ?error,
-            campaign_id,
-            failures,
-            "patreon: campaign has failed to poll repeatedly"
-        );
-    } else {
-        warn!(error = ?error, campaign_id, failures, "patreon: campaign poll failed");
-    }
+    feed::log_failure("patreon", "campaign", campaign_id, failures, &error);
 }

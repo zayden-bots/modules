@@ -1,6 +1,6 @@
 use ai::chat::{Message as ChatMessage, Role};
-use ai::openai::AiClient;
-use secrecy::ExposeSecret;
+use ai::factory::Purpose;
+use zayden_app::entitlement::Tier;
 use zayden_app::state::AppState;
 
 use crate::faq::render::{PROMPT_LIMIT, truncate};
@@ -19,6 +19,7 @@ Your task is to answer the user's question, using the provided reference article
 
 pub(crate) async fn answer(
     app: &AppState,
+    tier: Tier,
     tuning: AnswerTuning,
     question: &str,
     content: &str,
@@ -33,11 +34,7 @@ pub(crate) async fn answer(
         ChatMessage::new(Role::User, user_prompt),
     ];
 
-    let client = AiClient::new(
-        app.ai_provider_key.expose_secret(),
-        &app.ai_api_endpoint,
-        &app.ai_model_pro,
-    )?;
+    let client = ai::factory::client(app, Purpose::Chat(tier))?;
 
     client.chat(messages, tuning.max_tokens, Some(tuning.temperature)).await
 }

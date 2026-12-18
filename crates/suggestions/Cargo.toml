@@ -16,6 +16,7 @@ native-tls = ["serenity/native_tls_backend"]
 rust-tls = ["serenity/rustls_backend"]
 
 [dependencies]
+zayden-app = { workspace = true }
 zayden-core = { workspace = true }
 
 async-trait = { workspace = true }

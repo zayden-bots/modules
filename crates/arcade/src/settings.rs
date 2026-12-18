@@ -1,11 +1,10 @@
 use std::sync::Arc;
-use std::time::Duration;
 
-use moka::future::Cache;
 use sqlx::PgPool;
+use zayden_app::config::GuildSettings;
+use zayden_app::parents::ensure_guild;
 
 use crate::error::{ArcadeError, Result};
-use crate::scores;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ArcadeConfig {
@@ -33,7 +32,7 @@ pub async fn add_pie_channel(
     guild_id: i64,
     channel_id: i64,
 ) -> Result<Vec<i64>> {
-    scores::ensure_guild(pool, guild_id).await?;
+    ensure_guild(pool, guild_id).await?;
     sqlx::query_scalar!(
         "INSERT INTO arcade_settings (guild_id, pie_channel_ids) VALUES ($1, ARRAY[$2::bigint])
         ON CONFLICT (guild_id) DO UPDATE SET pie_channel_ids =
@@ -71,7 +70,7 @@ pub async fn set_pie_rate(pool: &PgPool, guild_id: i64, rate: i64) -> Result<()>
         .ok()
         .filter(|rate| (0..=100).contains(rate))
         .ok_or(ArcadeError::InvalidRate)?;
-    scores::ensure_guild(pool, guild_id).await?;
+    ensure_guild(pool, guild_id).await?;
     sqlx::query!(
         "INSERT INTO arcade_settings (guild_id, pie_rate) VALUES ($1, $2)
         ON CONFLICT (guild_id) DO UPDATE SET pie_rate = EXCLUDED.pie_rate",
@@ -84,18 +83,13 @@ pub async fn set_pie_rate(pool: &PgPool, guild_id: i64, rate: i64) -> Result<()>
 }
 
 pub struct ConfigCache {
-    cache: Cache<i64, Arc<ArcadeConfig>>,
+    cache: GuildSettings<i64, Arc<ArcadeConfig>>,
 }
 
 impl ConfigCache {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cache: Cache::builder()
-                .max_capacity(10_000)
-                .time_to_live(Duration::from_secs(60))
-                .build(),
-        }
+        Self { cache: GuildSettings::new(10_000) }
     }
 
     pub async fn get(

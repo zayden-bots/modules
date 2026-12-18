@@ -1,5 +1,6 @@
 use serenity::all::ApplicationId;
 use sqlx::PgPool;
+use zayden_app::parents::ensure_guild;
 use zayden_core::as_u64;
 
 #[derive(Debug, Clone, Copy)]
@@ -23,12 +24,7 @@ pub async fn upsert(
     guild_id: i64,
     channel_id: i64,
 ) -> sqlx::Result<()> {
-    sqlx::query!(
-        "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT (id) DO NOTHING",
-        guild_id
-    )
-    .execute(pool)
-    .await?;
+    ensure_guild(pool, guild_id).await?;
 
     sqlx::query!(
         r#"

@@ -173,6 +173,10 @@ impl ModuleModal for CreateTicketModal {
         IdMatch::Exact(Cow::Borrowed("create_ticket"))
     }
 
+    fn module(&self) -> Option<&'static str> {
+        Some("ticket")
+    }
+
     async fn run(&self, cx: &ModalCtx<'_>) -> Result<(), HandlerError> {
         TicketModal::run(&cx.ctx.http, cx.interaction, &cx.app, cx.me).await?;
         Ok(())

@@ -3,8 +3,14 @@ use std::sync::Arc;
 
 use serenity::all::{EditInteractionResponse, ResolvedOption, ResolvedValue};
 use zayden_app::config::{Genre, RadioStation, radio};
-use zayden_app::entitlement::{EntitlementScope, Tier};
-use zayden_core::{parse_options, parse_subcommand, required_option};
+use zayden_app::entitlement::Tier;
+use zayden_core::{
+    Feature,
+    feature_tier,
+    parse_options,
+    parse_subcommand,
+    required_option,
+};
 
 use super::MusicCtx;
 use crate::error::{MusicError, Result};
@@ -34,16 +40,16 @@ async fn require_tier(ctx: &MusicCtx<'_>) -> Result<()> {
         return Ok(());
     }
 
-    let scope = EntitlementScope::UserInGuild(
-        ctx.interaction.user.id.get(),
-        ctx.guild_id.get(),
-    );
+    let tier = feature_tier(
+        ctx.http,
+        &ctx.entitlements,
+        Feature::Music,
+        ctx.interaction.user.id,
+        Some(ctx.guild_id),
+    )
+    .await;
 
-    if ctx.entitlements.allows(scope, RADIO_TIER).await {
-        Ok(())
-    } else {
-        Err(MusicError::PremiumRequired)
-    }
+    if tier >= RADIO_TIER { Ok(()) } else { Err(MusicError::PremiumRequired) }
 }
 
 async fn play(

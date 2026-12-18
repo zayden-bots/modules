@@ -1,5 +1,7 @@
 use serenity::all::{ChannelId, GuildId};
-use sqlx::{FromRow, PgPool};
+use sqlx::FromRow;
+use zayden_app::config::SettingsStore;
+use zayden_app::config::tables::SuggestionsSettingsRow;
 use zayden_core::{as_i64, as_u64};
 
 use crate::ReviewThresholds;
@@ -29,22 +31,16 @@ impl SuggestionsGuildRow {
         self.review_channel_id.map(|id| ChannelId::new(as_u64(id)))
     }
 
-    pub async fn get(pool: &PgPool, id: GuildId) -> sqlx::Result<Option<Self>> {
-        sqlx::query_as!(
-            Self,
-            r#"
-            SELECT
-                guild_id AS id,
-                suggestions_channel_id,
-                review_channel_id,
-                promote_threshold,
-                demote_threshold
-            FROM suggestions_settings
-            WHERE guild_id = $1
-            "#,
-            as_i64(id.get())
-        )
-        .fetch_optional(pool)
-        .await
+    pub async fn get(
+        settings: &SettingsStore<SuggestionsSettingsRow>,
+        id: GuildId,
+    ) -> sqlx::Result<Option<Self>> {
+        Ok(settings.try_get(as_i64(id.get())).await?.map(|row| Self {
+            id: row.guild_id,
+            suggestions_channel_id: row.suggestions_channel_id,
+            review_channel_id: row.review_channel_id,
+            promote_threshold: row.promote_threshold,
+            demote_threshold: row.demote_threshold,
+        }))
     }
 }

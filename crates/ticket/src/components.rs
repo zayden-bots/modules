@@ -14,7 +14,9 @@ use serenity::all::{
     GenericInteractionChannel,
     Http,
     InteractionGuildThread,
+    Member,
     MessageFlags,
+    UserId,
 };
 use zayden_app::state::AppState;
 use zayden_core::{CoreError as ZaydenError, StaffLevel, as_i64, is_staff};
@@ -68,6 +70,13 @@ impl TicketComponent {
                 .ok_or(TicketError::NotInSupportChannel)?;
         let support_channel_id =
             row.channel_id().ok_or(TicketError::NotInSupportChannel)?;
+        if thread.parent_id != support_channel_id {
+            return Err(TicketError::NotInSupportChannel);
+        }
+
+        let member = interaction.member.as_deref();
+        let opener = ThreadActivity::op_id(&app.db, thread.id).await?;
+        Self::authorize_actor(interaction.user.id, member, opener, &row)?;
 
         ThreadActivity::pause(&app.db, thread.id).await?;
 
@@ -192,7 +201,23 @@ impl TicketComponent {
                 .await?
                 .ok_or(TicketError::NotInSupportChannel)?;
 
-        let (roles, manage) = interaction.member.as_ref().map_or_else(
+        Self::authorize_actor(
+            interaction.user.id,
+            interaction.member.as_deref(),
+            Some(activity.op()),
+            &row,
+        )?;
+
+        Ok((thread, row, activity))
+    }
+
+    fn authorize_actor(
+        actor: UserId,
+        member: Option<&Member>,
+        opener: Option<UserId>,
+        row: &TicketGuildRow,
+    ) -> Result<()> {
+        let (roles, manage) = member.map_or_else(
             || (Vec::new(), false),
             |member| {
                 (
@@ -202,17 +227,11 @@ impl TicketComponent {
             },
         );
 
-        if !may_act(
-            interaction.user.id,
-            Some(activity.op()),
-            &roles,
-            row.role_ids(),
-            manage,
-        ) {
-            return Err(TicketError::NotTicketParticipant);
+        if may_act(actor, opener, &roles, row.role_ids(), manage) {
+            Ok(())
+        } else {
+            Err(TicketError::NotTicketParticipant)
         }
-
-        Ok((thread, row, activity))
     }
 
     pub async fn support_faq(

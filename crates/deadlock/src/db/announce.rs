@@ -1,5 +1,6 @@
 use serenity::all::{ApplicationId, ChannelId};
 use sqlx::PgPool;
+use zayden_app::parents::ensure_guild;
 use zayden_core::as_u64;
 
 #[derive(Debug, Clone)]
@@ -40,12 +41,7 @@ impl PatchAnnounceRow {
         message: Option<&str>,
         include_news: bool,
     ) -> sqlx::Result<()> {
-        sqlx::query!(
-            "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT (id) DO NOTHING",
-            guild_id
-        )
-        .execute(pool)
-        .await?;
+        ensure_guild(pool, guild_id).await?;
 
         sqlx::query!(
             r#"

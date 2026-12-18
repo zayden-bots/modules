@@ -1,10 +1,10 @@
 use std::fmt::Write as _;
 
 use ai::chat::{Message as ChatMessage, Role};
-use ai::openai::AiClient;
-use secrecy::ExposeSecret;
+use ai::factory::Purpose;
 use serde::Deserialize;
 use serenity::all::{Colour, CreateEmbed, CreateEmbedFooter};
+use zayden_app::entitlement::Tier;
 use zayden_app::state::AppState;
 use zayden_core::limits::embed::FIELD_VALUE as MAX_FIELD_VALUE;
 
@@ -209,6 +209,7 @@ fn note(article: &NewArticle<'_>) -> serde_json::Value {
 
 pub(crate) async fn synthesize(
     app: &AppState,
+    tier: Tier,
     opening: Opening<'_>,
     candidates: &[FaqHit],
     notes: &[NewArticle<'_>],
@@ -223,11 +224,7 @@ pub(crate) async fn synthesize(
         ChatMessage::new(Role::User, user_prompt(opening, candidates, notes)),
     ];
 
-    let client = AiClient::new(
-        app.ai_provider_key.expose_secret(),
-        &app.ai_api_endpoint,
-        &app.ai_model_pro,
-    )?;
+    let client = ai::factory::client(app, Purpose::Chat(tier))?;
 
     client
         .chat_json(messages, MAX_TOKENS, Some(TEMPERATURE), SCHEMA_NAME, schema())

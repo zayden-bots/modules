@@ -4,10 +4,11 @@ mod prompt;
 
 use std::collections::BTreeSet;
 
+use ai::factory::Purpose;
 use ai::openai::AiClient;
 use jiff::Timestamp;
-use secrecy::ExposeSecret;
 use sqlx::PgPool;
+use zayden_app::entitlement::Tier;
 use zayden_app::state::AppState;
 
 use crate::faq::article::{FaqArticle, NewArticle};
@@ -121,13 +122,12 @@ impl Reconciler {
         self
     }
 
-    pub fn from_app(app: &AppState) -> Result<Self, ai::Error> {
-        Self::new(
-            app.ai_provider_key.expose_secret(),
-            &app.ai_api_endpoint,
-            &app.ai_model_structured,
-            &app.ai_model_pro,
-        )
+    pub fn from_app(app: &AppState, writer_tier: Tier) -> Result<Self, ai::Error> {
+        Ok(Self {
+            judge: ai::factory::client(app, Purpose::Structured)?,
+            writer: ai::factory::client(app, Purpose::Chat(writer_tier))?,
+            context: None,
+        })
     }
 
     pub async fn reconcile(

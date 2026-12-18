@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use reqwest::{Client, RequestBuilder, StatusCode};
+use reqwest::{Client, RequestBuilder};
 use serde_json::Value;
 use zayden_core::{RetryBudget, retry};
 
@@ -24,14 +24,7 @@ pub const NEWS_TIMEOUT: Duration = Duration::from_secs(10);
 pub const NEWS_RETRY: RetryBudget = RetryBudget::new(3, Duration::from_millis(500));
 
 pub(crate) fn is_transient(error: &MarathonError) -> bool {
-    let MarathonError::Reqwest(error) = error else { return false };
-
-    error.is_timeout()
-        || error.is_connect()
-        || error.is_request()
-        || error.status().is_some_and(|status| {
-            status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS
-        })
+    matches!(error, MarathonError::Reqwest(error) if zayden_core::reqwest_is_transient(error))
 }
 
 async fn fetch_json<F>(build: F) -> Result<Value>

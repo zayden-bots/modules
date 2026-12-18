@@ -1,6 +1,7 @@
 use std::str::FromStr;
 
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::PgPool;
+use zayden_app::parents::ensure_guild;
 
 use crate::error::{PartyError, Result};
 use crate::kind::PromptKind;
@@ -124,7 +125,7 @@ pub async fn add(
     let columns = prompt::trivia_columns(new.trivia.as_ref())?;
 
     let mut tx = pool.begin().await?;
-    ensure_guild(&mut tx, guild_id).await?;
+    ensure_guild(&mut *tx, guild_id).await?;
 
     let count = sqlx::query_scalar!(
         r#"SELECT count(*) AS "count!" FROM party_prompts WHERE guild_id = $1 AND rating = $2"#,
@@ -188,7 +189,7 @@ pub async fn replace(
     let columns = prompt::trivia_columns(new.trivia.as_ref())?;
 
     let mut tx = pool.begin().await?;
-    ensure_guild(&mut tx, guild_id).await?;
+    ensure_guild(&mut *tx, guild_id).await?;
 
     let row = sqlx::query!(
         "INSERT INTO party_prompts (guild_id, replaces_id, kind, rating, body, choices, answer, accepted, author_id, review)
@@ -243,7 +244,7 @@ pub async fn set_hidden(
 
     if hidden {
         let mut tx = pool.begin().await?;
-        ensure_guild(&mut tx, guild_id).await?;
+        ensure_guild(&mut *tx, guild_id).await?;
         sqlx::query!(
             "INSERT INTO party_prompt_hidden (guild_id, prompt_id)
             VALUES ($1, $2) ON CONFLICT DO NOTHING",
@@ -390,17 +391,4 @@ pub async fn list(
             })
         })
         .collect()
-}
-
-async fn ensure_guild(
-    tx: &mut Transaction<'_, Postgres>,
-    guild_id: i64,
-) -> Result<()> {
-    sqlx::query!(
-        "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT DO NOTHING",
-        guild_id
-    )
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
 }

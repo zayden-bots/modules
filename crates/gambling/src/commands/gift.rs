@@ -75,9 +75,10 @@ impl GiftManager {
 
         let claim = sqlx::query!(
             "INSERT INTO gambling (user_id, gift)
-            VALUES ($1, CURRENT_DATE)
-            ON CONFLICT (user_id) DO UPDATE SET gift = CURRENT_DATE
-            WHERE gambling.gift < CURRENT_DATE",
+            VALUES ($1, (now() AT TIME ZONE 'UTC')::date)
+            ON CONFLICT (user_id) DO UPDATE
+            SET gift = (now() AT TIME ZONE 'UTC')::date
+            WHERE gambling.gift < (now() AT TIME ZONE 'UTC')::date",
             as_i64(sender.get())
         )
         .execute(&mut *tx)

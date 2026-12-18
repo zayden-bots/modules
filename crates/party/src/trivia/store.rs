@@ -1,5 +1,6 @@
 use jiff::Timestamp;
 use sqlx::PgPool;
+use zayden_app::parents::ensure_guild;
 
 use super::{
     Answer,
@@ -12,7 +13,6 @@ use super::{
 };
 use crate::error::{PartyError, Result, RoundError};
 use crate::prompt::{self, Trivia};
-use crate::settings;
 
 struct RoundRow {
     id: i64,
@@ -68,7 +68,7 @@ pub async fn create_session(
     validate_reveal_secs(reveal_secs)?;
 
     let mut tx = pool.begin().await?;
-    settings::ensure_guild(&mut tx, guild_id).await?;
+    ensure_guild(&mut *tx, guild_id).await?;
 
     let id = sqlx::query_scalar!(
         "INSERT INTO party_trivia_sessions

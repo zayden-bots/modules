@@ -2,6 +2,7 @@ use jiff::{Span, Timestamp};
 use jiff_sqlx::Timestamp as SqlxTimestamp;
 use serenity::all::{GenericChannelId, GuildId, MessageId, UserId};
 use sqlx::PgPool;
+use zayden_app::parents::ensure_user;
 use zayden_core::as_i64;
 
 pub const ROUND_TTL_MINUTES: i64 = 5;
@@ -28,14 +29,7 @@ impl NewRound<'_> {
     pub async fn open(self, pool: &PgPool) -> sqlx::Result<i64> {
         let discord_id = as_i64(self.started_by.get());
 
-        sqlx::query!(
-            "INSERT INTO users (id, username) VALUES ($1, $2) \
-             ON CONFLICT (id) DO NOTHING",
-            discord_id,
-            self.started_by_name
-        )
-        .execute(pool)
-        .await?;
+        ensure_user(pool, discord_id, self.started_by_name).await?;
 
         let expires_at = Timestamp::now() + Span::new().minutes(ROUND_TTL_MINUTES);
 
@@ -116,14 +110,7 @@ impl RoundRow {
     ) -> sqlx::Result<Option<String>> {
         let discord_id = as_i64(user_id.get());
 
-        sqlx::query!(
-            "INSERT INTO users (id, username) VALUES ($1, $2) \
-             ON CONFLICT (id) DO NOTHING",
-            discord_id,
-            username
-        )
-        .execute(pool)
-        .await?;
+        ensure_user(pool, discord_id, username).await?;
 
         sqlx::query_scalar!(
             r#"

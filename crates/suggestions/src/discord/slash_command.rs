@@ -22,7 +22,7 @@ impl ModuleCommand for FetchSuggestionsCmd {
             &cx.ctx.http,
             cx.interaction,
             cx.interaction.data.options(),
-            &cx.app.db,
+            &cx.app.settings.suggestions,
         )
         .await?;
         Ok(())

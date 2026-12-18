@@ -3,6 +3,7 @@ use jiff_sqlx::{Timestamp as SqlxTimestamp, ToSqlx as _};
 use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::events::Channel;
+use zayden_app::parents;
 use zayden_core::{as_i64, as_u64};
 
 use crate::error::{HostingError, Result};
@@ -78,25 +79,13 @@ pub async fn ensure_user(
     user_id: UserId,
     username: &str,
 ) -> Result<()> {
-    sqlx::query!(
-        "INSERT INTO users (id, username) VALUES ($1, $2) \
-         ON CONFLICT (id) DO NOTHING",
-        as_i64(user_id.get()),
-        username
-    )
-    .execute(pool)
-    .await?;
+    parents::ensure_user(pool, as_i64(user_id.get()), username).await?;
 
     Ok(())
 }
 
 pub async fn ensure_guild(pool: &PgPool, guild_id: GuildId) -> Result<()> {
-    sqlx::query!(
-        "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT (id) DO NOTHING",
-        as_i64(guild_id.get())
-    )
-    .execute(pool)
-    .await?;
+    parents::ensure_guild(pool, as_i64(guild_id.get())).await?;
 
     Ok(())
 }

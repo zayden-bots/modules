@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use serenity::all::{
-    ButtonStyle,
     Colour,
     CreateComponent,
     CreateEmbed,
@@ -11,11 +10,11 @@ use serenity::all::{
     UserId,
 };
 use sqlx::PgPool;
-use zayden_core::{button, button_row};
+use zayden_core::paginate::{Nav, PAGE_SIZE, Window, nav_row};
 
 use crate::custom_id::{CountingId, LbNav};
 use crate::error::Result;
-use crate::leaderboard::{Board, MAX_PAGE, PAGE_SIZE, Period};
+use crate::leaderboard::{Board, MAX_PAGE, Period};
 use crate::state::CountingState;
 
 const NAME_CHARS: usize = 32;
@@ -80,11 +79,12 @@ pub async fn global_page(
     page: u32,
 ) -> Result<GlobalPage> {
     let page = page.clamp(1, MAX_PAGE);
-    let offset = i64::from(page - 1) * PAGE_SIZE;
-    let limit = PAGE_SIZE + 1;
+    let window = Window::new(page, PAGE_SIZE);
+    let offset = window.offset();
+    let limit = window.fetch_limit();
     let month = period == Period::Month;
 
-    let mut rows: Vec<GlobalRow> = match (board, period) {
+    let rows: Vec<GlobalRow> = match (board, period) {
         (Board::Users, Period::All) => sqlx::query!(
             r#"SELECT user_id AS "id!", 0::bigint AS "guild_id!", SUM(ranked)::bigint AS "value!"
             FROM counting_user_stats
@@ -212,8 +212,7 @@ pub async fn global_page(
         .collect(),
     };
 
-    let has_next = i64::try_from(rows.len()).is_ok_and(|len| len > PAGE_SIZE);
-    rows.truncate(usize::try_from(PAGE_SIZE).unwrap_or(usize::MAX));
+    let (rows, has_next) = window.split(rows);
     Ok(GlobalPage { rows, has_next })
 }
 
@@ -315,7 +314,7 @@ pub fn render_global(
         Period::All => "",
         Period::Month => " · This month",
     };
-    let first = u64::from(page_no.saturating_sub(1)) * PAGE_SIZE.unsigned_abs();
+    let first = u64::from(page_no.saturating_sub(1)) * u64::from(PAGE_SIZE);
     let body = lines
         .iter()
         .zip(first + 1..)
@@ -345,11 +344,14 @@ pub fn render_global(
     let id = |page, nav| CountingId::GlobalLeaderboard { board, period, page, nav };
     let prev = id(page_no.saturating_sub(1).max(1), LbNav::Prev);
     let next = id(page_no.saturating_add(1).min(MAX_PAGE), LbNav::Next);
-    let buttons = vec![
-        button(prev, "◀", ButtonStyle::Secondary).disabled(page_no <= 1),
-        button(next, "▶", ButtonStyle::Secondary).disabled(!has_next),
-    ];
-    (embed, vec![button_row(buttons)])
+    let nav = Nav {
+        prev: prev.to_string(),
+        me: None,
+        next: next.to_string(),
+        page: page_no,
+        has_next,
+    };
+    (embed, vec![CreateComponent::ActionRow(nav_row(nav))])
 }
 
 async fn cached_page(

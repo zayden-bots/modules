@@ -10,8 +10,9 @@ use serenity::all::{
     ResolvedValue,
 };
 use tracing::{error, warn};
+use zayden_app::entitlement::Tier;
 use zayden_app::state::AppState;
-use zayden_core::{as_i64, required_option};
+use zayden_core::{Feature, as_i64, feature_tier, required_option};
 
 use crate::faq::article::FaqArticle;
 use crate::faq::hit::{FaqHit, FaqSource};
@@ -37,9 +38,18 @@ impl Ticket {
             .map_err(|e| TicketError::Internal(e.to_string()))?
             .ok_or(TicketError::FaqNotConfigured)?;
 
+        let tier = feature_tier(
+            http,
+            &app.entitlements,
+            Feature::TicketAi,
+            interaction.user.id,
+            Some(guild_id),
+        )
+        .await;
+
         let component = match Target::parse(query) {
             Some(target) => selected(app, &context, &target).await,
-            None => searched(app, &context, query, guild_id).await?,
+            None => searched(app, tier, &context, query, guild_id).await?,
         };
 
         interaction
@@ -73,6 +83,7 @@ async fn selected(
 
 async fn searched(
     app: &AppState,
+    tier: Tier,
     context: &FaqContext,
     query: &str,
     guild_id: GuildId,
@@ -105,11 +116,11 @@ async fn searched(
         None => views::results(&context.wiki, &hits),
         Some(hit) => match hit.source {
             FaqSource::Local { id } => match articles.iter().find(|a| a.id == id) {
-                Some(article) => local(app, context, query, article).await,
+                Some(article) => local(app, tier, context, query, article).await,
                 None => views::results(&context.wiki, &hits),
             },
             FaqSource::Wiki => {
-                from_wiki(app, context, query, &hit.path, &hits).await
+                from_wiki(app, tier, context, query, &hit.path, &hits).await
             },
         },
     };
@@ -143,11 +154,12 @@ fn merge(
 
 async fn local(
     app: &AppState,
+    tier: Tier,
     context: &FaqContext,
     query: &str,
     article: &FaqArticle,
 ) -> CreateComponent<'static> {
-    match answer(app, context.tuning, query, &article.content).await {
+    match answer(app, tier, context.tuning, query, &article.content).await {
         Ok(answer) => views::local_answer(article, &answer),
         Err(e) => {
             error!(error = ?e, query, "faq answer failed for a stored article");
@@ -158,6 +170,7 @@ async fn local(
 
 async fn from_wiki(
     app: &AppState,
+    tier: Tier,
     context: &FaqContext,
     query: &str,
     path: &str,
@@ -171,7 +184,7 @@ async fn from_wiki(
     // attribute blocks stripped for Discord are not in its prompt either.
     let content = for_discord(&page.content, &context.wiki);
 
-    match answer(app, context.tuning, query, &content).await {
+    match answer(app, tier, context.tuning, query, &content).await {
         Ok(answer) => views::answer(&context.wiki, &page, &answer),
         Err(e) => {
             error!(error = ?e, query, "faq answer failed for a wiki page");

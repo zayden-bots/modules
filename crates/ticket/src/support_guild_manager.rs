@@ -7,6 +7,7 @@ use zayden_app::config::{
     SupportSettingsRow,
     TicketSettingsRow,
 };
+use zayden_app::parents::ensure_guild;
 use zayden_app::state::AppState;
 use zayden_core::{as_i64, as_u64};
 
@@ -121,12 +122,7 @@ impl SupportRoles {
 
         let mut tx = pool.begin().await?;
 
-        sqlx::query!(
-            "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT (id) DO NOTHING",
-            guild_id
-        )
-        .execute(&mut *tx)
-        .await?;
+        ensure_guild(&mut *tx, guild_id).await?;
 
         let inserted = sqlx::query!(
             "INSERT INTO guild_support_roles (guild_id, role_id) VALUES ($1, $2) \

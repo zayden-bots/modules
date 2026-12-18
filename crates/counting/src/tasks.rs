@@ -1,7 +1,12 @@
 use jiff::{SignedDuration, Timestamp};
-use moka::future::Cache;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use zayden_app::tasks::debounce::{
+    Debounce,
+    bucket_key,
+    ensure_debounced,
+    retry_key,
+};
 use zayden_app::tasks::{NewTask, ScheduledTasks};
 use zayden_core::{after_now, as_i64};
 
@@ -38,22 +43,6 @@ pub struct ChannelPayload {
 #[must_use]
 pub fn fail_role_key(guild_id: u64, user_id: u64, role_id: u64) -> String {
     format!("counting:failrole:{guild_id:016x}:{user_id:016x}:{role_id:016x}")
-}
-
-#[must_use]
-pub fn bucket_key(
-    prefix: &str,
-    channel: i64,
-    now_secs: i64,
-    delay_secs: i64,
-) -> String {
-    let bucket = now_secs.checked_div(delay_secs).unwrap_or(now_secs);
-    format!("{prefix}:{channel:016x}:{bucket:x}")
-}
-
-#[must_use]
-pub fn retry_key(base: &str, attempt: u8) -> String {
-    format!("{base}:r{attempt}")
 }
 
 #[must_use]
@@ -139,45 +128,10 @@ pub async fn retry(
     Ok(true)
 }
 
-struct Debounce {
-    kind: &'static str,
-    prefix: &'static str,
-    delay_secs: i64,
-}
-
 const SYNC_DEBOUNCE: Debounce =
     Debounce { kind: SYNC, prefix: SYNC_PREFIX, delay_secs: SYNC_DELAY_SECS };
 const TOPIC_DEBOUNCE: Debounce =
     Debounce { kind: TOPIC, prefix: TOPIC_PREFIX, delay_secs: TOPIC_DELAY_SECS };
-
-async fn ensure_debounced(
-    pending: &Cache<i64, ()>,
-    pool: &PgPool,
-    application_id: i64,
-    debounce: &Debounce,
-    guild_id: u64,
-    channel_id: u64,
-) -> Result<()> {
-    let channel = as_i64(channel_id);
-    if pending.contains_key(&channel) {
-        return Ok(());
-    }
-    pending.insert(channel, ()).await;
-    let key = bucket_key(
-        debounce.prefix,
-        channel,
-        Timestamp::now().as_second(),
-        debounce.delay_secs,
-    );
-    let payload = ChannelPayload { guild_id, channel_id, attempt: 0 };
-    let run_at = after_now(SignedDuration::from_secs(debounce.delay_secs));
-    let queued =
-        enqueue(pool, application_id, debounce.kind, key, payload, run_at).await;
-    if queued.is_err() {
-        pending.invalidate(&channel).await;
-    }
-    queued
-}
 
 pub async fn ensure_sync(
     state: &CountingState,
@@ -186,15 +140,17 @@ pub async fn ensure_sync(
     guild_id: u64,
     channel_id: u64,
 ) -> Result<()> {
+    let payload = ChannelPayload { guild_id, channel_id, attempt: 0 };
     ensure_debounced(
         &state.sync_pending,
         pool,
         application_id,
         &SYNC_DEBOUNCE,
-        guild_id,
-        channel_id,
+        as_i64(channel_id),
+        payload,
     )
-    .await
+    .await?;
+    Ok(())
 }
 
 pub async fn ensure_topic(
@@ -204,15 +160,17 @@ pub async fn ensure_topic(
     guild_id: u64,
     channel_id: u64,
 ) -> Result<()> {
+    let payload = ChannelPayload { guild_id, channel_id, attempt: 0 };
     ensure_debounced(
         &state.topic_pending,
         pool,
         application_id,
         &TOPIC_DEBOUNCE,
-        guild_id,
-        channel_id,
+        as_i64(channel_id),
+        payload,
     )
-    .await
+    .await?;
+    Ok(())
 }
 
 pub async fn ensure_topic_now(

@@ -17,8 +17,8 @@ use serenity::all::{
     UserId,
 };
 use sqlx::PgPool;
-use zayden_app::entitlement::Tier;
-use zayden_core::{TaskCtx, after_now, as_i64, as_u64, server_tier};
+use zayden_app::entitlement::{Feature, Tier};
+use zayden_core::{TaskCtx, after_now, as_i64, as_u64, feature_tier};
 
 use crate::automation_store::{self, Liveboard};
 use crate::error::{CountingError, Result};
@@ -144,9 +144,14 @@ async fn sync_channel(
         return Ok(());
     }
     let http = &cx.ctx.http;
-    let tier =
-        server_tier(http, &cx.app.entitlements, GuildId::new(payload.guild_id))
-            .await;
+    let tier = feature_tier(
+        http,
+        &cx.app.entitlements,
+        Feature::Counting,
+        cx.me.user_id,
+        Some(GuildId::new(payload.guild_id)),
+    )
+    .await;
     if tier < Tier::Pro {
         return Ok(());
     }

@@ -1,12 +1,60 @@
 use std::borrow::Cow;
 
 use async_trait::async_trait;
+use serenity::all::{
+    CreateInteractionResponse,
+    CreateInteractionResponseMessage,
+    Http,
+    Member,
+};
+use serenity::model::application::{ComponentInteraction, ModalInteraction};
 use zayden_core::ctx::{ComponentCtx, ModalCtx};
 use zayden_core::error::HandlerError;
 use zayden_core::module::{ModuleComponent, ModuleModal};
 use zayden_core::scope::IdMatch;
+use zayden_core::{StaffLevel, is_staff};
 
 use crate::Suggestions;
+
+const DENIED: &str =
+    "You need the Manage Messages permission to review suggestions.";
+const MODULE_ID: &str = "suggestions";
+
+fn may_review(member: Option<&Member>) -> bool {
+    is_staff(member.and_then(|member| member.permissions), StaffLevel::Moderator)
+}
+
+async fn deny_component(
+    http: &Http,
+    interaction: &ComponentInteraction,
+) -> serenity::Result<()> {
+    interaction
+        .create_response(
+            http,
+            CreateInteractionResponse::Message(
+                CreateInteractionResponseMessage::new()
+                    .content(DENIED)
+                    .ephemeral(true),
+            ),
+        )
+        .await
+}
+
+async fn deny_modal(
+    http: &Http,
+    interaction: &ModalInteraction,
+) -> serenity::Result<()> {
+    interaction
+        .create_response(
+            http,
+            CreateInteractionResponse::Message(
+                CreateInteractionResponseMessage::new()
+                    .content(DENIED)
+                    .ephemeral(true),
+            ),
+        )
+        .await
+}
 
 pub(super) struct SuggestionsAccept;
 
@@ -16,7 +64,15 @@ impl ModuleComponent for SuggestionsAccept {
         IdMatch::Exact(Cow::Borrowed("suggestions_accept"))
     }
 
+    fn module(&self) -> Option<&'static str> {
+        Some(MODULE_ID)
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
+        if !may_review(cx.interaction.member.as_deref()) {
+            deny_component(&cx.ctx.http, cx.interaction).await?;
+            return Ok(());
+        }
         Suggestions::components(&cx.ctx.http, cx.interaction, true).await?;
         Ok(())
     }
@@ -30,7 +86,15 @@ impl ModuleComponent for SuggestionsReject {
         IdMatch::Exact(Cow::Borrowed("suggestions_reject"))
     }
 
+    fn module(&self) -> Option<&'static str> {
+        Some(MODULE_ID)
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
+        if !may_review(cx.interaction.member.as_deref()) {
+            deny_component(&cx.ctx.http, cx.interaction).await?;
+            return Ok(());
+        }
         Suggestions::components(&cx.ctx.http, cx.interaction, false).await?;
         Ok(())
     }
@@ -44,7 +108,15 @@ impl ModuleModal for SuggestionsAcceptModal {
         IdMatch::Exact(Cow::Borrowed("suggestions_accept"))
     }
 
+    fn module(&self) -> Option<&'static str> {
+        Some(MODULE_ID)
+    }
+
     async fn run(&self, cx: &ModalCtx<'_>) -> Result<(), HandlerError> {
+        if !may_review(cx.interaction.member.as_deref()) {
+            deny_modal(&cx.ctx.http, cx.interaction).await?;
+            return Ok(());
+        }
         Suggestions::modal(&cx.ctx.http, cx.interaction, true).await?;
         Ok(())
     }
@@ -58,7 +130,15 @@ impl ModuleModal for SuggestionsRejectModal {
         IdMatch::Exact(Cow::Borrowed("suggestions_reject"))
     }
 
+    fn module(&self) -> Option<&'static str> {
+        Some(MODULE_ID)
+    }
+
     async fn run(&self, cx: &ModalCtx<'_>) -> Result<(), HandlerError> {
+        if !may_review(cx.interaction.member.as_deref()) {
+            deny_modal(&cx.ctx.http, cx.interaction).await?;
+            return Ok(());
+        }
         Suggestions::modal(&cx.ctx.http, cx.interaction, false).await?;
         Ok(())
     }

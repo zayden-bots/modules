@@ -2,14 +2,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use moka::future::Cache;
-use reqwest::Client;
+use reqwest::{Client, header};
+use zayden_app::services::scrape;
 
 use crate::error::Result;
 
 const BASE: &str = "https://marathon-guide.com";
 const PAGE_TTL: Duration = Duration::from_hours(8);
-const BROWSER_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
-                                   (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
 pub struct MarathonGuide {
     client: Client,
@@ -54,7 +53,7 @@ impl MarathonGuide {
         let text = self
             .client
             .get(url)
-            .header(reqwest::header::USER_AGENT, BROWSER_USER_AGENT)
+            .header(header::USER_AGENT, scrape::BROWSER_USER_AGENT)
             .send()
             .await?
             .error_for_status()?

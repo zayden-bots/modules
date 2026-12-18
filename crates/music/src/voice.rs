@@ -64,6 +64,7 @@ pub struct SessionRequest {
     pub stay_connected: bool,
     pub announce: AnnounceConfig,
     pub entitlements: Arc<EntitlementService>,
+    pub http: Arc<Http>,
 }
 
 pub async fn ensure_session(
@@ -99,6 +100,7 @@ pub async fn ensure_session(
                 music: Arc::clone(music),
                 songbird: Arc::clone(songbird),
                 entitlements: Arc::clone(&request.entitlements),
+                http: Arc::clone(&request.http),
                 auto_disconnect_secs: request.auto_disconnect_secs,
                 stay_connected: request.stay_connected,
             },

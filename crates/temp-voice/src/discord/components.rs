@@ -16,6 +16,10 @@ pub(super) struct VoiceClaim {
 
 #[async_trait]
 impl ModuleComponent for VoiceClaim {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::CLAIM))
     }
@@ -39,6 +43,10 @@ pub(super) struct VoiceDelete {
 
 #[async_trait]
 impl ModuleComponent for VoiceDelete {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::DELETE))
     }
@@ -62,6 +70,10 @@ pub(super) struct VoiceRename {
 
 #[async_trait]
 impl ModuleComponent for VoiceRename {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::RENAME))
     }
@@ -85,6 +97,10 @@ pub(super) struct VoiceLimit {
 
 #[async_trait]
 impl ModuleComponent for VoiceLimit {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::LIMIT))
     }
@@ -108,6 +124,10 @@ pub(super) struct VoiceBitrate {
 
 #[async_trait]
 impl ModuleComponent for VoiceBitrate {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::BITRATE))
     }
@@ -131,6 +151,10 @@ pub(super) struct VoicePassword {
 
 #[async_trait]
 impl ModuleComponent for VoicePassword {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::PASSWORD))
     }
@@ -154,6 +178,10 @@ pub(super) struct VoicePrivacy {
 
 #[async_trait]
 impl ModuleComponent for VoicePrivacy {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::PRIVACY))
     }
@@ -177,6 +205,10 @@ pub(super) struct VoiceRegion {
 
 #[async_trait]
 impl ModuleComponent for VoiceRegion {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::REGION))
     }
@@ -200,6 +232,10 @@ pub(super) struct VoiceTransfer {
 
 #[async_trait]
 impl ModuleComponent for VoiceTransfer {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::TRANSFER))
     }
@@ -223,6 +259,10 @@ pub(super) struct VoiceTrust {
 
 #[async_trait]
 impl ModuleComponent for VoiceTrust {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::TRUST))
     }
@@ -246,6 +286,10 @@ pub(super) struct VoiceKick {
 
 #[async_trait]
 impl ModuleComponent for VoiceKick {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::KICK))
     }
@@ -269,6 +313,10 @@ pub(super) struct VoicePrivacyMenu {
 
 #[async_trait]
 impl ModuleComponent for VoicePrivacyMenu {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::PRIVACY_MENU))
     }
@@ -292,6 +340,10 @@ pub(super) struct VoiceRegionMenu {
 
 #[async_trait]
 impl ModuleComponent for VoiceRegionMenu {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::REGION_MENU))
     }
@@ -315,6 +367,10 @@ pub(super) struct VoiceTransferMenu {
 
 #[async_trait]
 impl ModuleComponent for VoiceTransferMenu {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::TRANSFER_MENU))
     }
@@ -338,6 +394,10 @@ pub(super) struct VoiceTrustMenu {
 
 #[async_trait]
 impl ModuleComponent for VoiceTrustMenu {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::TRUST_MENU))
     }
@@ -361,6 +421,10 @@ pub(super) struct VoiceKickMenu {
 
 #[async_trait]
 impl ModuleComponent for VoiceKickMenu {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::KICK_MENU))
     }
@@ -384,6 +448,10 @@ pub(super) struct VoiceRenameModal {
 
 #[async_trait]
 impl ModuleModal for VoiceRenameModal {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::RENAME))
     }
@@ -407,6 +475,10 @@ pub(super) struct VoiceLimitModal {
 
 #[async_trait]
 impl ModuleModal for VoiceLimitModal {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::LIMIT))
     }
@@ -430,6 +502,10 @@ pub(super) struct VoiceBitrateModal {
 
 #[async_trait]
 impl ModuleModal for VoiceBitrateModal {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::BITRATE))
     }
@@ -453,6 +529,10 @@ pub(super) struct VoicePasswordModal {
 
 #[async_trait]
 impl ModuleModal for VoicePasswordModal {
+    fn module(&self) -> Option<&'static str> {
+        Some("temp_voice")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::PASSWORD))
     }

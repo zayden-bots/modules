@@ -23,7 +23,6 @@ regex = { workspace = true, features = ["std"] }
 reqwest = { workspace = true, features = ["rustls", "http2", "json", "query"] }
 scraper = { workspace = true }
 secrecy = { workspace = true }
-serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true, features = ["std"] }
 serenity = { workspace = true, features = [
     "rustls_backend",
@@ -34,13 +33,13 @@ sqlx = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
+zayden-app = { workspace = true }
 
 [dev-dependencies]
 criterion = { workspace = true }
 schema = { workspace = true }
 sqlx = { workspace = true, features = ["migrate"] }
 tokio = { workspace = true, features = ["macros", "rt", "net", "io-util"] }
-zayden-app = { workspace = true }
 
 [[bench]]
 name = "merge"

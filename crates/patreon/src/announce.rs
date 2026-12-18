@@ -1,10 +1,9 @@
-use futures::StreamExt;
 use jiff::{SignedDuration, Timestamp};
 use reqwest::Client;
 use sqlx::PgPool;
 use tracing::{error, info, warn};
 use zayden_core::announce::allowed_roles;
-use zayden_core::{Post, WebhookPool};
+use zayden_core::{Post, WebhookPool, feed};
 
 use crate::error::Result;
 use crate::store::{self, PatreonAnnounceRow, PatreonTarget, PendingPost};
@@ -104,7 +103,7 @@ async fn broadcast(
 ) {
     let component = embeds::post_component(post);
 
-    futures::stream::iter(rows.into_iter().map(|target| {
+    feed::fan_out(rows, CONCURRENCY, |target| {
         let component = component.clone();
         async move {
             let PatreonTarget { row, application_id } = target;
@@ -133,8 +132,6 @@ async fn broadcast(
                 ),
             }
         }
-    }))
-    .buffer_unordered(CONCURRENCY)
-    .for_each(|()| async {})
+    })
     .await;
 }

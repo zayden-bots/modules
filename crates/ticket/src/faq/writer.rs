@@ -1,7 +1,7 @@
 use ai::chat::{Message as ChatMessage, Role};
-use ai::openai::AiClient;
-use secrecy::ExposeSecret;
+use ai::factory::Purpose;
 use serde::Deserialize;
+use zayden_app::entitlement::Tier;
 use zayden_app::state::AppState;
 
 use crate::faq::article::NewArticle;
@@ -159,6 +159,7 @@ fn schema() -> serde_json::Value {
 
 pub(crate) async fn draft(
     app: &AppState,
+    tier: Tier,
     transcript: &str,
 ) -> Result<Draft, ai::Error> {
     let messages = vec![
@@ -169,11 +170,7 @@ pub(crate) async fn draft(
         ChatMessage::new(Role::User, format!("Ticket transcript:\n{transcript}")),
     ];
 
-    let client = AiClient::new(
-        app.ai_provider_key.expose_secret(),
-        &app.ai_api_endpoint,
-        &app.ai_model_pro,
-    )?;
+    let client = ai::factory::client(app, Purpose::Chat(tier))?;
 
     let mut draft: Draft = client
         .chat_json(messages, MAX_TOKENS, Some(TEMPERATURE), SCHEMA_NAME, schema())

@@ -11,20 +11,20 @@ pub struct PalDetails {
 
 pub struct PalDb {
     client: Client,
-    flaresolverr_url: Option<String>,
+    cf_proxy_url: Option<String>,
 }
 
 impl PalDb {
     #[must_use]
-    pub const fn new(client: Client, flaresolverr_url: Option<String>) -> Self {
-        Self { client, flaresolverr_url }
+    pub const fn new(client: Client, cf_proxy_url: Option<String>) -> Self {
+        Self { client, cf_proxy_url }
     }
 
     pub async fn pal_details(&self, name: &str) -> PalDetails {
         let slug = name.replace(' ', "_");
         let url = format!("https://paldb.cc/en/{slug}");
         let Ok(html) =
-            fetch_html(&self.client, self.flaresolverr_url.as_deref(), &url).await
+            fetch_html(&self.client, self.cf_proxy_url.as_deref(), &url).await
         else {
             return PalDetails::default();
         };

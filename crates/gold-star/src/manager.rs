@@ -1,6 +1,7 @@
 use jiff_sqlx::{Timestamp, ToSqlx};
 use serenity::all::UserId;
 use sqlx::{FromRow, PgPool};
+use zayden_app::parents::ensure_user;
 
 use crate::GoldStarError;
 
@@ -57,14 +58,7 @@ impl GoldStarRow {
 
         let mut tx = pool.begin().await?;
 
-        sqlx::query!(
-            "INSERT INTO users (id, username) VALUES ($1, $2) \
-             ON CONFLICT (id) DO NOTHING",
-            author_id,
-            author_name
-        )
-        .execute(&mut *tx)
-        .await?;
+        ensure_user(&mut *tx, author_id, author_name).await?;
 
         sqlx::query!(
             "INSERT INTO gold_stars (id, last_free_star) VALUES ($1, to_timestamp(0)) \
@@ -113,14 +107,7 @@ impl GoldStarRow {
             }
         }
 
-        sqlx::query!(
-            "INSERT INTO users (id, username) VALUES ($1, $2) \
-             ON CONFLICT (id) DO NOTHING",
-            target_id,
-            target_name
-        )
-        .execute(&mut *tx)
-        .await?;
+        ensure_user(&mut *tx, target_id, target_name).await?;
 
         let target = sqlx::query!(
             r#"INSERT INTO gold_stars (id, number_of_stars, received_stars, last_free_star)

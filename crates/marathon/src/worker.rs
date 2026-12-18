@@ -9,7 +9,7 @@ use crate::cron::{MarathonAnnounceCron, MarathonNewsCron};
 pub(crate) fn client_from_config(cx: &WorkerModuleCtx<'_>) -> Arc<MarathonClient> {
     Arc::new(MarathonClient::new(
         cx.app.http.clone(),
-        cx.config.flaresolverr_url.clone(),
+        cx.config.cf_proxy_url.clone(),
     ))
 }
 

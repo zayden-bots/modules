@@ -1,9 +1,9 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use jiff::civil::Date;
-use moka::future::Cache;
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::PgPool;
+use zayden_app::config::GuildSettings;
+use zayden_app::parents::ensure_guild;
 
 use crate::error::{PartyError, Result};
 use crate::kind::PromptKind;
@@ -303,7 +303,7 @@ pub async fn set_disabled_kinds(
         .collect();
 
     let mut tx = pool.begin().await?;
-    ensure_guild(&mut tx, guild_id).await?;
+    ensure_guild(&mut *tx, guild_id).await?;
 
     sqlx::query!(
         "INSERT INTO party_settings (guild_id, application_id, disabled_kinds)
@@ -339,7 +339,7 @@ pub async fn set_qotd(
     }
 
     let mut tx = pool.begin().await?;
-    ensure_guild(&mut tx, guild_id).await?;
+    ensure_guild(&mut *tx, guild_id).await?;
 
     sqlx::query!(
         "INSERT INTO party_settings (guild_id, application_id, qotd_channel_id, qotd_hour_utc)
@@ -359,32 +359,14 @@ pub async fn set_qotd(
     Ok(())
 }
 
-pub(crate) async fn ensure_guild(
-    tx: &mut Transaction<'_, Postgres>,
-    guild_id: i64,
-) -> Result<()> {
-    sqlx::query!(
-        "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT DO NOTHING",
-        guild_id
-    )
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
-}
-
 pub struct SettingsCache {
-    cache: Cache<(i64, i64), Arc<PartySettings>>,
+    cache: GuildSettings<(i64, i64), Arc<PartySettings>>,
 }
 
 impl SettingsCache {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cache: Cache::builder()
-                .max_capacity(10_000)
-                .time_to_live(Duration::from_secs(60))
-                .build(),
-        }
+        Self { cache: GuildSettings::new(10_000) }
     }
 
     pub async fn get(

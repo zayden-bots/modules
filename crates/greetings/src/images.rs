@@ -1,5 +1,6 @@
 use serenity::all::GuildId;
 use sqlx::PgPool;
+use zayden_app::parents::ensure_guild;
 use zayden_core::as_i64;
 
 use crate::error::{GreetingsError, Result};
@@ -47,12 +48,7 @@ impl GreetingImage {
 
         let mut tx = pool.begin().await?;
 
-        sqlx::query!(
-            "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT (id) DO NOTHING",
-            guild_id
-        )
-        .execute(&mut *tx)
-        .await?;
+        ensure_guild(&mut *tx, guild_id).await?;
 
         sqlx::query!("SELECT id FROM guilds WHERE id = $1 FOR UPDATE", guild_id)
             .fetch_one(&mut *tx)

@@ -5,11 +5,10 @@ use counting::tasks::{
     SYNC_DELAY_SECS,
     SYNC_PREFIX,
     TOPIC,
-    bucket_key,
     continuation_key,
     retry_delay,
-    retry_key,
 };
+use zayden_app::tasks::debounce::{bucket_key, retry_key};
 
 #[test]
 fn kinds_include_sync_and_topic() {

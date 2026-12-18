@@ -1,6 +1,7 @@
 use serenity::all::{AutoArchiveDuration, CreateThread, Http, Message, MessageType};
-use sqlx::PgPool;
 use tracing::debug;
+use zayden_app::config::SettingsStore;
+use zayden_app::config::tables::SuggestionsSettingsRow;
 
 use crate::layout::thread_name;
 use crate::{Result, Suggestions, SuggestionsGuildRow};
@@ -9,7 +10,7 @@ impl Suggestions {
     pub async fn message(
         http: &Http,
         message: &Message,
-        pool: &PgPool,
+        settings: &SettingsStore<SuggestionsSettingsRow>,
     ) -> Result<()> {
         let Some(guild_id) = message.guild_id else {
             return Ok(());
@@ -24,7 +25,7 @@ impl Suggestions {
             return Ok(());
         }
 
-        let Some(configured) = SuggestionsGuildRow::get(pool, guild_id)
+        let Some(configured) = SuggestionsGuildRow::get(settings, guild_id)
             .await?
             .and_then(|row| row.channel_id())
         else {

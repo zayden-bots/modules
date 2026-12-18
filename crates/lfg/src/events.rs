@@ -11,6 +11,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tracing::{debug, error};
+use zayden_app::state::AppState;
 use zayden_core::{Identity, serenity_to_jiff};
 
 use crate::modals::create::GuildRow;
@@ -32,10 +33,12 @@ pub async fn thread_delete(
 pub async fn guild_create(
     ctx: &Context,
     guild: &Guild,
-    pool: &PgPool,
+    app: &AppState,
     me: Identity,
 ) -> Result<()> {
-    let Ok(Some(guild_row)) = GuildRow::get(pool, guild.id).await else {
+    let pool = &app.db;
+
+    let Ok(Some(guild_row)) = GuildRow::get(app, guild.id).await else {
         debug!("guild not configured for LFG");
         return Ok(());
     };

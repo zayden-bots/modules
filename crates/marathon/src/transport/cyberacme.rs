@@ -1,11 +1,10 @@
-use reqwest::Client;
+use reqwest::{Client, header};
 use serde_json::Value;
+use zayden_app::services::scrape;
 
 use crate::error::{MarathonError, Result};
 
 const API: &str = "https://cyberacme.org/api";
-const BROWSER_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
-                                   (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
 const PAGE_SIZE: u32 = 500;
 
@@ -69,8 +68,8 @@ impl CyberAcme {
         let envelope: Value = self
             .client
             .get(url)
-            .header(reqwest::header::USER_AGENT, BROWSER_USER_AGENT)
-            .header(reqwest::header::ACCEPT, "application/json")
+            .header(header::USER_AGENT, scrape::BROWSER_USER_AGENT)
+            .header(header::ACCEPT, "application/json")
             .send()
             .await?
             .json()

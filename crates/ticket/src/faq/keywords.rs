@@ -1,8 +1,7 @@
 use std::fmt::Write as _;
 
 use ai::chat::{Message as ChatMessage, Role};
-use ai::openai::AiClient;
-use secrecy::ExposeSecret;
+use ai::factory::Purpose;
 use serde::Deserialize;
 use zayden_app::state::AppState;
 
@@ -70,11 +69,7 @@ pub(crate) async fn extract(
         ChatMessage::new(Role::User, content),
     ];
 
-    let client = AiClient::new(
-        app.ai_provider_key.expose_secret(),
-        &app.ai_api_endpoint,
-        &app.ai_model_structured,
-    )?;
+    let client = ai::factory::client(app, Purpose::Structured)?;
 
     let extraction: KeywordExtraction = client
         .chat_json(messages, MAX_TOKENS, Some(TEMPERATURE), SCHEMA_NAME, schema())

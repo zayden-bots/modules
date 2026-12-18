@@ -8,6 +8,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
+use zayden_core::paginate::{PAGE_SIZE, page_of_rank};
 use zayden_core::{RuntimeState, as_i64};
 
 use crate::common::leaderboard::{get_row_number, get_rows};
@@ -118,7 +119,10 @@ impl Leaderboard {
                 )
                 .await?
                 .unwrap_or(0);
-                page_number = row_num / 10 + 1;
+                page_number = i64::from(page_of_rank(
+                    u64::try_from(row_num).unwrap_or(0),
+                    PAGE_SIZE,
+                ));
             },
             "next" => {
                 page_number += 1;

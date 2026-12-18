@@ -12,6 +12,10 @@ pub(super) struct UnlinkConfirm;
 
 #[async_trait]
 impl ModuleComponent for UnlinkConfirm {
+    fn module(&self) -> Option<&'static str> {
+        Some("accounts")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed(UNLINK_CONFIRM_PREFIX))
     }
@@ -26,6 +30,10 @@ pub(super) struct UnlinkCancel;
 
 #[async_trait]
 impl ModuleComponent for UnlinkCancel {
+    fn module(&self) -> Option<&'static str> {
+        Some("accounts")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(UNLINK_CANCEL_ID))
     }

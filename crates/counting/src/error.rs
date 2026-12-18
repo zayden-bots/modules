@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use zayden_app::error::TaskError;
 use zayden_core::error::{HandlerError, Respond};
 
 pub type Result<T, E = CountingError> = std::result::Result<T, E>;
@@ -230,6 +231,15 @@ impl Respond for CountingError {
             | Self::SaveBoughtToday
             | Self::PersonalSavesFull
             | Self::PositionRoleLimit => Some(Cow::Owned(self.to_string())),
+        }
+    }
+}
+
+impl From<TaskError> for CountingError {
+    fn from(e: TaskError) -> Self {
+        match e {
+            TaskError::Sqlx(e) => Self::Database(e),
+            TaskError::Json(e) => Self::Json(e),
         }
     }
 }

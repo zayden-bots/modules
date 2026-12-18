@@ -95,7 +95,7 @@ fn dedups_repeated_markers() {
 /// Opt-in live check:
 /// `cargo test -p marathon --test metaforge -- --ignored`.
 /// The Supabase gateway is Cloudflare-fronted but not challenge-gated, so this
-/// needs no `FlareSolverr`.
+/// needs no Cloudflare proxy.
 #[tokio::test]
 #[ignore = "hits the live MetaForge Supabase gateway"]
 async fn live_markers_parse_non_empty() {

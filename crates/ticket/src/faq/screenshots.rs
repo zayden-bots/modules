@@ -1,7 +1,7 @@
 use ai::chat::{Message as ChatMessage, Role};
-use ai::openai::AiClient;
-use secrecy::ExposeSecret;
+use ai::factory::Purpose;
 use serenity::all::Attachment;
+use zayden_app::entitlement::Tier;
 use zayden_app::state::AppState;
 
 const SYSTEM_PROMPT: &str = "You read the images attached to a support ticket \
@@ -54,6 +54,7 @@ pub fn urls(attachments: &[Attachment]) -> Vec<String> {
 
 pub(crate) async fn read(
     app: &AppState,
+    tier: Tier,
     title: &str,
     images: Vec<String>,
 ) -> Result<String, ai::Error> {
@@ -62,11 +63,7 @@ pub(crate) async fn read(
         ChatMessage::with_images(format!("Ticket title: {title}"), images),
     ];
 
-    let client = AiClient::new(
-        app.ai_provider_key.expose_secret(),
-        &app.ai_api_endpoint,
-        &app.ai_model_pro,
-    )?;
+    let client = ai::factory::client(app, Purpose::Chat(tier))?;
 
     let text = client.chat(messages, MAX_TOKENS, Some(TEMPERATURE)).await?;
 

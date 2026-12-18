@@ -12,14 +12,14 @@ use crate::error::{MarathonError, Result};
 
 pub struct Mobalytics {
     client: Client,
-    flaresolverr_url: String,
+    cf_proxy_url: String,
     clearance: Mutex<Option<Clearance>>,
 }
 
 impl Mobalytics {
     #[must_use]
-    pub fn new(client: Client, flaresolverr_url: String) -> Self {
-        Self { client, flaresolverr_url, clearance: Mutex::new(None) }
+    pub fn new(client: Client, cf_proxy_url: String) -> Self {
+        Self { client, cf_proxy_url, clearance: Mutex::new(None) }
     }
 
     pub async fn fetch_document(&self, slug: &str) -> Result<Value> {
@@ -60,7 +60,7 @@ impl Mobalytics {
         prefix: &str,
     ) -> Result<Vec<String>> {
         let clearance =
-            clearance::ensure(&self.client, &self.flaresolverr_url, &self.clearance)
+            clearance::ensure(&self.client, &self.cf_proxy_url, &self.clearance)
                 .await?;
         let html = self
             .get_raw(&format!("https://mobalytics.gg/marathon/{path}"), &clearance)
@@ -70,7 +70,7 @@ impl Mobalytics {
 
     async fn get_with_clearance(&self, url: &str) -> Result<String> {
         let clearance =
-            clearance::ensure(&self.client, &self.flaresolverr_url, &self.clearance)
+            clearance::ensure(&self.client, &self.cf_proxy_url, &self.clearance)
                 .await?;
         let html = self.get_raw(url, &clearance).await?;
         if preloaded_state::contains_preloaded_state(&html) {
@@ -78,7 +78,7 @@ impl Mobalytics {
         }
 
         let fresh =
-            clearance::mint(&self.client, &self.flaresolverr_url, &self.clearance)
+            clearance::mint(&self.client, &self.cf_proxy_url, &self.clearance)
                 .await?;
         let html = self.get_raw(url, &fresh).await?;
         if !preloaded_state::contains_preloaded_state(&html) {

@@ -1,8 +1,9 @@
 use sqlx::PgPool;
+use zayden_app::parents::ensure_guild;
 
 use super::validate_reveal_secs;
 use crate::error::{PartyError, Result};
-use crate::settings::{self, TriviaSettings};
+use crate::settings::TriviaSettings;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tier {
@@ -55,7 +56,7 @@ pub async fn save(
     }
 
     let mut tx = pool.begin().await?;
-    settings::ensure_guild(&mut tx, guild_id).await?;
+    ensure_guild(&mut *tx, guild_id).await?;
     lock_guild(&mut tx, guild_id).await?;
 
     let tier_roles = sqlx::query_scalar!(
@@ -137,7 +138,7 @@ pub async fn add_tier(
     reject_everyone(guild_id, Some(tier.role_id))?;
 
     let mut tx = pool.begin().await?;
-    settings::ensure_guild(&mut tx, guild_id).await?;
+    ensure_guild(&mut *tx, guild_id).await?;
     lock_guild(&mut tx, guild_id).await?;
 
     let period_roles = sqlx::query!(

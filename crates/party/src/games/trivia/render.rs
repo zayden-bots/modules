@@ -1,4 +1,5 @@
 use serenity::all::{ButtonStyle, CreateComponent, CreateEmbed, CreateEmbedFooter};
+use zayden_core::paginate::{Nav, nav_row};
 use zayden_core::{as_u64, button, button_row, escape_markdown, mentions};
 
 use crate::custom_id::PartyId;
@@ -189,21 +190,15 @@ pub(crate) fn render_board(
     )
     .description(description(&lines))
     .footer(CreateEmbedFooter::new(format!("Page {}", page_no + 1)));
-    let buttons = vec![
-        button(
-            PartyId::TriviaBoard { period, page: page_no.saturating_sub(1) },
-            "◀",
-            ButtonStyle::Secondary,
-        )
-        .disabled(page_no == 0),
-        button(
-            PartyId::TriviaBoard { period, page: page_no + 1 },
-            "▶",
-            ButtonStyle::Secondary,
-        )
-        .disabled(!page.has_next),
-    ];
-    (embed, vec![button_row(buttons)])
+    let nav = nav_row(Nav {
+        prev: PartyId::TriviaBoard { period, page: page_no.saturating_sub(1) }
+            .to_string(),
+        me: None,
+        next: PartyId::TriviaBoard { period, page: page_no + 1 }.to_string(),
+        page: page_no + 1,
+        has_next: page.has_next,
+    });
+    (embed, vec![CreateComponent::ActionRow(nav)])
 }
 
 fn review_embed(round: &Round, sample: &str) -> CreateEmbed<'static> {

@@ -20,6 +20,7 @@ use serenity::all::{
 };
 use serenity::constants::{EMBED_MAX_LENGTH, MESSAGE_CODE_LIMIT};
 use sqlx::PgPool;
+use zayden_app::parents::ensure_guild;
 use zayden_core::error::CoreError;
 use zayden_core::limits::embed::{
     DESCRIPTION as MAX_DESCRIPTION,
@@ -274,12 +275,7 @@ async fn config(
         None => None,
     };
 
-    sqlx::query!(
-        "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT (id) DO NOTHING",
-        as_i64(guild_id.get()),
-    )
-    .execute(pool)
-    .await?;
+    ensure_guild(pool, as_i64(guild_id.get())).await?;
 
     sqlx::query!(
         "INSERT INTO guild_rules (guild_id, channel_id, title, description, colour)
@@ -318,12 +314,7 @@ async fn add(
 
     let mut tx = pool.begin().await?;
 
-    sqlx::query!(
-        "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT (id) DO NOTHING",
-        guild_id,
-    )
-    .execute(&mut *tx)
-    .await?;
+    ensure_guild(&mut *tx, guild_id).await?;
 
     sqlx::query!(
         "INSERT INTO guild_rules (guild_id) VALUES ($1) ON CONFLICT DO NOTHING",

@@ -1,9 +1,9 @@
 use std::sync::Arc;
-use std::time::Duration;
 
-use moka::future::Cache;
 use serenity::secrets::SecretString;
 use sqlx::PgPool;
+use zayden_app::config::GuildSettings;
+use zayden_app::parents::ensure_guild;
 
 use crate::error::{CountingError, Result};
 use crate::holders;
@@ -219,12 +219,7 @@ pub async fn add_channel(
     pro: bool,
 ) -> Result<Added> {
     let mut tx = pool.begin().await?;
-    sqlx::query!(
-        "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT DO NOTHING",
-        guild_id
-    )
-    .execute(&mut *tx)
-    .await?;
+    ensure_guild(&mut *tx, guild_id).await?;
     sqlx::query!("SELECT id FROM guilds WHERE id = $1 FOR NO KEY UPDATE", guild_id)
         .fetch_one(&mut *tx)
         .await?;
@@ -738,18 +733,13 @@ pub async fn drop_broken_webhook(
 }
 
 pub struct ConfigCache {
-    cache: Cache<i64, Option<Arc<ChannelConfig>>>,
+    cache: GuildSettings<i64, Option<Arc<ChannelConfig>>>,
 }
 
 impl ConfigCache {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cache: Cache::builder()
-                .max_capacity(50_000)
-                .time_to_live(Duration::from_secs(60))
-                .build(),
-        }
+        Self { cache: GuildSettings::new(50_000) }
     }
 
     pub async fn get(

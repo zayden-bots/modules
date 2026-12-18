@@ -65,17 +65,18 @@ fn maps_faction_identity() {
     assert_eq!(faction.priority_contracts, Vec::<marathon::model::Contract>::new());
 }
 
-/// Opt-in: `TAUCETI_FLARESOLVERR=http://10.0.3.119:8191/v1 \
+/// Opt-in, needs a Cloudflare proxy (`FlareSolverr`-compatible, e.g. `FlareSolverr`
+/// or `Byparr`): `TAUCETI_CF_PROXY=http://10.0.3.119:8191/v1 \
 /// cargo test -p marathon --test tauceti -- --ignored`. Proves the live page's
 /// React Flight schema still matches the parser.
 #[tokio::test]
-#[ignore = "hits the live TauCeti site through FlareSolverr"]
+#[ignore = "hits the live TauCeti site through the Cloudflare proxy"]
 async fn live_weapon_parses_non_empty() {
-    let Ok(flaresolverr) = std::env::var("TAUCETI_FLARESOLVERR") else {
-        panic!("set TAUCETI_FLARESOLVERR to the FlareSolverr /v1 endpoint");
+    let Ok(cf_proxy) = std::env::var("TAUCETI_CF_PROXY") else {
+        panic!("set TAUCETI_CF_PROXY to the Cloudflare proxy /v1 endpoint");
     };
     let client = reqwest::Client::new();
-    let tauceti = marathon::transport::TauCeti::new(client, flaresolverr);
+    let tauceti = marathon::transport::TauCeti::new(client, cf_proxy);
     let item = tauceti.weapon("m77-assault-rifle").await.expect("live fetch");
     let weapon = parse::tauceti_item_to_weapon("m77-assault-rifle", &item);
     assert_eq!(weapon.name, "M77 Assault Rifle");

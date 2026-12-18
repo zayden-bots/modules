@@ -11,7 +11,7 @@ use serenity::all::{
 use sqlx::PgPool;
 use tracing::warn;
 use zayden_app::entitlement::EntitlementService;
-use zayden_core::{Identity, parse_modal_components};
+use zayden_core::{Feature, Identity, feature_tier, parse_modal_components};
 
 use crate::error::{HostingError, Result};
 use crate::modal::{self, NAME_FIELD, PLAN_FIELD};
@@ -45,7 +45,7 @@ pub async fn spec_submitted(
     let plan = Plan::from_key(plan_key)?;
 
     let owner = interaction.user.id;
-    let tier = entitlements.user_tier(owner.get()).await;
+    let tier = feature_tier(http, entitlements, Feature::Hosting, owner, None).await;
     let price = pricing::price_cents(plan, tier);
 
     commands::check_capacity(runtime, pool, owner, tier, plan).await?;

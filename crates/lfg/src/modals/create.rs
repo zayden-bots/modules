@@ -14,9 +14,9 @@ use serenity::all::{
     ModalInteraction,
     RoleId,
 };
-use sqlx::PgPool;
 use sqlx::prelude::FromRow;
 use tracing::{error, warn};
+use zayden_app::state::AppState;
 use zayden_core::limits::embed::FIELD_VALUE as MAX_FIELD_VALUE;
 use zayden_core::{Identity, UserTimezone, as_u64, parse_modal_components};
 
@@ -54,9 +54,10 @@ impl Create {
     pub async fn run(
         ctx: &Context,
         interaction: &ModalInteraction,
-        pool: &PgPool,
+        app: &AppState,
         me: Identity,
     ) -> Result<()> {
+        let pool = &app.db;
         let guild_id = interaction.guild_id.ok_or(LfgError::MissingGuildId)?;
 
         let mut inputs =
@@ -110,7 +111,7 @@ impl Create {
         let row = DefaultTemplate::main_row();
 
         let lfg_guild =
-            GuildRow::get(pool, guild_id).await?.ok_or(LfgError::MissingSetup)?;
+            GuildRow::get(app, guild_id).await?.ok_or(LfgError::MissingSetup)?;
 
         let channel = match lfg_guild.channel_id() {
             Some(id) => id.to_guild_channel(&ctx.http, Some(guild_id)).await?,

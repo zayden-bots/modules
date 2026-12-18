@@ -1,4 +1,5 @@
 use sqlx::PgPool;
+use zayden_app::parents::ensure_guild;
 
 pub async fn share_summaries(
     pool: &PgPool,
@@ -26,12 +27,7 @@ pub async fn set_share_summaries(
     discord_id: i64,
     enabled: bool,
 ) -> sqlx::Result<()> {
-    sqlx::query!(
-        "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT (id) DO NOTHING",
-        guild_id
-    )
-    .execute(pool)
-    .await?;
+    ensure_guild(pool, guild_id).await?;
 
     sqlx::query!(
         r#"
@@ -94,12 +90,7 @@ pub async fn set_squad(
     discord_id: i64,
     enabled: bool,
 ) -> sqlx::Result<()> {
-    sqlx::query!(
-        "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT (id) DO NOTHING",
-        guild_id
-    )
-    .execute(pool)
-    .await?;
+    ensure_guild(pool, guild_id).await?;
 
     sqlx::query!(
         r#"

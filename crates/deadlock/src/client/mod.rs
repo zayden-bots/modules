@@ -22,6 +22,7 @@ use deadlock_api::model::{
 use moka::future::Cache;
 use secrecy::{ExposeSecret, SecretString};
 use sqlx::PgPool;
+use zayden_app::services::scrape;
 
 use crate::error::Result;
 
@@ -85,7 +86,7 @@ fn l1_cache<T>(ttl: Duration, max_capacity: u64) -> Cache<String, Fetched<T>>
 where
     T: Send + Sync + 'static,
 {
-    Cache::builder().time_to_live(ttl).max_capacity(max_capacity).build()
+    scrape::ttl_cache(ttl, max_capacity)
 }
 
 pub struct DeadlockApi {

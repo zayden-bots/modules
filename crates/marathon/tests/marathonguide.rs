@@ -180,7 +180,7 @@ fn faction_tolerates_a_missing_sub_page() {
 
 /// Opt-in live check:
 /// `cargo test -p marathon --test marathonguide -- --ignored`.
-/// Marathon Guide has no Cloudflare gate, so this needs no `FlareSolverr`.
+/// Marathon Guide has no Cloudflare gate, so this needs no Cloudflare proxy.
 #[tokio::test]
 #[ignore = "hits the live Marathon Guide site"]
 async fn live_weapon_and_runner_parse_non_empty() {

@@ -44,7 +44,7 @@ impl PalworldModule {
 
         let client = Arc::new(PalworldClient::new(
             cx.app.http.clone(),
-            cx.config.flaresolverr_url.clone(),
+            cx.config.cf_proxy_url.clone(),
             cx.config.palworld_paldex_url.clone(),
             cx.config.palworld_palcalc_url.clone(),
             cx.config.palworld_save_dir.clone(),

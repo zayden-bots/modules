@@ -1,6 +1,7 @@
 use jiff_sqlx::{Timestamp, ToSqlx};
 use serenity::all::{ApplicationId, ChannelId};
 use sqlx::PgPool;
+use zayden_app::parents::ensure_guild;
 use zayden_core::as_u64;
 
 use crate::error::Result;
@@ -230,12 +231,7 @@ impl YoutubeConnection {
     ) -> Result<String> {
         let mut tx = pool.begin().await?;
 
-        sqlx::query!(
-            "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT (id) DO NOTHING",
-            guild_id
-        )
-        .execute(&mut *tx)
-        .await?;
+        ensure_guild(&mut *tx, guild_id).await?;
 
         let secret = sqlx::query_scalar!(
             r#"

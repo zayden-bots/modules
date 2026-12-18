@@ -17,10 +17,10 @@ use serenity::all::{
     ModalInteraction,
 };
 use sqlx::PgPool;
-use zayden_app::entitlement::Tier;
+use zayden_app::entitlement::{Feature, Tier};
 use zayden_app::state::AppState;
 use zayden_core::ctx::ModalCtx;
-use zayden_core::{InvocationCtx, as_i64};
+use zayden_core::{InvocationCtx, as_i64, feature_tier};
 
 use crate::client::PalworldClient;
 use crate::error::{PalworldError, Result};
@@ -35,7 +35,14 @@ const FILE_TYPES: &[Cow<'static, str>] = &[Cow::Borrowed(".sav")];
 
 pub(super) async fn open_modal(cx: &InvocationCtx<'_>, pool: &PgPool) -> Result<()> {
     let discord_id = as_i64(cx.interaction.user.id.get());
-    let tier = cx.app.entitlements.user_tier(cx.interaction.user.id.get()).await;
+    let tier = feature_tier(
+        &cx.ctx.http,
+        &cx.app.entitlements,
+        Feature::PalworldUpload,
+        cx.interaction.user.id,
+        cx.interaction.guild_id,
+    )
+    .await;
     let quota = UploadQuota::for_tier(tier);
 
     if let Some(upload) = SaveUpload::select(pool, discord_id).await?
@@ -84,7 +91,14 @@ pub(super) async fn submit(
 ) -> Result<()> {
     cx.interaction.defer_ephemeral(&cx.ctx.http).await?;
     let discord_id = as_i64(cx.interaction.user.id.get());
-    let tier = cx.app.entitlements.user_tier(cx.interaction.user.id.get()).await;
+    let tier = feature_tier(
+        &cx.ctx.http,
+        &cx.app.entitlements,
+        Feature::PalworldUpload,
+        cx.interaction.user.id,
+        cx.interaction.guild_id,
+    )
+    .await;
     let quota = UploadQuota::for_tier(tier);
 
     if let Some(upload) = SaveUpload::select(pool, discord_id).await?

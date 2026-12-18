@@ -1,6 +1,8 @@
 use std::fmt;
 use std::str::FromStr;
 
+use zayden_core::paginate;
+
 use crate::error::CountingError;
 use crate::leaderboard::{Board, MAX_PAGE, Period};
 
@@ -65,12 +67,6 @@ fn parse_hex(s: &str, width: usize) -> Option<u64> {
     if valid { u64::from_str_radix(s, 16).ok() } else { None }
 }
 
-fn parse_page(s: &str) -> Option<u32> {
-    let valid = !s.starts_with('0') && s.bytes().all(|b| b.is_ascii_digit());
-    let page: u32 = if valid { s.parse().ok()? } else { return None };
-    (1..=MAX_PAGE).contains(&page).then_some(page)
-}
-
 fn single_char(s: &str) -> Option<char> {
     let mut chars = s.chars();
     let c = chars.next()?;
@@ -85,7 +81,7 @@ fn parse_parts(parts: &[&str]) -> Option<CountingId> {
                 board: Board::from_code(single_char(board)?)?,
                 period: Period::from_code(single_char(period)?)?,
                 channel_id: parse_hex(channel, 16)?,
-                page: parse_page(page)?,
+                page: paginate::parse_page(page, MAX_PAGE)?,
                 nav,
             })
         },
@@ -94,7 +90,7 @@ fn parse_parts(parts: &[&str]) -> Option<CountingId> {
             Some(CountingId::GlobalLeaderboard {
                 board: Board::from_code(single_char(board)?)?,
                 period: Period::from_code(single_char(period)?)?,
-                page: parse_page(page)?,
+                page: paginate::parse_page(page, MAX_PAGE)?,
                 nav,
             })
         },

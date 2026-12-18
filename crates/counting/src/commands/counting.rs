@@ -10,17 +10,17 @@ use serenity::all::{
     CreateInteractionResponseMessage,
     GenericInteractionChannel,
 };
-use zayden_app::entitlement::Tier;
+use zayden_app::entitlement::{Feature, Tier};
 use zayden_core::{
     ComponentCtx,
     InvocationCtx,
     SubCommandOptions,
     as_i64,
+    feature_tier,
     guild_command,
     optional_option,
     parse_options,
     reply,
-    server_tier,
     update,
 };
 
@@ -499,8 +499,14 @@ pub(super) async fn run(
                 "show" => {
                     let guild_id =
                         cx.interaction.guild_id.ok_or(CountingError::GuildOnly)?;
-                    if server_tier(&cx.ctx.http, &cx.app.entitlements, guild_id)
-                        .await
+                    if feature_tier(
+                        &cx.ctx.http,
+                        &cx.app.entitlements,
+                        Feature::Counting,
+                        cx.interaction.user.id,
+                        Some(guild_id),
+                    )
+                    .await
                         >= Tier::Pro
                     {
                         saves::refill_if_due(pool, guild).await?;

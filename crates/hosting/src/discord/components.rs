@@ -43,6 +43,10 @@ pub(super) struct HostingSpec {
 
 #[async_trait]
 impl ModuleModal for HostingSpec {
+    fn module(&self) -> Option<&'static str> {
+        Some("hosting")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed(MODAL_PREFIX))
     }

@@ -7,13 +7,13 @@ const BASE: &str = "https://marathonmeta.gg";
 
 pub struct MarathonMeta {
     client: Client,
-    flaresolverr_url: String,
+    cf_proxy_url: String,
 }
 
 impl MarathonMeta {
     #[must_use]
-    pub const fn new(client: Client, flaresolverr_url: String) -> Self {
-        Self { client, flaresolverr_url }
+    pub const fn new(client: Client, cf_proxy_url: String) -> Self {
+        Self { client, cf_proxy_url }
     }
 
     pub async fn weapon(&self, slug: &str) -> Result<String> {
@@ -25,6 +25,6 @@ impl MarathonMeta {
     }
 
     async fn rendered(&self, url: &str) -> Result<String> {
-        cloudflare::get_rendered(&self.client, &self.flaresolverr_url, url).await
+        cloudflare::get_rendered(&self.client, &self.cf_proxy_url, url).await
     }
 }

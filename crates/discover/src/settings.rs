@@ -1,5 +1,6 @@
 use jiff::civil::Date;
 use sqlx::PgPool;
+use zayden_app::parents::ensure_guild;
 
 use crate::error::{DiscoverError, Result};
 
@@ -67,16 +68,6 @@ pub async fn get(pool: &PgPool, guild_id: i64) -> Result<DiscoverSettings> {
     .await?;
 
     Ok(row.map_or_else(|| DiscoverSettings::empty(guild_id), DiscoverSettings::from))
-}
-
-async fn ensure_guild(pool: &PgPool, guild_id: i64) -> Result<()> {
-    sqlx::query!(
-        "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT DO NOTHING",
-        guild_id
-    )
-    .execute(pool)
-    .await?;
-    Ok(())
 }
 
 pub async fn set_chess(

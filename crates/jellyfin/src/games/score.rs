@@ -1,5 +1,6 @@
 use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
+use zayden_app::parents::{ensure_guild, ensure_user};
 use zayden_core::as_i64;
 
 pub const POINTS_CORRECT: i32 = 10;
@@ -29,21 +30,9 @@ impl ScoreRow {
         let guild = as_i64(guild_id.get());
         let discord_id = as_i64(user_id.get());
 
-        sqlx::query!(
-            "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT (id) DO NOTHING",
-            guild
-        )
-        .execute(pool)
-        .await?;
+        ensure_guild(pool, guild).await?;
 
-        sqlx::query!(
-            "INSERT INTO users (id, username) VALUES ($1, $2) \
-             ON CONFLICT (id) DO NOTHING",
-            discord_id,
-            username
-        )
-        .execute(pool)
-        .await?;
+        ensure_user(pool, discord_id, username).await?;
 
         let points = if correct { POINTS_CORRECT } else { 0 };
         let hit = i32::from(correct);

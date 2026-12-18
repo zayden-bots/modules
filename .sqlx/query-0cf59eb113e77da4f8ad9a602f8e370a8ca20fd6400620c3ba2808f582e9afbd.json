@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO guild_xp_blocked_channels (guild_id, channel_id)\n        VALUES ($1, $2)\n        ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0cf59eb113e77da4f8ad9a602f8e370a8ca20fd6400620c3ba2808f582e9afbd"
+}

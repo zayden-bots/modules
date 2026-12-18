@@ -2,11 +2,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use serenity::all::{ChannelId, CreateMessage, GuildId, UserId};
+use serenity::all::{ChannelId, CreateMessage, GuildId, Http, UserId};
 use songbird::tracks::PlayMode;
 use songbird::{Event, EventContext, EventHandler, Songbird};
 use tracing::{error, info, warn};
-use zayden_app::entitlement::{EntitlementScope, EntitlementService, Tier};
+use zayden_app::entitlement::{EntitlementService, Tier};
+use zayden_core::{Feature, feature_tier};
 
 use crate::manager::MusicManager;
 use crate::resolve::{next_retry_count, should_reconnect, station_track};
@@ -196,6 +197,7 @@ pub struct InactivityCheck {
     pub music: Arc<MusicManager>,
     pub songbird: Arc<Songbird>,
     pub entitlements: Arc<EntitlementService>,
+    pub http: Arc<Http>,
     pub auto_disconnect_secs: u64,
     pub stay_connected: bool,
 }
@@ -204,12 +206,16 @@ pub struct InactivityCheck {
 impl EventHandler for InactivityCheck {
     async fn act(&self, _ctx: &EventContext<'_>) -> Option<Event> {
         if self.stay_connected {
-            let scope = EntitlementScope::UserInGuild(
-                self.user_id.get(),
-                self.guild_id.get(),
-            );
+            let tier = feature_tier(
+                &self.http,
+                &self.entitlements,
+                Feature::Music,
+                self.user_id,
+                Some(self.guild_id),
+            )
+            .await;
 
-            if self.entitlements.allows(scope, Tier::Pro).await {
+            if tier >= Tier::Pro {
                 return None;
             }
         }

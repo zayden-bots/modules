@@ -4,6 +4,8 @@ use async_trait::async_trait;
 use serenity::all::CreateCommand;
 use zayden_core::{HandlerError, InvocationCtx, ModuleCommand};
 
+use crate::ReactionRoleCommand;
+
 pub(super) struct ReactionRoleCmd;
 
 #[async_trait]
@@ -13,12 +15,17 @@ impl ModuleCommand for ReactionRoleCmd {
     }
 
     fn definition(&self) -> CreateCommand<'static> {
-        crate::ReactionRoleCommand::register()
+        ReactionRoleCommand::register()
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        crate::ReactionRoleCommand::run(&cx.ctx.http, cx.interaction, &cx.app.db)
-            .await?;
+        ReactionRoleCommand::run(
+            &cx.ctx.http,
+            cx.me.user_id,
+            cx.interaction,
+            &cx.app.db,
+        )
+        .await?;
         Ok(())
     }
 }

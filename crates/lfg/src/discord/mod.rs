@@ -21,6 +21,10 @@ struct LfgJoin;
 
 #[async_trait]
 impl ModuleComponent for LfgJoin {
+    fn module(&self) -> Option<&'static str> {
+        Some("lfg")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("lfg_join"))
     }
@@ -35,6 +39,10 @@ struct LfgLeave;
 
 #[async_trait]
 impl ModuleComponent for LfgLeave {
+    fn module(&self) -> Option<&'static str> {
+        Some("lfg")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("lfg_leave"))
     }
@@ -49,6 +57,10 @@ struct LfgAlternative;
 
 #[async_trait]
 impl ModuleComponent for LfgAlternative {
+    fn module(&self) -> Option<&'static str> {
+        Some("lfg")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("lfg_alternative"))
     }
@@ -63,6 +75,10 @@ struct LfgSettings;
 
 #[async_trait]
 impl ModuleComponent for LfgSettings {
+    fn module(&self) -> Option<&'static str> {
+        Some("lfg")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("lfg_settings"))
     }
@@ -77,6 +93,10 @@ struct LfgEditComponent;
 
 #[async_trait]
 impl ModuleComponent for LfgEditComponent {
+    fn module(&self) -> Option<&'static str> {
+        Some("lfg")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("lfg_edit"))
     }
@@ -91,6 +111,10 @@ struct LfgCopy;
 
 #[async_trait]
 impl ModuleComponent for LfgCopy {
+    fn module(&self) -> Option<&'static str> {
+        Some("lfg")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("lfg_copy"))
     }
@@ -105,6 +129,10 @@ struct LfgKick;
 
 #[async_trait]
 impl ModuleComponent for LfgKick {
+    fn module(&self) -> Option<&'static str> {
+        Some("lfg")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("lfg_kick"))
     }
@@ -119,6 +147,10 @@ struct LfgKickMenu;
 
 #[async_trait]
 impl ModuleComponent for LfgKickMenu {
+    fn module(&self) -> Option<&'static str> {
+        Some("lfg")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("lfg_kick_menu"))
     }
@@ -133,6 +165,10 @@ struct LfgDelete;
 
 #[async_trait]
 impl ModuleComponent for LfgDelete {
+    fn module(&self) -> Option<&'static str> {
+        Some("lfg")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("lfg_delete"))
     }
@@ -147,6 +183,10 @@ struct LfgTagsAdd;
 
 #[async_trait]
 impl ModuleComponent for LfgTagsAdd {
+    fn module(&self) -> Option<&'static str> {
+        Some("lfg")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("lfg_tags_add"))
     }
@@ -161,6 +201,10 @@ struct LfgTagsRemove;
 
 #[async_trait]
 impl ModuleComponent for LfgTagsRemove {
+    fn module(&self) -> Option<&'static str> {
+        Some("lfg")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("lfg_tags_remove"))
     }
@@ -179,6 +223,10 @@ struct LfgEditModal;
 
 #[async_trait]
 impl ModuleModal for LfgEditModal {
+    fn module(&self) -> Option<&'static str> {
+        Some("lfg")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("lfg_edit"))
     }
@@ -193,12 +241,16 @@ struct LfgCreateModal;
 
 #[async_trait]
 impl ModuleModal for LfgCreateModal {
+    fn module(&self) -> Option<&'static str> {
+        Some("lfg")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed("lfg_create"))
     }
 
     async fn run(&self, cx: &ModalCtx<'_>) -> Result<(), HandlerError> {
-        Create::run(cx.ctx, cx.interaction, &cx.app.db, cx.me).await?;
+        Create::run(cx.ctx, cx.interaction, &cx.app, cx.me).await?;
         Ok(())
     }
 }
@@ -263,7 +315,7 @@ impl Module for LfgModule {
                 guild: GuildCreateGuild::Available(guild),
                 ..
             } => {
-                events::guild_create(cx.ctx, guild, &cx.app.db, cx.me).await?;
+                events::guild_create(cx.ctx, guild, &cx.app, cx.me).await?;
             },
             FullEvent::ThreadDelete { thread, .. } => {
                 events::thread_delete(&cx.ctx.http, thread, &cx.app.db).await?;

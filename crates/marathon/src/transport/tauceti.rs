@@ -9,13 +9,13 @@ const BASE: &str = "https://tauceti.gg";
 
 pub struct TauCeti {
     client: Client,
-    flaresolverr_url: String,
+    cf_proxy_url: String,
 }
 
 impl TauCeti {
     #[must_use]
-    pub const fn new(client: Client, flaresolverr_url: String) -> Self {
-        Self { client, flaresolverr_url }
+    pub const fn new(client: Client, cf_proxy_url: String) -> Self {
+        Self { client, cf_proxy_url }
     }
 
     pub async fn weapon(&self, slug: &str) -> Result<Value> {
@@ -32,8 +32,7 @@ impl TauCeti {
 
     async fn object(&self, url: &str, slug: &str) -> Result<Value> {
         let rendered =
-            cloudflare::get_rendered(&self.client, &self.flaresolverr_url, url)
-                .await?;
+            cloudflare::get_rendered(&self.client, &self.cf_proxy_url, url).await?;
 
         let flight = html::next_flight(&html::document(&rendered));
         html::flight_object_by_slug(&flight, slug).ok_or_else(|| {

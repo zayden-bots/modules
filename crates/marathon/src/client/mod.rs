@@ -15,6 +15,7 @@ use std::time::Duration;
 use moka::future::Cache;
 use reqwest::Client;
 use tracing::{debug, warn};
+use zayden_app::services::scrape;
 
 use crate::error::{MarathonError, Result};
 use crate::model::{
@@ -64,7 +65,7 @@ where
     K: Hash + Eq + Send + Sync + 'static,
     V: Clone + Send + Sync + 'static,
 {
-    Cache::builder().time_to_live(LONG_TTL).max_capacity(512).build()
+    scrape::ttl_cache(LONG_TTL, 512)
 }
 
 pub struct MarathonClient {
@@ -94,15 +95,15 @@ pub struct MarathonClient {
 
 impl MarathonClient {
     #[must_use]
-    pub fn new(client: Client, flaresolverr_url: Option<String>) -> Self {
-        let tauceti = flaresolverr_url
+    pub fn new(client: Client, cf_proxy_url: Option<String>) -> Self {
+        let tauceti = cf_proxy_url
             .as_ref()
             .map(|url| TauCeti::new(client.clone(), url.clone()));
-        let marathonmeta = flaresolverr_url
+        let marathonmeta = cf_proxy_url
             .as_ref()
             .map(|url| MarathonMeta::new(client.clone(), url.clone()));
         let mobalytics =
-            flaresolverr_url.map(|url| Mobalytics::new(client.clone(), url));
+            cf_proxy_url.map(|url| Mobalytics::new(client.clone(), url));
 
         Self {
             mobalytics,

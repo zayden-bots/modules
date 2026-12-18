@@ -3,6 +3,7 @@ use jiff::Timestamp;
 use jiff_sqlx::Timestamp as SqlxTimestamp;
 use serenity::all::{GenericChannelId, GuildId, MessageId, UserId};
 use sqlx::PgPool;
+use zayden_app::parents::ensure_user;
 use zayden_core::{Identity, as_i64};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -261,14 +262,7 @@ impl PartyGuestRow {
     ) -> sqlx::Result<()> {
         let discord_id = as_i64(user_id.get());
 
-        sqlx::query!(
-            "INSERT INTO users (id, username) VALUES ($1, $2) \
-             ON CONFLICT (id) DO NOTHING",
-            discord_id,
-            discord_username
-        )
-        .execute(pool)
-        .await?;
+        ensure_user(pool, discord_id, discord_username).await?;
 
         sqlx::query!(
             "INSERT INTO jellyfin_party_guests (party_id, user_id, jellyfin_username) VALUES ($1, $2, $3) ON CONFLICT (party_id, user_id) DO NOTHING",

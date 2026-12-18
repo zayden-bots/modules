@@ -16,3 +16,4 @@ zayden-core = { workspace = true }
 async-trait = { workspace = true }
 serenity = { workspace = true }
 sqlx = { workspace = true }
+tracing = { workspace = true }

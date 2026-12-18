@@ -7,8 +7,8 @@ use serenity::all::{
     ResolvedValue,
 };
 use zayden_app::config::MusicSettingsRow;
-use zayden_app::entitlement::{EntitlementScope, Tier};
-use zayden_core::{as_i64, optional_option};
+use zayden_app::entitlement::Tier;
+use zayden_core::{Feature, as_i64, feature_tier, optional_option};
 
 use super::MusicCtx;
 use crate::error::{MusicError, Result};
@@ -43,11 +43,15 @@ pub(super) async fn run(
     }
 
     if stay_connected == Some(true) || autoplay == Some(true) {
-        let scope = EntitlementScope::UserInGuild(
-            ctx.interaction.user.id.get(),
-            ctx.guild_id.get(),
-        );
-        if !ctx.entitlements.allows(scope, Tier::Pro).await {
+        let tier = feature_tier(
+            ctx.http,
+            &ctx.entitlements,
+            Feature::Music,
+            ctx.interaction.user.id,
+            Some(ctx.guild_id),
+        )
+        .await;
+        if tier < Tier::Pro {
             return Err(MusicError::PremiumRequired);
         }
     }

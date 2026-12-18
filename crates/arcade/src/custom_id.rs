@@ -1,6 +1,8 @@
 use std::fmt;
 use std::str::FromStr;
 
+use zayden_core::paginate;
+
 use crate::error::ArcadeError;
 use crate::game::Game;
 use crate::hangman::ALL_LETTERS;
@@ -88,12 +90,6 @@ fn parse_hex(s: &str, width: usize) -> Option<u64> {
     if valid { u64::from_str_radix(s, 16).ok() } else { None }
 }
 
-fn parse_page(s: &str) -> Option<u32> {
-    let valid = !s.starts_with('0') && s.bytes().all(|b| b.is_ascii_digit());
-    let page: u32 = if valid { s.parse().ok()? } else { return None };
-    (1..=MAX_PAGE).contains(&page).then_some(page)
-}
-
 fn parse_parts(parts: &[&str]) -> Option<ArcadeId> {
     match parts {
         ["arcade", "pie", code, spawned] => {
@@ -140,7 +136,7 @@ fn parse_parts(parts: &[&str]) -> Option<ArcadeId> {
             Some(ArcadeId::Leaderboard {
                 game: Game::parse(game)?,
                 global: *scope == "w",
-                page: parse_page(page)?,
+                page: paginate::parse_page(page, MAX_PAGE)?,
                 nav,
             })
         },

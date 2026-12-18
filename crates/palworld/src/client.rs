@@ -10,6 +10,7 @@ use jiff::Timestamp;
 use moka::future::Cache;
 use reqwest::Client;
 use tokio::sync::Mutex;
+use zayden_app::services::scrape;
 
 use crate::breeding::BreedingIndex;
 use crate::error::{PalworldError, Result};
@@ -41,7 +42,7 @@ where
     K: Hash + Eq + Send + Sync + 'static,
     V: Clone + Send + Sync + 'static,
 {
-    Cache::builder().time_to_live(LONG_TTL).max_capacity(512).build()
+    scrape::ttl_cache(LONG_TTL, 512)
 }
 
 pub struct PalworldClient {
@@ -73,7 +74,7 @@ impl PalworldClient {
     #[must_use]
     pub fn new(
         client: Client,
-        flaresolverr_url: Option<String>,
+        cf_proxy_url: Option<String>,
         paldex_base: Option<String>,
         palcalc_base: Option<String>,
         save_dir: Option<PathBuf>,
@@ -83,8 +84,8 @@ impl PalworldClient {
         Self {
             palcalc: PalCalc::new(client.clone(), palcalc_base),
             paldex: Paldex::new(client.clone(), paldex_base),
-            paldb: PalDb::new(client.clone(), flaresolverr_url.clone()),
-            palworldgg: PalworldGg::new(client.clone(), flaresolverr_url),
+            paldb: PalDb::new(client.clone(), cf_proxy_url.clone()),
+            palworldgg: PalworldGg::new(client.clone(), cf_proxy_url),
             fandom: Fandom::new(client),
             save_dir,
             uploads_dir,

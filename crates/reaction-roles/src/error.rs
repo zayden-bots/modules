@@ -12,6 +12,10 @@ pub enum ReactionRoleError {
     MissingUserId,
     InvalidMessageId(String),
     DuplicateMapping(String),
+    MissingManageRoles,
+    UnsafeRole,
+    RoleAboveYou,
+    RoleAboveBot,
     Internal(String),
     ReactionConversionError(ReactionConversionError),
     Serenity(serenity::Error),
@@ -26,6 +30,20 @@ impl std::fmt::Display for ReactionRoleError {
             Self::InvalidMessageId(id) => write!(f, "Invalid message ID: {id}"),
             Self::DuplicateMapping(emoji) => {
                 write!(f, "{emoji} is already mapped on that message")
+            },
+            Self::MissingManageRoles => {
+                write!(f, "You need the Manage Roles permission to do that.")
+            },
+            Self::UnsafeRole => write!(
+                f,
+                "That role can't be used for reaction roles: it is managed, \
+                 is @everyone, or has elevated permissions."
+            ),
+            Self::RoleAboveYou => {
+                write!(f, "That role is not below your highest role.")
+            },
+            Self::RoleAboveBot => {
+                write!(f, "That role is not below my highest role.")
             },
             Self::ReactionConversionError(_) => {
                 write!(f, "Failed to convert emoji to reaction")
@@ -47,6 +65,10 @@ impl std::error::Error for ReactionRoleError {
             | Self::MissingUserId
             | Self::InvalidMessageId(_)
             | Self::DuplicateMapping(_)
+            | Self::MissingManageRoles
+            | Self::UnsafeRole
+            | Self::RoleAboveYou
+            | Self::RoleAboveBot
             | Self::Internal(_) => None,
         }
     }
@@ -62,7 +84,11 @@ impl Respond for ReactionRoleError {
             Self::MissingGuildId
             | Self::MissingUserId
             | Self::InvalidMessageId(_)
-            | Self::DuplicateMapping(_) => Some(Cow::Owned(self.to_string())),
+            | Self::DuplicateMapping(_)
+            | Self::MissingManageRoles
+            | Self::UnsafeRole
+            | Self::RoleAboveYou
+            | Self::RoleAboveBot => Some(Cow::Owned(self.to_string())),
         }
     }
 }

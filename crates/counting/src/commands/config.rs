@@ -15,20 +15,20 @@ use serenity::all::{
     Role,
     WebhookId,
 };
-use zayden_app::entitlement::Tier;
+use zayden_app::entitlement::{Feature, Tier};
 use zayden_core::{
     InvocationCtx,
     StaffLevel,
     as_i64,
     as_u64,
     can_manage_roles,
+    feature_tier,
     guild_command,
     guild_owner,
     is_safe_role,
     is_staff,
     optional_option,
     parse_options,
-    server_tier,
 };
 
 use super::{guild_id, subcommand};
@@ -668,7 +668,14 @@ async fn check_role(cx: &InvocationCtx<'_>, guild: i64, role: &Role) -> Result<(
 
 async fn rule_limit(cx: &InvocationCtx<'_>) -> Result<usize> {
     let guild_id = cx.interaction.guild_id.ok_or(CountingError::GuildOnly)?;
-    let tier = server_tier(&cx.ctx.http, &cx.app.entitlements, guild_id).await;
+    let tier = feature_tier(
+        &cx.ctx.http,
+        &cx.app.entitlements,
+        Feature::Counting,
+        cx.interaction.user.id,
+        Some(guild_id),
+    )
+    .await;
     Ok(if tier >= Tier::Pro { PRO_RULES } else { FREE_RULES })
 }
 
@@ -690,7 +697,14 @@ async fn require_pro(
     otherwise: CountingError,
 ) -> Result<()> {
     let guild_id = cx.interaction.guild_id.ok_or(CountingError::GuildOnly)?;
-    let tier = server_tier(&cx.ctx.http, &cx.app.entitlements, guild_id).await;
+    let tier = feature_tier(
+        &cx.ctx.http,
+        &cx.app.entitlements,
+        Feature::Counting,
+        cx.interaction.user.id,
+        Some(guild_id),
+    )
+    .await;
     if tier >= Tier::Pro { Ok(()) } else { Err(otherwise) }
 }
 
@@ -895,7 +909,14 @@ async fn toggle_webhook(
     }
 
     let guild_id = cx.interaction.guild_id.ok_or(CountingError::GuildOnly)?;
-    let tier = server_tier(http, &cx.app.entitlements, guild_id).await;
+    let tier = feature_tier(
+        http,
+        &cx.app.entitlements,
+        Feature::Counting,
+        cx.interaction.user.id,
+        Some(guild_id),
+    )
+    .await;
     if tier < Tier::Pro {
         return Err(CountingError::WebhookNeedsPro);
     }
@@ -981,8 +1002,14 @@ pub(super) async fn run(
             let channel = channel_of(&mut options)?;
             let guild_id =
                 cx.interaction.guild_id.ok_or(CountingError::GuildOnly)?;
-            let tier =
-                server_tier(&cx.ctx.http, &cx.app.entitlements, guild_id).await;
+            let tier = feature_tier(
+                &cx.ctx.http,
+                &cx.app.entitlements,
+                Feature::Counting,
+                cx.interaction.user.id,
+                Some(guild_id),
+            )
+            .await;
             let added =
                 settings::add_channel(pool, guild, channel, tier >= Tier::Pro)
                     .await?;

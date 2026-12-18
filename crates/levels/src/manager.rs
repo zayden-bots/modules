@@ -2,6 +2,7 @@ use jiff_sqlx::Timestamp;
 use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
 use sqlx::prelude::FromRow;
+use zayden_app::parents::{ensure_guild, ensure_user};
 use zayden_core::{as_i64, as_u64};
 
 use crate::level_up_xp;
@@ -158,12 +159,14 @@ impl RankRow {
     ) -> sqlx::Result<Option<i64>> {
         let id = as_i64(user_id.get());
 
-        sqlx::query_scalar!(
+        let rank = sqlx::query_scalar!(
     "SELECT row_number FROM (SELECT user_id, ROW_NUMBER() OVER (ORDER BY level DESC, xp DESC) FROM levels) AS ranked WHERE user_id = $1",
     id
 )
-        .fetch_one(pool)
-        .await
+        .fetch_optional(pool)
+        .await?;
+
+        Ok(rank.flatten())
     }
 
     pub async fn guild_get(
@@ -316,12 +319,7 @@ impl FullLevelRow {
 
         let mut tx = pool.begin().await?;
 
-        sqlx::query!(
-            "INSERT INTO users (id, username) VALUES ($1, 'PLACEHOLDER') ON CONFLICT (id) DO NOTHING",
-            user_id
-        )
-        .execute(&mut *tx)
-        .await?;
+        ensure_user(&mut *tx, user_id, "PLACEHOLDER").await?;
 
         let accrued = sqlx::query!(
             "INSERT INTO levels (user_id, xp, total_xp, level, message_count, last_xp)
@@ -426,19 +424,9 @@ impl GuildLevelRow {
 
         let mut tx = pool.begin().await?;
 
-        sqlx::query!(
-            "INSERT INTO guilds (id) VALUES ($1) ON CONFLICT (id) DO NOTHING",
-            guild_id
-        )
-        .execute(&mut *tx)
-        .await?;
+        ensure_guild(&mut *tx, guild_id).await?;
 
-        sqlx::query!(
-            "INSERT INTO users (id, username) VALUES ($1, 'PLACEHOLDER') ON CONFLICT (id) DO NOTHING",
-            user_id
-        )
-        .execute(&mut *tx)
-        .await?;
+        ensure_user(&mut *tx, user_id, "PLACEHOLDER").await?;
 
         let accrued = sqlx::query!(
             "INSERT INTO guild_levels (guild_id, user_id, xp, total_xp, level, message_count, last_xp)

@@ -1,6 +1,7 @@
 use futures::TryStreamExt;
 use serenity::all::{GuildId, User, UserId};
 use sqlx::{FromRow, PgPool};
+use zayden_app::parents::{ensure_user, upsert_user};
 use zayden_core::as_i64;
 
 use crate::relationships::Relationships;
@@ -196,14 +197,7 @@ impl FamilyRow {
     pub async fn save(&self, pool: &PgPool) -> sqlx::Result<()> {
         let gid = self.guild_id;
 
-        sqlx::query!(
-            "INSERT INTO users (id, username) VALUES ($1, $2) \
-             ON CONFLICT (id) DO UPDATE SET username = EXCLUDED.username",
-            self.id,
-            &self.username
-        )
-        .execute(pool)
-        .await?;
+        upsert_user(pool, self.id, &self.username).await?;
 
         sqlx::query!(
             "INSERT INTO family (guild_id, user_id) VALUES ($1, $2) \
@@ -331,12 +325,7 @@ async fn ensure_family_member(
     guild_id: i64,
     id: i64,
 ) -> sqlx::Result<()> {
-    sqlx::query!(
-        "INSERT INTO users (id, username) VALUES ($1, 'Unknown') ON CONFLICT DO NOTHING",
-        id
-    )
-    .execute(pool)
-    .await?;
+    ensure_user(pool, id, "Unknown").await?;
 
     sqlx::query!(
         "INSERT INTO family (guild_id, user_id) VALUES ($1, $2) \

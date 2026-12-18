@@ -1,9 +1,10 @@
 use jiff::Timestamp;
 use sqlx::PgPool;
+use zayden_core::paginate;
 
 use crate::error::Result;
 
-pub const PAGE_SIZE: i64 = 10;
+pub const PAGE_SIZE: i64 = paginate::PAGE_SIZE as i64;
 pub const MAX_PAGE: u32 = 1000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

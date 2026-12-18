@@ -8,6 +8,7 @@ use serenity::all::{
     Http,
     Permissions,
     ReactionType,
+    UserId,
 };
 use sqlx::PgPool;
 use zayden_core::{
@@ -26,13 +27,17 @@ pub struct ReactionRoleCommand;
 impl ReactionRoleCommand {
     pub async fn run(
         http: &Http,
+        bot_id: UserId,
         interaction: &CommandInteraction,
         pool: &PgPool,
     ) -> Result<()> {
         interaction.defer_ephemeral(http).await?;
 
-        let guild_id =
-            interaction.guild_id.ok_or(ReactionRoleError::MissingGuildId)?;
+        interaction.guild_id.ok_or(ReactionRoleError::MissingGuildId)?;
+        let member = interaction
+            .member
+            .as_deref()
+            .ok_or(ReactionRoleError::MissingGuildId)?;
 
         let (name, options) = parse_subcommand(interaction.data.options())?;
         let mut options = parse_options(options);
@@ -48,7 +53,7 @@ impl ReactionRoleCommand {
 
         match name {
             "add" => {
-                Self::add(http, pool, guild_id, channel_id, reaction, options)
+                Self::add(http, bot_id, pool, member, channel_id, reaction, options)
                     .await?;
             },
             _ => {
@@ -100,7 +105,7 @@ impl ReactionRoleCommand {
 
         CreateCommand::new("reaction_role")
             .description("Adds a reaction role")
-            .default_member_permissions(Permissions::MANAGE_MESSAGES)
+            .default_member_permissions(Permissions::MANAGE_ROLES)
             .add_option(add)
     }
 }

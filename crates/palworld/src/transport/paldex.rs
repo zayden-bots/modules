@@ -1,16 +1,14 @@
 use std::collections::HashMap;
 
-use reqwest::Client;
+use reqwest::{Client, header};
 use serde::Deserialize;
+use zayden_app::services::scrape;
 
 use super::SOURCE_TIMEOUT;
 use crate::error::Result;
 
 pub const DEFAULT_BASE: &str =
     "https://raw.githubusercontent.com/mlg404/palworld-paldex-api/main/src";
-
-const BROWSER_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
-                                   (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
 pub type BreedingMap = HashMap<String, Vec<[String; 2]>>;
 
@@ -158,7 +156,7 @@ impl Paldex {
             .client
             .get(&url)
             .timeout(SOURCE_TIMEOUT)
-            .header(reqwest::header::USER_AGENT, BROWSER_USER_AGENT)
+            .header(header::USER_AGENT, scrape::BROWSER_USER_AGENT)
             .send()
             .await?
             .error_for_status()?

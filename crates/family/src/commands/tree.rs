@@ -9,8 +9,8 @@ use serenity::all::{
     User,
     UserId,
 };
-use zayden_app::entitlement::Tier;
-use zayden_core::{InvocationCtx, as_i64, optional_option, server_tier};
+use zayden_app::entitlement::{Feature, Tier};
+use zayden_core::{InvocationCtx, as_i64, feature_tier, optional_option};
 use zayden_graphics::Renderer;
 
 use crate::tree::svg::render;
@@ -60,7 +60,14 @@ pub(super) async fn run(
 
     let guild_id = cx.interaction.guild_id.ok_or(FamilyError::MissingGuildId)?;
 
-    let tier = server_tier(&cx.ctx.http, &cx.app.entitlements, guild_id).await;
+    let tier = feature_tier(
+        &cx.ctx.http,
+        &cx.app.entitlements,
+        Feature::FamilyTree,
+        cx.interaction.user.id,
+        Some(guild_id),
+    )
+    .await;
 
     let image = build(cx, target, tier).await?;
 

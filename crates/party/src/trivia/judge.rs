@@ -1,4 +1,5 @@
 use ai::chat::{Message as ChatMessage, Role};
+use ai::factory::Purpose;
 use ai::openai::AiClient;
 use async_trait::async_trait;
 use secrecy::ExposeSecret;
@@ -38,8 +39,7 @@ impl ModelJudge {
         if key.is_empty() {
             return Ok(None);
         }
-        let client =
-            AiClient::new(key, &app.ai_api_endpoint, &app.ai_model_structured)?;
+        let client = ai::factory::client(app, Purpose::Structured)?;
         Ok(Some(Self { client }))
     }
 }

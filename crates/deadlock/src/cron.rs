@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use deadlock_api::{DeadlockApiError, DeadlockClient};
 use jiff::Timestamp;
@@ -19,52 +19,25 @@ use crate::rank_poll::{self, SquadEvent};
 use crate::report_fetch::SteamLedger;
 use crate::{gc, report_fetch, squad_deliver, tasks};
 
-#[derive(Debug, Default)]
-pub struct RunGuard(AtomicBool);
-
-#[derive(Debug)]
-pub struct RunTicket(Arc<RunGuard>);
-
-impl Drop for RunTicket {
-    fn drop(&mut self) {
-        self.0.0.store(false, Ordering::Release);
-    }
-}
-
-impl RunGuard {
-    #[must_use]
-    pub fn try_start(self: &Arc<Self>) -> Option<RunTicket> {
-        self.0
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .is_ok()
-            .then(|| RunTicket(Arc::clone(self)))
-    }
-}
-
 pub struct DeadlockPatchCron;
 
 impl DeadlockPatchCron {
     pub fn cron_job(api: Arc<DeadlockApi>) -> WorkerJobResult {
-        let guard = Arc::new(RunGuard::default());
-
         WorkerJob::new("deadlock_patch_watch", "0 */5 * * * * *").map(|job| {
             job.set_action(move |cx| {
                 let api = Arc::clone(&api);
-                let guard = Arc::clone(&guard);
 
                 async move {
                     watch(&api, &cx.db).await;
 
-                    if let Some(ticket) = guard.try_start() {
-                        tokio::spawn(announce(ticket, cx));
-                    }
+                    announce(cx).await;
                 }
             })
         })
     }
 }
 
-async fn announce(_ticket: RunTicket, cx: CronCtx) {
+async fn announce(cx: CronCtx) {
     if let Err(e) = announce_ready(&cx).await {
         error!(error = ?e, "deadlock: failed to announce patches");
     }
@@ -74,20 +47,14 @@ pub struct DeadlockMatchCron;
 
 impl DeadlockMatchCron {
     pub fn cron_job(api: Arc<DeadlockApi>) -> WorkerJobResult {
-        let guard = Arc::new(RunGuard::default());
         let last_sweep = Arc::new(AtomicI64::new(i64::MIN));
 
         WorkerJob::new("deadlock_match_poll", "0 */3 * * * * *").map(|job| {
             job.set_action(move |cx| {
                 let api = Arc::clone(&api);
-                let guard = Arc::clone(&guard);
                 let last_sweep = Arc::clone(&last_sweep);
 
                 async move {
-                    let Some(ticket) = guard.try_start() else {
-                        return;
-                    };
-
                     let now = Timestamp::now();
                     let stored = last_sweep.load(Ordering::Relaxed);
                     let last = (stored != i64::MIN)
@@ -112,7 +79,7 @@ impl DeadlockMatchCron {
                             }
 
                             if !jobs.is_empty() {
-                                tokio::spawn(summarize(ticket, cx, api, jobs));
+                                summarize(cx, api, jobs).await;
                             }
                         },
                         Err(DeadlockError::Api(
@@ -131,12 +98,7 @@ impl DeadlockMatchCron {
     }
 }
 
-async fn summarize(
-    _ticket: RunTicket,
-    cx: CronCtx,
-    api: Arc<DeadlockApi>,
-    jobs: Vec<SummaryJob>,
-) {
+async fn summarize(cx: CronCtx, api: Arc<DeadlockApi>, jobs: Vec<SummaryJob>) {
     match deliver(&cx, &api, jobs).await {
         Ok(outcome) => debug!(?outcome, "deadlock: match summaries delivered"),
         Err(e) => error!(error = ?e, "deadlock: failed to deliver match summaries"),
@@ -150,21 +112,15 @@ impl DeadlockReportCron {
         api: Arc<DeadlockApi>,
         client: Arc<DeadlockClient>,
     ) -> WorkerJobResult {
-        let guard = Arc::new(RunGuard::default());
         let ledger = Arc::new(SteamLedger::default());
 
         WorkerJob::new("deadlock_report_fetch", "20 * * * * * *").map(|job| {
             job.set_action(move |cx| {
                 let api = Arc::clone(&api);
                 let client = Arc::clone(&client);
-                let guard = Arc::clone(&guard);
                 let ledger = Arc::clone(&ledger);
 
                 async move {
-                    let Some(ticket) = guard.try_start() else {
-                        return;
-                    };
-
                     match report_fetch::run(
                         &client,
                         &api,
@@ -182,7 +138,7 @@ impl DeadlockReportCron {
                             }
 
                             if !jobs.is_empty() {
-                                tokio::spawn(summarize(ticket, cx, api, jobs));
+                                summarize(cx, api, jobs).await;
                             }
                         },
                         Err(e) if e.is_transient() => {
@@ -200,24 +156,17 @@ pub struct DeadlockRankCron;
 
 impl DeadlockRankCron {
     pub fn cron_job(api: Arc<DeadlockApi>) -> WorkerJobResult {
-        let guard = Arc::new(RunGuard::default());
-
         WorkerJob::new("deadlock_rank_poll", "0 7,37 * * * * *").map(|job| {
             job.set_action(move |cx| {
                 let api = Arc::clone(&api);
-                let guard = Arc::clone(&guard);
 
                 async move {
-                    let Some(ticket) = guard.try_start() else {
-                        return;
-                    };
-
                     match rank_poll::poll(&api, &cx.db, Timestamp::now()).await {
                         Ok((outcome, events)) => {
                             debug!(?outcome, "deadlock: rank poll finished");
 
                             if !events.is_empty() {
-                                tokio::spawn(announce_squad(ticket, cx, api, events));
+                                announce_squad(cx, api, events).await;
                             }
                         },
                         Err(DeadlockError::Api(
@@ -237,7 +186,6 @@ impl DeadlockRankCron {
 }
 
 async fn announce_squad(
-    _ticket: RunTicket,
     cx: CronCtx,
     api: Arc<DeadlockApi>,
     events: Vec<SquadEvent>,
@@ -252,24 +200,19 @@ pub struct DeadlockLeaderboardCron;
 
 impl DeadlockLeaderboardCron {
     pub fn cron_job(api: Arc<DeadlockApi>) -> WorkerJobResult {
-        let guard = Arc::new(RunGuard::default());
-
         WorkerJob::new("deadlock_leaderboard", "0 0 18 * * Sun *").map(|job| {
             job.set_action(move |cx| {
                 let api = Arc::clone(&api);
-                let guard = Arc::clone(&guard);
 
                 async move {
-                    if let Some(ticket) = guard.try_start() {
-                        tokio::spawn(post_leaderboards(ticket, cx, api));
-                    }
+                    post_leaderboards(cx, api).await;
                 }
             })
         })
     }
 }
 
-async fn post_leaderboards(_ticket: RunTicket, cx: CronCtx, api: Arc<DeadlockApi>) {
+async fn post_leaderboards(cx: CronCtx, api: Arc<DeadlockApi>) {
     match squad_deliver::post_leaderboards(&cx, &api).await {
         Ok(posts) => debug!(posts, "deadlock: squad leaderboards posted"),
         Err(e) => error!(error = ?e, "deadlock: failed to post squad leaderboards"),
@@ -280,23 +223,15 @@ pub struct DeadlockBriefingCron;
 
 impl DeadlockBriefingCron {
     pub fn cron_job() -> WorkerJobResult {
-        let guard = Arc::new(RunGuard::default());
-
         WorkerJob::new("deadlock_patch_briefing", "30 */10 * * * * *").map(|job| {
-            job.set_action(move |cx| {
-                let guard = Arc::clone(&guard);
-
-                async move {
-                    if let Some(ticket) = guard.try_start() {
-                        tokio::spawn(brief(ticket, cx));
-                    }
-                }
+            job.set_action(move |cx| async move {
+                brief(cx).await;
             })
         })
     }
 }
 
-async fn brief(_ticket: RunTicket, cx: CronCtx) {
+async fn brief(cx: CronCtx) {
     match briefing::run(&cx, Timestamp::now()).await {
         Ok(outcome) if outcome == BriefingOutcome::default() => {
             debug!("deadlock: no patch briefings to send");

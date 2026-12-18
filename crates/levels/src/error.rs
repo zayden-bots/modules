@@ -8,6 +8,8 @@ pub enum LevelsError {
     Discord(#[from] serenity::Error),
     #[error(transparent)]
     Database(#[from] sqlx::Error),
+    #[error("this server already has the maximum number of no-XP channels")]
+    BlockedChannelsFull,
     #[error("internal error: {0}")]
     Internal(String),
 }

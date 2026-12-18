@@ -17,8 +17,9 @@ use serenity::all::{
     Reaction,
     ReactionType,
 };
-use sqlx::PgPool;
 use tracing::debug;
+use zayden_app::config::SettingsStore;
+use zayden_app::config::tables::SuggestionsSettingsRow;
 
 use crate::layout::{Candidate, candidate, parse_link, thread_name};
 use crate::{Result, Suggestions, SuggestionsGuildRow};
@@ -50,7 +51,7 @@ impl Suggestions {
     pub async fn reaction(
         http: &Http,
         reaction: &Reaction,
-        pool: &PgPool,
+        settings: &SettingsStore<SuggestionsSettingsRow>,
     ) -> Result<()> {
         let Some(guild_id) = reaction.guild_id else {
             debug!(channel_id = %reaction.channel_id, "reaction is not in a guild; ignoring");
@@ -63,7 +64,7 @@ impl Suggestions {
             return Ok(());
         }
 
-        let row = match SuggestionsGuildRow::get(pool, guild_id).await {
+        let row = match SuggestionsGuildRow::get(settings, guild_id).await {
             Ok(Some(row)) => row,
             Ok(None) | Err(sqlx::Error::RowNotFound) => {
                 debug!(%guild_id, "no suggestions configuration found for guild; ignoring reaction");

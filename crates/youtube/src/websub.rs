@@ -2,6 +2,7 @@ use hmac::{Hmac, KeyInit, Mac};
 use reqwest::Client;
 use sha1::Sha1;
 use url::Url;
+use zayden_core::feed;
 
 use crate::error::{Result, YoutubeError};
 
@@ -101,7 +102,7 @@ pub async fn request(
 #[must_use]
 pub fn verify(body: &[u8], signature: &str, secret: &str) -> bool {
     let Some(hex) = signature.strip_prefix("sha1=") else { return false };
-    let Some(expected) = decode_hex(hex) else { return false };
+    let Some(expected) = feed::decode_hex(hex) else { return false };
 
     let Ok(mut mac) = Hmac::<Sha1>::new_from_slice(secret.as_bytes()) else {
         return false;
@@ -109,21 +110,4 @@ pub fn verify(body: &[u8], signature: &str, secret: &str) -> bool {
     mac.update(body);
 
     mac.verify_slice(&expected).is_ok()
-}
-
-fn decode_hex(input: &str) -> Option<Vec<u8>> {
-    if !input.len().is_multiple_of(2) {
-        return None;
-    }
-
-    input
-        .as_bytes()
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|pair| {
-            let hex = std::str::from_utf8(pair).ok()?;
-            u8::from_str_radix(hex, 16).ok()
-        })
-        .collect()
 }

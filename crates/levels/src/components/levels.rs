@@ -6,6 +6,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tracing::debug;
+use zayden_core::paginate::{PAGE_SIZE, page_of_rank};
 
 use crate::common::levels::{LeaderboardScope, create_embed};
 use crate::{Levels, LevelsCustomId, LevelsError, RankRow, Result};
@@ -75,7 +76,10 @@ impl Levels {
                     return Ok(());
                 };
 
-                row_number / 10 + 1
+                i64::from(page_of_rank(
+                    u64::try_from(row_number).unwrap_or(0),
+                    PAGE_SIZE,
+                ))
             },
         }
         .max(1);

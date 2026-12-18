@@ -64,15 +64,28 @@ impl Module for SuggestionsModule {
                 if new_message.author.bot() {
                     return Ok(());
                 }
-                Suggestions::message(&cx.ctx.http, new_message, &cx.app.db).await?;
+                Suggestions::message(
+                    &cx.ctx.http,
+                    new_message,
+                    &cx.app.settings.suggestions,
+                )
+                .await?;
             },
             FullEvent::ReactionAdd { add_reaction, .. } => {
-                Suggestions::reaction(&cx.ctx.http, add_reaction, &cx.app.db)
-                    .await?;
+                Suggestions::reaction(
+                    &cx.ctx.http,
+                    add_reaction,
+                    &cx.app.settings.suggestions,
+                )
+                .await?;
             },
             FullEvent::ReactionRemove { removed_reaction, .. } => {
-                Suggestions::reaction(&cx.ctx.http, removed_reaction, &cx.app.db)
-                    .await?;
+                Suggestions::reaction(
+                    &cx.ctx.http,
+                    removed_reaction,
+                    &cx.app.settings.suggestions,
+                )
+                .await?;
             },
             _ => {},
         }

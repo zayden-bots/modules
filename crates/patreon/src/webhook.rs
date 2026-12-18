@@ -3,6 +3,7 @@ use md5::Md5;
 use reqwest::{Client, Response};
 use serde_json::{Value, json};
 use tracing::{info, warn};
+use zayden_core::feed;
 
 use crate::api::{self, API_ROOT};
 use crate::error::{PatreonError, Result};
@@ -91,7 +92,9 @@ pub fn verify_any(body: &[u8], signature: &str, secrets: &[String]) -> bool {
 
 #[must_use]
 pub fn verify(body: &[u8], signature: &str, secret: &str) -> bool {
-    let Some(expected) = decode_hex(signature) else { return false };
+    let Some(expected) = feed::decode_hex(signature) else {
+        return false;
+    };
 
     let Ok(mut mac) = Hmac::<Md5>::new_from_slice(secret.as_bytes()) else {
         return false;
@@ -99,23 +102,6 @@ pub fn verify(body: &[u8], signature: &str, secret: &str) -> bool {
     mac.update(body);
 
     mac.verify_slice(&expected).is_ok()
-}
-
-fn decode_hex(input: &str) -> Option<Vec<u8>> {
-    if !input.len().is_multiple_of(2) {
-        return None;
-    }
-
-    input
-        .as_bytes()
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|pair| {
-            let hex = std::str::from_utf8(pair).ok()?;
-            u8::from_str_radix(hex, 16).ok()
-        })
-        .collect()
 }
 
 pub fn parse_post(body: &[u8]) -> Result<PatreonPost> {

@@ -1,6 +1,7 @@
 use jiff_sqlx::Timestamp;
 use serenity::all::UserId;
 use sqlx::PgPool;
+use zayden_app::parents::ensure_user;
 use zayden_core::as_i64;
 
 use crate::error::{JellyfinError, Result};
@@ -48,14 +49,7 @@ impl JellyfinLinkRow {
     ) -> Result<()> {
         let discord_id = as_i64(user_id.get());
 
-        sqlx::query!(
-            "INSERT INTO users (id, username) VALUES ($1, $2) \
-             ON CONFLICT (id) DO NOTHING",
-            discord_id,
-            discord_username
-        )
-        .execute(pool)
-        .await?;
+        ensure_user(pool, discord_id, discord_username).await?;
 
         let result = sqlx::query!(
             r#"

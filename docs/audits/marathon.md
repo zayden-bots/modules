@@ -16,7 +16,7 @@ housekeeping notes.
 - **Status:** `open`
 - **Where:** `tests/fixtures/*.json`, transport parsers in `src/transport/`,
   `src/news.rs`.
-- **What:** Fixtures are captured from live endpoints + FlareSolverr; there is a
+- **What:** Fixtures are captured from live endpoints + a Cloudflare proxy; there is a
   known `.gitignore *.json` gotcha (fixtures must be force-added) per project
   memory.
 - **Why it matters:** If regeneration drifts from the documented procedure, a

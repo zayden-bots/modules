@@ -20,9 +20,9 @@ use serenity::all::{
 use serenity::small_fixed_array::FixedString;
 use sqlx::PgPool;
 use tokio::sync::Mutex;
-use zayden_app::entitlement::Tier;
+use zayden_app::entitlement::{Feature, Tier};
 use zayden_app::state::AppState;
-use zayden_core::{EventCtx, Identity, after_now, as_i64, as_u64, server_tier};
+use zayden_core::{EventCtx, Identity, after_now, as_i64, as_u64, feature_tier};
 
 use crate::attempt::{self, Attempt};
 use crate::automation::{self, CountEvent, FREE_RULES, PRO_RULES};
@@ -113,7 +113,14 @@ async fn is_pro(
     if let Some(pro) = state.pro.get(&guild_id.get()).await {
         return pro;
     }
-    let tier = server_tier(&cx.ctx.http, &cx.app.entitlements, guild_id).await;
+    let tier = feature_tier(
+        &cx.ctx.http,
+        &cx.app.entitlements,
+        Feature::Counting,
+        cx.me.user_id,
+        Some(guild_id),
+    )
+    .await;
     let pro = tier >= Tier::Pro;
     state.pro.insert(guild_id.get(), pro).await;
     pro

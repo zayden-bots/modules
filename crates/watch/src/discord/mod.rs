@@ -167,6 +167,10 @@ struct GuessSubmit;
 
 #[async_trait]
 impl ModuleModal for GuessSubmit {
+    fn module(&self) -> Option<&'static str> {
+        Some("jellyfin")
+    }
+
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed(GUESS_MODAL_PREFIX))
     }

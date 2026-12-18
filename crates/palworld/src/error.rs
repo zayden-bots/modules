@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use zayden_app::error::CfProxyError;
 use zayden_core::error::{HandlerError, Respond};
 
 pub type Result<T> = std::result::Result<T, PalworldError>;
@@ -47,8 +48,8 @@ pub enum PalworldError {
     )]
     NoPlayerSave { player: String, file: String },
 
-    #[error("FlareSolverr error: {0}")]
-    FlareSolverr(String),
+    #[error("Cloudflare proxy error: {0}")]
+    CfProxy(String),
     #[error("failed to parse source content: {0}")]
     Parse(String),
 
@@ -90,7 +91,7 @@ impl PalworldError {
             Self::NoPlayerSave { player, file } => {
                 Self::NoPlayerSave { player: player.clone(), file: file.clone() }
             },
-            Self::FlareSolverr(m) => Self::FlareSolverr(m.clone()),
+            Self::CfProxy(m) => Self::CfProxy(m.clone()),
             Self::Parse(m) => Self::Parse(m.clone()),
             Self::Save(m) => Self::Save(m.clone()),
             Self::Gvas(m) => Self::Gvas(m.clone()),
@@ -128,7 +129,7 @@ impl Respond for PalworldError {
             Self::Pelican(_) => Some(Cow::Borrowed(
                 "Couldn't reach the game server to refresh the world save.",
             )),
-            Self::FlareSolverr(_)
+            Self::CfProxy(_)
             | Self::Parse(_)
             | Self::Reqwest(_)
             | Self::Serenity(_)
@@ -140,6 +141,18 @@ impl Respond for PalworldError {
 impl From<PalworldError> for HandlerError {
     fn from(e: PalworldError) -> Self {
         Self::from_respond(e)
+    }
+}
+
+impl From<CfProxyError> for PalworldError {
+    fn from(e: CfProxyError) -> Self {
+        match e {
+            CfProxyError::Request(e) => Self::Reqwest(e),
+            CfProxyError::Rejected(message) => Self::CfProxy(message),
+            CfProxyError::MissingSolution => {
+                Self::CfProxy("missing solution".to_string())
+            },
+        }
     }
 }
 
