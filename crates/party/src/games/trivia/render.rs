@@ -244,6 +244,17 @@ pub(crate) fn render_review(round: &Round, sample: &str, users: &[i64]) -> Rende
     (embed, vec![button_row(buttons)])
 }
 
+pub(crate) fn render_review_correct(
+    round: &Round,
+    sample: &str,
+    user: i64,
+) -> Rendered {
+    let embed = review_embed(round, sample)
+        .description(description("Auto-marked correct"))
+        .field("Players", field(&mentions(&[as_u64(user)], 10)), true);
+    (embed, Vec::new())
+}
+
 pub(crate) fn render_review_auto(
     round: &Round,
     sample: &str,

@@ -66,6 +66,32 @@ pub struct PendingGroup {
     pub users: Vec<i64>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LiveVerdict {
+    Correct,
+    Incorrect,
+    Review,
+}
+
+#[must_use]
+pub fn live_verdict(
+    question: &Question,
+    key: QuestionKey,
+    response: &Response,
+    memory: &VerdictMemory,
+) -> LiveVerdict {
+    let answer =
+        Answer { user_id: 0, response: response.clone(), verdict: Verdict::Pending };
+    let graded = auto_grade(question, key, std::slice::from_ref(&answer), memory);
+    if !graded.pending.is_empty() {
+        LiveVerdict::Review
+    } else if graded.decided.iter().any(|(_, correct)| *correct) {
+        LiveVerdict::Correct
+    } else {
+        LiveVerdict::Incorrect
+    }
+}
+
 #[must_use]
 pub fn auto_grade(
     question: &Question,

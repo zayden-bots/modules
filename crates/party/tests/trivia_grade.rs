@@ -1,6 +1,12 @@
 use jiff::Timestamp;
 use party::Trivia;
-use party::trivia::grade::{VerdictMemory, auto_grade, normalize};
+use party::trivia::grade::{
+    LiveVerdict,
+    VerdictMemory,
+    auto_grade,
+    live_verdict,
+    normalize,
+};
 use party::trivia::judge::{JudgeReply, JudgeVerdict, parse_verdicts};
 use party::trivia::{
     Answer,
@@ -86,6 +92,58 @@ fn open_question_matches_accepted_ignoring_case_and_punctuation() {
     let graded = auto_grade(&open_question(), KEY, &answers, &VerdictMemory::new());
     assert_eq!(graded.decided, vec![(1, true), (2, true)]);
     assert_eq!(graded.pending, Vec::new());
+}
+
+#[test]
+fn live_verdict_grades_choice_answers() {
+    let memory = VerdictMemory::new();
+    let right = live_verdict(&choice_question(), KEY, &Response::Choice(1), &memory);
+    let wrong = live_verdict(&choice_question(), KEY, &Response::Choice(0), &memory);
+    assert_eq!(right, LiveVerdict::Correct);
+    assert_eq!(wrong, LiveVerdict::Incorrect);
+}
+
+#[test]
+fn live_verdict_accepts_open_text_ignoring_case_and_article() {
+    let verdict = live_verdict(
+        &open_question(),
+        KEY,
+        &Response::Text("the BEATLES".to_owned()),
+        &VerdictMemory::new(),
+    );
+    assert_eq!(verdict, LiveVerdict::Correct);
+}
+
+#[test]
+fn live_verdict_sends_unknown_open_text_to_review() {
+    let verdict = live_verdict(
+        &open_question(),
+        KEY,
+        &Response::Text("Oasis".to_owned()),
+        &VerdictMemory::new(),
+    );
+    assert_eq!(verdict, LiveVerdict::Review);
+}
+
+#[test]
+fn live_verdict_follows_remembered_verdicts() {
+    let memory = VerdictMemory::new();
+    memory.remember(KEY, normalize("Fab Four"), true);
+    memory.remember(KEY, normalize("Stones"), false);
+    let known = live_verdict(
+        &open_question(),
+        KEY,
+        &Response::Text("fab four".to_owned()),
+        &memory,
+    );
+    let rejected = live_verdict(
+        &open_question(),
+        KEY,
+        &Response::Text("The Stones".to_owned()),
+        &memory,
+    );
+    assert_eq!(known, LiveVerdict::Correct);
+    assert_eq!(rejected, LiveVerdict::Incorrect);
 }
 
 #[test]

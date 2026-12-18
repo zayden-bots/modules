@@ -114,6 +114,20 @@ pub(crate) fn config_definition() -> CreateCommand<'static> {
                 )),
         )
         .add_option(
+            subcommand(
+                "review-correct",
+                "Also post auto-correct answers to the review channel.",
+            )
+            .add_sub_option(
+                CreateCommandOption::new(
+                    CommandOptionType::Boolean,
+                    "enabled",
+                    "Post auto-correct answers",
+                )
+                .required(true),
+            ),
+        )
+        .add_option(
             subcommand("weekly-role", "Role for the weekly champion.")
                 .add_sub_option(CreateCommandOption::new(
                     CommandOptionType::Role,

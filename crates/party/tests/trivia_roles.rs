@@ -1,4 +1,5 @@
 use jiff::civil::date;
+use party::settings::{self, PartySettings};
 use party::trivia::Period;
 use party::trivia::config::{self, Tier};
 use party::trivia::roles::{self, Claim, Holder, StaleChampion};
@@ -159,6 +160,28 @@ async fn trivia_roles_are_validated(pool: PgPool) {
     let tier_vs_period =
         config::add_tier(&pool, GUILD, APP, Tier { points: 6, role_id: 7 }).await;
     assert!(matches!(tier_vs_period, Err(PartyError::RoleOverlap)));
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn review_correct_defaults_off_and_round_trips(pool: PgPool) {
+    let default = settings::get(&pool, GUILD, APP).await.unwrap();
+    assert!(!default.trivia.review_correct);
+
+    let on = TriviaSettings { review_correct: true, ..TriviaSettings::default() };
+    config::save(&pool, GUILD, APP, &on).await.unwrap();
+    let saved = settings::get(&pool, GUILD, APP).await.unwrap();
+    assert!(saved.trivia.review_correct);
+
+    let mut upserted = PartySettings::empty(GUILD, APP);
+    upserted.trivia.review_correct = true;
+    settings::upsert(&pool, &upserted).await.unwrap();
+    let read = settings::get(&pool, GUILD, APP).await.unwrap();
+    assert!(read.trivia.review_correct);
+
+    upserted.trivia.review_correct = false;
+    settings::upsert(&pool, &upserted).await.unwrap();
+    let read = settings::get(&pool, GUILD, APP).await.unwrap();
+    assert!(!read.trivia.review_correct);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]

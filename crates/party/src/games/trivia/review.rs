@@ -16,16 +16,28 @@ use zayden_core::{as_i64, as_u64, edit_if_present};
 
 use super::render::{
     Rendered,
+    letter,
     render_review,
     render_review_auto,
+    render_review_correct,
     render_review_done,
     render_winners,
 };
 use crate::error::Result;
 use crate::prompt::Trivia;
 use crate::state::PartyState;
-use crate::trivia::grade::{self, PendingGroup};
+use crate::trivia::grade::{LiveVerdict, PendingGroup, live_verdict};
 use crate::trivia::{Answer, Response, Round, Verdict, store};
+
+fn response_text(round: &Round, response: &Response) -> String {
+    match (response, &round.question.format) {
+        (Response::Text(text), _) => text.clone(),
+        (Response::Choice(i), Trivia::Choice { choices, .. }) => {
+            format!("{}. {}", letter(*i), choices.get(*i).map_or("", String::as_str))
+        },
+        (Response::Choice(i), Trivia::Open { .. }) => letter(*i).to_owned(),
+    }
+}
 
 pub(crate) async fn post_live(
     state: &PartyState,
@@ -33,46 +45,30 @@ pub(crate) async fn post_live(
     pool: &PgPool,
     round: &Round,
     user_id: i64,
-    text: &str,
+    response: &Response,
 ) -> Result<()> {
-    if !needs_review(state, round, user_id, text) {
+    let verdict =
+        live_verdict(&round.question, round.key(), response, &state.verdicts);
+    if verdict == LiveVerdict::Incorrect {
         return Ok(());
     }
 
-    let channel = state
-        .settings
-        .get(pool, round.guild_id, round.application_id)
-        .await?
-        .trivia
-        .review_channel_id;
-    let Some(channel) = channel else {
+    let settings =
+        state.settings.get(pool, round.guild_id, round.application_id).await?;
+    let Some(channel) = settings.trivia.review_channel_id else {
         return Ok(());
     };
 
-    post_one(http, pool, round, channel, user_id, text).await.map(|_| ())
-}
-
-fn needs_review(
-    state: &PartyState,
-    round: &Round,
-    user_id: i64,
-    text: &str,
-) -> bool {
-    if !matches!(round.question.format, Trivia::Open { .. }) {
-        return false;
-    }
-    let answer = Answer {
-        user_id,
-        response: Response::Text(text.to_owned()),
-        verdict: Verdict::Pending,
+    let text = response_text(round, response);
+    let rendered = match verdict {
+        LiveVerdict::Review => render_review(round, &text, &[user_id]),
+        LiveVerdict::Correct if settings.trivia.review_correct => {
+            render_review_correct(round, &text, user_id)
+        },
+        LiveVerdict::Correct | LiveVerdict::Incorrect => return Ok(()),
     };
-    let graded = grade::auto_grade(
-        &round.question,
-        round.key(),
-        std::slice::from_ref(&answer),
-        &state.verdicts,
-    );
-    !graded.pending.is_empty()
+
+    post_one(http, pool, round, channel, user_id, rendered).await.map(|_| ())
 }
 
 async fn post_one(
@@ -81,9 +77,9 @@ async fn post_one(
     round: &Round,
     channel: i64,
     user_id: i64,
-    text: &str,
+    rendered: Rendered,
 ) -> Result<bool> {
-    let (embed, components) = render_review(round, text, &[user_id]);
+    let (embed, components) = rendered;
     let posted = GenericChannelId::new(as_u64(channel))
         .send_message(http, CreateMessage::new().embed(embed).components(components))
         .await;
@@ -127,10 +123,17 @@ pub(crate) async fn backfill(
             continue;
         };
         for (user_id, text) in store::awaiting_review(pool, round.id).await? {
-            if !needs_review(state, &round, user_id, &text) {
+            let verdict = live_verdict(
+                &round.question,
+                round.key(),
+                &Response::Text(text.clone()),
+                &state.verdicts,
+            );
+            if verdict != LiveVerdict::Review {
                 continue;
             }
-            if !post_one(http, pool, &round, channel, user_id, &text).await? {
+            let rendered = render_review(&round, &text, &[user_id]);
+            if !post_one(http, pool, &round, channel, user_id, rendered).await? {
                 break;
             }
         }

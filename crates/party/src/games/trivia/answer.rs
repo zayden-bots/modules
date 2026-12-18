@@ -54,6 +54,19 @@ pub(crate) async fn choice(
                 .content(format!("Locked in: {}.", letter(choice))),
         )
         .await?;
+
+    if let Err(error) = review::post_live(
+        state,
+        &cx.ctx.http,
+        pool,
+        &round,
+        as_i64(cx.interaction.user.id.get()),
+        &Response::Choice(choice),
+    )
+    .await
+    {
+        tracing::warn!(?error, round_id = round.id, "trivia live review failed");
+    }
     Ok(())
 }
 
@@ -118,9 +131,15 @@ pub(crate) async fn open_submit(
         )
         .await?;
 
-    if let Err(error) =
-        review::post_live(state, &cx.ctx.http, pool, &round, user_id, text.trim())
-            .await
+    if let Err(error) = review::post_live(
+        state,
+        &cx.ctx.http,
+        pool,
+        &round,
+        user_id,
+        &Response::Text(text.trim().to_owned()),
+    )
+    .await
     {
         tracing::warn!(?error, round_id = round.id, "trivia live review failed");
     }

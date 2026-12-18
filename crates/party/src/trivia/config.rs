@@ -77,17 +77,19 @@ pub async fn save(
     sqlx::query!(
         "INSERT INTO party_settings
             (guild_id, application_id, trivia_reveal_secs, trivia_review_channel_id,
-            trivia_weekly_role_id, trivia_monthly_role_id)
-        VALUES ($1, $2, $3, $4, $5, $6)
+            trivia_review_correct, trivia_weekly_role_id, trivia_monthly_role_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
         ON CONFLICT (guild_id, application_id) DO UPDATE SET
             trivia_reveal_secs = EXCLUDED.trivia_reveal_secs,
             trivia_review_channel_id = EXCLUDED.trivia_review_channel_id,
+            trivia_review_correct = EXCLUDED.trivia_review_correct,
             trivia_weekly_role_id = EXCLUDED.trivia_weekly_role_id,
             trivia_monthly_role_id = EXCLUDED.trivia_monthly_role_id",
         guild_id,
         application_id,
         settings.reveal_secs,
         settings.review_channel_id,
+        settings.review_correct,
         settings.weekly_role_id,
         settings.monthly_role_id
     )

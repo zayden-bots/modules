@@ -126,14 +126,16 @@ pub(crate) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
             let review = trivia
                 .review_channel_id
                 .map_or_else(|| "Off".to_owned(), |id| format!("<#{id}>"));
+            let review_correct = if trivia.review_correct { "On" } else { "Off" };
             format!(
-                "Reveal time: {}\nReview channel: {review}\nWeekly role: {}\nMonthly role: {}\nTiers:\n{tiers}",
+                "Reveal time: {}\nReview channel: {review}\nPost auto-correct answers: {review_correct}\nWeekly role: {}\nMonthly role: {}\nTiers:\n{tiers}",
                 reveal_label(trivia.reveal_secs),
                 role_or_off(trivia.weekly_role_id),
                 role_or_off(trivia.monthly_role_id),
             )
         },
-        "reveal" | "review-channel" | "weekly-role" | "monthly-role" => {
+        "reveal" | "review-channel" | "review-correct" | "weekly-role"
+        | "monthly-role" => {
             let mut trivia = settings::get(pool, guild, app).await?.trivia;
             let message = match name {
                 "reveal" => {
@@ -154,6 +156,24 @@ pub(crate) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
                         || "Review channel cleared.".to_owned(),
                         |id| format!("Answer reviews will post in <#{id}>."),
                     )
+                },
+                "review-correct" => {
+                    let enabled: bool = optional_option(&mut options, "enabled")
+                        .ok_or(PartyError::MissingOption("enabled"))?;
+                    trivia.review_correct = enabled;
+                    match (enabled, trivia.review_channel_id) {
+                        (true, Some(id)) => {
+                            format!("Auto-correct answers will also post in <#{id}>.")
+                        },
+                        (true, None) => {
+                            "Auto-correct answers will post once a review channel is set."
+                                .to_owned()
+                        },
+                        (false, _) => {
+                            "Auto-correct answers will no longer post for review."
+                                .to_owned()
+                        },
+                    }
                 },
                 "weekly-role" => {
                     let role: Option<&Role> = optional_option(&mut options, "role");

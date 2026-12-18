@@ -139,6 +139,23 @@ fn trivia_config_is_manager_gated() {
 }
 
 #[test]
+fn trivia_config_has_review_correct_toggle() {
+    let parts = parts(Rating::Teen).unwrap();
+    let command = parts.commands.get("trivia-config").unwrap();
+    let json = serde_json::to_value(command.definition()).unwrap();
+    let sub = json["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|option| option["name"] == "review-correct")
+        .unwrap();
+    let enabled = &sub["options"].as_array().unwrap()[0];
+    assert_eq!(enabled["name"], "enabled");
+    assert_eq!(enabled["type"], 5);
+    assert_eq!(enabled["required"], true);
+}
+
+#[test]
 fn module_declares_task_kinds() {
     let module = PartyModule::new(Rating::Teen);
     assert_eq!(module.id(), "party");
