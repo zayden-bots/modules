@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE guild_levels\n                SET xp = xp - $4, level = level + 1\n                WHERE slot = $1 AND guild_id = $2 AND user_id = $3 AND level = $5 AND xp >= $4\n                RETURNING level;",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "level",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "guild_levels",
+            "name": "level"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ad05a20748423092fa7cceb67b5abe09791a2c95b41d30812b810d8938da01ac"
+}

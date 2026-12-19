@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO counting_guild_saves (slot, guild_id, cap) VALUES ($3, $1, $2)\n        ON CONFLICT (slot, guild_id) DO UPDATE SET\n            cap = EXCLUDED.cap,\n            quarters = LEAST(counting_guild_saves.quarters, EXCLUDED.cap * 4)\n        RETURNING quarters, cap",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "quarters",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_guild_saves",
+            "name": "quarters"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "cap",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "counting_guild_saves",
+            "name": "cap"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int2",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "af293ffd79f6242a15fe06bf264aeab05705f2546dc5b7d9e866191fdcefd517"
+}

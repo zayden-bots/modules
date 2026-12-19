@@ -11,6 +11,7 @@ use serenity::all::{
 };
 use sqlx::{FromRow, PgPool};
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{FormatNum, RuntimeState, as_i64};
 
 use super::Commands;
@@ -32,11 +33,13 @@ pub struct DailyManager;
 impl DailyManager {
     pub async fn daily_row(
         pool: &PgPool,
+        slot: Slot,
         id: UserId,
     ) -> sqlx::Result<Option<DailyRow>> {
         sqlx::query_file_as!(
             DailyRow,
             "sql/DailyManager/daily_row.sql",
+            slot.as_str(),
             as_i64(id.get())
         )
         .fetch_optional(pool)
@@ -45,11 +48,13 @@ impl DailyManager {
 
     pub async fn goal_rows(
         pool: &PgPool,
+        slot: Slot,
         id: UserId,
     ) -> sqlx::Result<Vec<GamblingGoalsRow>> {
         sqlx::query_file_as!(
             GamblingGoalsRow,
             "sql/DailyManager/goal_rows.sql",
+            slot.as_str(),
             as_i64(id.get())
         )
         .fetch_all(pool)
@@ -58,16 +63,18 @@ impl DailyManager {
 
     pub async fn claim_daily(
         pool: &PgPool,
+        slot: Slot,
         id: UserId,
         amount: i64,
     ) -> sqlx::Result<bool> {
         let result = sqlx::query!(
-            "INSERT INTO gambling (user_id, coins, daily)
-            VALUES ($1, $2, (now() AT TIME ZONE 'UTC')::date)
-            ON CONFLICT (user_id) DO UPDATE SET
-                coins = gambling.coins + $2,
+            "INSERT INTO gambling (slot, user_id, coins, daily)
+            VALUES ($1, $2, $3, (now() AT TIME ZONE 'UTC')::date)
+            ON CONFLICT (slot, user_id) DO UPDATE SET
+                coins = gambling.coins + $3,
                 daily = (now() AT TIME ZONE 'UTC')::date
             WHERE gambling.daily <> (now() AT TIME ZONE 'UTC')::date",
+            slot.as_str(),
             as_i64(id.get()),
             amount,
         )
@@ -139,10 +146,11 @@ impl Commands {
         ctx: &Context,
         interaction: &CommandInteraction,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
-        let mut row = DailyManager::daily_row(pool, interaction.user.id)
+        let mut row = DailyManager::daily_row(pool, slot, interaction.user.id)
             .await?
             .unwrap_or_else(|| DailyRow::new(interaction.user.id));
 
@@ -156,7 +164,8 @@ impl Commands {
         let amount = START_AMOUNT * (row.prestige.unwrap_or_default() + 1);
 
         let claimed =
-            DailyManager::claim_daily(pool, interaction.user.id, amount).await?;
+            DailyManager::claim_daily(pool, slot, interaction.user.id, amount)
+                .await?;
         if !claimed {
             return Err(GamblingError::DailyClaimed(tomorrow(Some(now))?));
         }
@@ -164,11 +173,12 @@ impl Commands {
         *row.coins_mut() += amount;
         row.daily = today.to_sqlx();
 
-        let mut goals = DailyManager::goal_rows(pool, interaction.user.id).await?;
+        let mut goals =
+            DailyManager::goal_rows(pool, slot, interaction.user.id).await?;
         if goals.is_empty() || !goals.first().is_some_and(GamblingGoalsRow::is_today)
         {
-            goals =
-                GoalHandler::daily_reset(pool, interaction.user.id, &row).await?;
+            goals = GoalHandler::daily_reset(pool, slot, interaction.user.id, &row)
+                .await?;
         }
 
         let goals_str = goals

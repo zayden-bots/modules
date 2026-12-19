@@ -1,5 +1,6 @@
 use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_app::parents::{ensure_guild, ensure_user};
 use zayden_core::as_i64;
 
@@ -21,6 +22,7 @@ impl ScoreRow {
 
     pub async fn record(
         pool: &PgPool,
+        slot: Slot,
         guild_id: GuildId,
         user_id: UserId,
         username: &str,
@@ -40,9 +42,9 @@ impl ScoreRow {
         sqlx::query!(
             r#"
             INSERT INTO jellyfin_game_scores
-                (guild_id, user_id, game, points, correct, played, last_played_at)
-            VALUES ($1, $2, $3, $4, $5, 1, now())
-            ON CONFLICT (guild_id, user_id, game) DO UPDATE SET
+                (slot, guild_id, user_id, game, points, correct, played, last_played_at)
+            VALUES ($6, $1, $2, $3, $4, $5, 1, now())
+            ON CONFLICT (slot, guild_id, user_id, game) DO UPDATE SET
                 points = jellyfin_game_scores.points + EXCLUDED.points,
                 correct = jellyfin_game_scores.correct + EXCLUDED.correct,
                 played = jellyfin_game_scores.played + 1,
@@ -53,6 +55,7 @@ impl ScoreRow {
             game,
             points,
             hit,
+            slot.as_str(),
         )
         .execute(pool)
         .await?;
@@ -62,6 +65,7 @@ impl ScoreRow {
 
     pub async fn leaderboard(
         pool: &PgPool,
+        slot: Slot,
         guild_id: GuildId,
         game: Option<&str>,
         limit: i64,
@@ -74,14 +78,15 @@ impl ScoreRow {
                    SUM(correct)::int AS "correct!",
                    SUM(played)::int AS "played!"
             FROM jellyfin_game_scores
-            WHERE guild_id = $1 AND ($2::text IS NULL OR game = $2)
+            WHERE slot = $4 AND guild_id = $1 AND ($2::text IS NULL OR game = $2)
             GROUP BY user_id
             ORDER BY "points!" DESC
             LIMIT $3
             "#,
             as_i64(guild_id.get()),
             game,
-            limit
+            limit,
+            slot.as_str()
         )
         .fetch_all(pool)
         .await

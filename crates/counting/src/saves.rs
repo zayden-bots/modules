@@ -1,6 +1,7 @@
-use gambling::GamblingManager;
+use contracts::{Reason, Wallet};
 use serenity::all::UserId;
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_app::parents::ensure_guild;
 use zayden_core::as_u64;
 
@@ -26,9 +27,10 @@ pub struct Donated {
     pub guild: GuildSaves,
 }
 
-pub async fn user(pool: &PgPool, user_id: i64) -> Result<i32> {
+pub async fn user(pool: &PgPool, slot: Slot, user_id: i64) -> Result<i32> {
     let quarters = sqlx::query_scalar!(
-        "SELECT quarters FROM counting_user_saves WHERE user_id = $1",
+        "SELECT quarters FROM counting_user_saves WHERE slot = $1 AND user_id = $2",
+        slot.as_str(),
         user_id
     )
     .fetch_optional(pool)
@@ -36,9 +38,10 @@ pub async fn user(pool: &PgPool, user_id: i64) -> Result<i32> {
     Ok(quarters.unwrap_or(0))
 }
 
-pub async fn guild(pool: &PgPool, guild_id: i64) -> Result<GuildSaves> {
+pub async fn guild(pool: &PgPool, slot: Slot, guild_id: i64) -> Result<GuildSaves> {
     let row = sqlx::query!(
-        "SELECT quarters, cap FROM counting_guild_saves WHERE guild_id = $1",
+        "SELECT quarters, cap FROM counting_guild_saves WHERE slot = $1 AND guild_id = $2",
+        slot.as_str(),
         guild_id
     )
     .fetch_optional(pool)
@@ -50,16 +53,18 @@ pub async fn guild(pool: &PgPool, guild_id: i64) -> Result<GuildSaves> {
 
 pub async fn refill_if_due<'e, E: sqlx::PgExecutor<'e>>(
     executor: E,
+    slot: Slot,
     guild_id: i64,
 ) -> Result<bool> {
     let refilled = sqlx::query!(
-        "INSERT INTO counting_guild_saves (guild_id, quarters, refilled_at)
-        SELECT $1, $2, clock_timestamp() WHERE EXISTS (SELECT 1 FROM guilds WHERE id = $1)
-        ON CONFLICT (guild_id) DO UPDATE SET quarters = counting_guild_saves.cap * 4, refilled_at = clock_timestamp()
+        "INSERT INTO counting_guild_saves (slot, guild_id, quarters, refilled_at)
+        SELECT $3, $1, $2, clock_timestamp() WHERE EXISTS (SELECT 1 FROM guilds WHERE id = $1)
+        ON CONFLICT (slot, guild_id) DO UPDATE SET quarters = counting_guild_saves.cap * 4, refilled_at = clock_timestamp()
         WHERE counting_guild_saves.refilled_at IS NULL
             OR counting_guild_saves.refilled_at < (date_trunc('month', clock_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')",
         guild_id,
-        i32::from(DEFAULT_GUILD_CAP).saturating_mul(QUARTERS_PER_SAVE)
+        i32::from(DEFAULT_GUILD_CAP).saturating_mul(QUARTERS_PER_SAVE),
+        slot.as_str()
     )
     .execute(executor)
     .await?
@@ -67,10 +72,16 @@ pub async fn refill_if_due<'e, E: sqlx::PgExecutor<'e>>(
     Ok(refilled == 1)
 }
 
-pub async fn donate(pool: &PgPool, guild_id: i64, user_id: i64) -> Result<Donated> {
+pub async fn donate(
+    pool: &PgPool,
+    slot: Slot,
+    guild_id: i64,
+    user_id: i64,
+) -> Result<Donated> {
     let mut tx = pool.begin().await?;
     let available = sqlx::query_scalar!(
-        "SELECT quarters FROM counting_user_saves WHERE user_id = $1 FOR UPDATE",
+        "SELECT quarters FROM counting_user_saves WHERE slot = $1 AND user_id = $2 FOR UPDATE",
+        slot.as_str(),
         user_id
     )
     .fetch_optional(&mut *tx)
@@ -82,13 +93,15 @@ pub async fn donate(pool: &PgPool, guild_id: i64, user_id: i64) -> Result<Donate
 
     ensure_guild(&mut *tx, guild_id).await?;
     sqlx::query!(
-        "INSERT INTO counting_guild_saves (guild_id) VALUES ($1) ON CONFLICT DO NOTHING",
+        "INSERT INTO counting_guild_saves (slot, guild_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        slot.as_str(),
         guild_id
     )
     .execute(&mut *tx)
     .await?;
     let current = sqlx::query!(
-        "SELECT quarters, cap FROM counting_guild_saves WHERE guild_id = $1 FOR UPDATE",
+        "SELECT quarters, cap FROM counting_guild_saves WHERE slot = $1 AND guild_id = $2 FOR UPDATE",
+        slot.as_str(),
         guild_id
     )
     .fetch_one(&mut *tx)
@@ -100,16 +113,18 @@ pub async fn donate(pool: &PgPool, guild_id: i64, user_id: i64) -> Result<Donate
     }
 
     let user_quarters = sqlx::query_scalar!(
-        "UPDATE counting_user_saves SET quarters = quarters - $2
-        WHERE user_id = $1 RETURNING quarters",
+        "UPDATE counting_user_saves SET quarters = quarters - $3
+        WHERE slot = $1 AND user_id = $2 RETURNING quarters",
+        slot.as_str(),
         user_id,
         QUARTERS_PER_SAVE
     )
     .fetch_one(&mut *tx)
     .await?;
     let updated = sqlx::query!(
-        "UPDATE counting_guild_saves SET quarters = quarters + $2
-        WHERE guild_id = $1 RETURNING quarters, cap",
+        "UPDATE counting_guild_saves SET quarters = quarters + $3
+        WHERE slot = $1 AND guild_id = $2 RETURNING quarters, cap",
+        slot.as_str(),
         guild_id,
         QUARTERS_PER_SAVE
     )
@@ -122,20 +137,26 @@ pub async fn donate(pool: &PgPool, guild_id: i64, user_id: i64) -> Result<Donate
     })
 }
 
-pub async fn set_cap(pool: &PgPool, guild_id: i64, cap: i64) -> Result<GuildSaves> {
+pub async fn set_cap(
+    pool: &PgPool,
+    slot: Slot,
+    guild_id: i64,
+    cap: i64,
+) -> Result<GuildSaves> {
     let cap = i16::try_from(cap)
         .ok()
         .filter(|cap| (GUILD_CAP_MIN..=GUILD_CAP_MAX).contains(cap))
         .ok_or(CountingError::InvalidCap)?;
     ensure_guild(pool, guild_id).await?;
     let row = sqlx::query!(
-        "INSERT INTO counting_guild_saves (guild_id, cap) VALUES ($1, $2)
-        ON CONFLICT (guild_id) DO UPDATE SET
+        "INSERT INTO counting_guild_saves (slot, guild_id, cap) VALUES ($3, $1, $2)
+        ON CONFLICT (slot, guild_id) DO UPDATE SET
             cap = EXCLUDED.cap,
             quarters = LEAST(counting_guild_saves.quarters, EXCLUDED.cap * 4)
         RETURNING quarters, cap",
         guild_id,
-        cap
+        cap,
+        slot.as_str()
     )
     .fetch_one(pool)
     .await?;
@@ -148,10 +169,16 @@ pub struct Bought {
     pub price: i64,
 }
 
-pub async fn buy(pool: &PgPool, user_id: i64) -> Result<Bought> {
+pub async fn buy(
+    pool: &PgPool,
+    slot: Slot,
+    user_id: i64,
+    wallet: &dyn Wallet,
+) -> Result<Bought> {
     let mut tx = pool.begin().await?;
     sqlx::query!(
-        "INSERT INTO counting_user_saves (user_id) VALUES ($1) ON CONFLICT DO NOTHING",
+        "INSERT INTO counting_user_saves (slot, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        slot.as_str(),
         user_id
     )
     .execute(&mut *tx)
@@ -159,7 +186,8 @@ pub async fn buy(pool: &PgPool, user_id: i64) -> Result<Bought> {
     let row = sqlx::query!(
         r#"SELECT quarters,
             (last_bought IS NOT DISTINCT FROM (now() AT TIME ZONE 'UTC')::date) AS "today!"
-        FROM counting_user_saves WHERE user_id = $1 FOR UPDATE"#,
+        FROM counting_user_saves WHERE slot = $1 AND user_id = $2 FOR UPDATE"#,
+        slot.as_str(),
         user_id
     )
     .fetch_one(&mut *tx)
@@ -170,19 +198,23 @@ pub async fn buy(pool: &PgPool, user_id: i64) -> Result<Bought> {
     if row.quarters.saturating_add(QUARTERS_PER_SAVE) > PERSONAL_CAP_QUARTERS {
         return Err(CountingError::PersonalSavesFull);
     }
-    let paid = GamblingManager::take_coins(
-        &mut tx,
-        UserId::new(as_u64(user_id)),
-        SAVE_PRICE_COINS,
-    )
-    .await?;
+    let paid = wallet
+        .debit(
+            &mut tx,
+            slot,
+            UserId::new(as_u64(user_id)),
+            SAVE_PRICE_COINS,
+            Reason::CountingSave,
+        )
+        .await?;
     if !paid {
         return Err(CountingError::NotEnoughCoins(SAVE_PRICE_COINS));
     }
     let user_quarters = sqlx::query_scalar!(
         "UPDATE counting_user_saves
-        SET quarters = quarters + $2, last_bought = (now() AT TIME ZONE 'UTC')::date
-        WHERE user_id = $1 RETURNING quarters",
+        SET quarters = quarters + $3, last_bought = (now() AT TIME ZONE 'UTC')::date
+        WHERE slot = $1 AND user_id = $2 RETURNING quarters",
+        slot.as_str(),
         user_id,
         QUARTERS_PER_SAVE
     )

@@ -4,12 +4,15 @@ SELECT
 FROM
     gambling
 WHERE
-    ($1 IS TRUE)
-    OR user_id = ANY($2)
+    slot = $1
+    AND (
+        ($2 IS TRUE)
+        OR user_id = ANY ($3)
+    )
 ORDER BY
     coins DESC
 LIMIT
-    $3
-    OFFSET
     $4
+    OFFSET
+    $5
 

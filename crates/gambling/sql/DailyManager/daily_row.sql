@@ -8,8 +8,11 @@ SELECT
 FROM
     gambling g
 JOIN gambling_mine gm
-    ON g.user_id = gm.user_id
-JOIN levels l
-    ON g.user_id = l.user_id
+    ON g.slot = gm.slot
+        AND g.user_id = gm.user_id
+JOIN global_levels l
+    ON g.slot = l.slot
+        AND g.user_id = l.user_id
 WHERE
-    g.user_id = $1
+    g.slot = $1
+    AND g.user_id = $2

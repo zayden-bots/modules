@@ -10,6 +10,7 @@ use serenity::all::{
     ResolvedValue,
 };
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_core::parse_options;
 
 use crate::{GoldStarRow, Result, Stars};
@@ -20,6 +21,7 @@ impl Stars {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(http).await?;
 
@@ -30,7 +32,7 @@ impl Stars {
             _ => &interaction.user,
         };
 
-        let row = GoldStarRow::get_row(pool, user.id)
+        let row = GoldStarRow::get_row(pool, slot, user.id)
             .await?
             .unwrap_or_else(|| GoldStarRow::new(user.id));
 

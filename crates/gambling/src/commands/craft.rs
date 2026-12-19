@@ -14,6 +14,7 @@ use serenity::all::{
 use sqlx::PgPool;
 use sqlx::prelude::FromRow;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{
     EmojiCache,
     FormatNum,
@@ -30,10 +31,15 @@ use crate::{GamblingError, Result};
 pub struct CraftManager;
 
 impl CraftManager {
-    pub async fn row(pool: &PgPool, id: UserId) -> sqlx::Result<Option<CraftRow>> {
+    pub async fn row(
+        pool: &PgPool,
+        slot: Slot,
+        id: UserId,
+    ) -> sqlx::Result<Option<CraftRow>> {
         sqlx::query_file_as!(
             CraftRow,
             "sql/CraftManager/craft-row.sql",
+            slot.as_str(),
             as_i64(id.get())
         )
         .fetch_optional(pool)
@@ -42,34 +48,37 @@ impl CraftManager {
 
     pub async fn commit_craft(
         pool: &PgPool,
+        slot: Slot,
         id: UserId,
         delta: &CraftDelta,
     ) -> sqlx::Result<Option<CraftCommit>> {
         sqlx::query_as!(
             CraftCommit,
             "UPDATE gambling_mine SET
-                coal = coal + $2,
-                iron = iron + $3,
-                gold = gold + $4,
-                redstone = redstone + $5,
-                lapis = lapis + $6,
-                diamonds = diamonds + $7,
-                emeralds = emeralds + $8,
-                tech = tech + $9,
-                utility = utility + $10,
-                production = production + $11
-            WHERE user_id = $1
-                AND ($2::bigint = 0 OR coal + $2 >= 0)
-                AND ($3::bigint = 0 OR iron + $3 >= 0)
-                AND ($4::bigint = 0 OR gold + $4 >= 0)
-                AND ($5::bigint = 0 OR redstone + $5 >= 0)
-                AND ($6::bigint = 0 OR lapis + $6 >= 0)
-                AND ($7::bigint = 0 OR diamonds + $7 >= 0)
-                AND ($8::bigint = 0 OR emeralds + $8 >= 0)
-                AND ($9::bigint = 0 OR tech + $9 >= 0)
-                AND ($10::bigint = 0 OR utility + $10 >= 0)
-                AND ($11::bigint = 0 OR production + $11 >= 0)
+                coal = coal + $3,
+                iron = iron + $4,
+                gold = gold + $5,
+                redstone = redstone + $6,
+                lapis = lapis + $7,
+                diamonds = diamonds + $8,
+                emeralds = emeralds + $9,
+                tech = tech + $10,
+                utility = utility + $11,
+                production = production + $12
+            WHERE slot = $1
+                AND user_id = $2
+                AND ($3::bigint = 0 OR coal + $3 >= 0)
+                AND ($4::bigint = 0 OR iron + $4 >= 0)
+                AND ($5::bigint = 0 OR gold + $5 >= 0)
+                AND ($6::bigint = 0 OR redstone + $6 >= 0)
+                AND ($7::bigint = 0 OR lapis + $7 >= 0)
+                AND ($8::bigint = 0 OR diamonds + $8 >= 0)
+                AND ($9::bigint = 0 OR emeralds + $9 >= 0)
+                AND ($10::bigint = 0 OR tech + $10 >= 0)
+                AND ($11::bigint = 0 OR utility + $11 >= 0)
+                AND ($12::bigint = 0 OR production + $12 >= 0)
             RETURNING tech, utility, production;",
+            slot.as_str(),
             as_i64(id.get()),
             delta.coal,
             delta.iron,
@@ -166,6 +175,7 @@ impl Commands {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -175,7 +185,7 @@ impl Commands {
             data.emojis()
         };
 
-        let mut row = CraftManager::row(pool, interaction.user.id)
+        let mut row = CraftManager::row(pool, slot, interaction.user.id)
             .await?
             .unwrap_or_else(|| CraftRow::new(interaction.user.id));
 
@@ -256,9 +266,10 @@ impl Commands {
 
         let delta = CraftDelta::between(&before, &row);
 
-        let commit = CraftManager::commit_craft(pool, interaction.user.id, &delta)
-            .await?
-            .ok_or(GamblingError::TransactionConflict)?;
+        let commit =
+            CraftManager::commit_craft(pool, slot, interaction.user.id, &delta)
+                .await?
+                .ok_or(GamblingError::TransactionConflict)?;
 
         let quantity = match item {
             ShopCurrency::Tech => commit.tech,

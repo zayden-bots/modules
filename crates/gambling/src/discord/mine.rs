@@ -23,7 +23,7 @@ impl ModuleCommand for Mine {
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        Commands::mine(cx.ctx, cx.interaction, &cx.app.db).await?;
+        Commands::mine(cx.ctx, cx.interaction, &cx.app.db, cx.me.slot).await?;
         Ok(())
     }
 }

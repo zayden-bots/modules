@@ -70,7 +70,7 @@ pub(super) async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
             let global: bool =
                 optional_option(&mut options, "global").unwrap_or(false);
             let scope = if global { None } else { Some(guild) };
-            let page = scores::page(pool, game, scope, 1).await?;
+            let page = scores::page(pool, cx.me.slot, game, scope, 1).await?;
             leaderboard::render(game, global, 1, &page)
         },
         _ => return Err(ArcadeError::MissingOption("subcommand")),
@@ -92,6 +92,7 @@ pub(super) async fn leaderboard_component(
         LbNav::Me => {
             let rank = scores::rank(
                 pool,
+                cx.me.slot,
                 game,
                 scope,
                 as_i64(cx.interaction.user.id.get()),
@@ -101,7 +102,7 @@ pub(super) async fn leaderboard_component(
             scores::page_of_rank(rank)
         },
     };
-    let data = scores::page(pool, game, scope, target).await?;
+    let data = scores::page(pool, cx.me.slot, game, scope, target).await?;
     let (embed, components) = leaderboard::render(game, global, target, &data);
     update(&cx.ctx.http, cx.interaction, embed, components).await
 }

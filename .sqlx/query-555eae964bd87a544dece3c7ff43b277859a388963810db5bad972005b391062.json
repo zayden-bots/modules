@@ -1,0 +1,63 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gambling_mine SET\n                coal = coal + $3,\n                iron = iron + $4,\n                gold = gold + $5,\n                redstone = redstone + $6,\n                lapis = lapis + $7,\n                diamonds = diamonds + $8,\n                emeralds = emeralds + $9,\n                tech = tech + $10,\n                utility = utility + $11,\n                production = production + $12\n            WHERE slot = $1\n                AND user_id = $2\n                AND ($3::bigint = 0 OR coal + $3 >= 0)\n                AND ($4::bigint = 0 OR iron + $4 >= 0)\n                AND ($5::bigint = 0 OR gold + $5 >= 0)\n                AND ($6::bigint = 0 OR redstone + $6 >= 0)\n                AND ($7::bigint = 0 OR lapis + $7 >= 0)\n                AND ($8::bigint = 0 OR diamonds + $8 >= 0)\n                AND ($9::bigint = 0 OR emeralds + $9 >= 0)\n                AND ($10::bigint = 0 OR tech + $10 >= 0)\n                AND ($11::bigint = 0 OR utility + $11 >= 0)\n                AND ($12::bigint = 0 OR production + $12 >= 0)\n            RETURNING tech, utility, production;",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tech",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling_mine",
+            "name": "tech"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "utility",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling_mine",
+            "name": "utility"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "production",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling_mine",
+            "name": "production"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "555eae964bd87a544dece3c7ff43b277859a388963810db5bad972005b391062"
+}

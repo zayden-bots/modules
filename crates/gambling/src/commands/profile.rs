@@ -1,7 +1,6 @@
 use std::fmt::Write as _;
 
-use jiff::Timestamp;
-use levels::{LevelsRow, level_up_xp};
+use contracts::levels::{level_for_total, level_up_xp};
 use serenity::all::{
     Colour,
     CommandInteraction,
@@ -17,6 +16,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{EmojiCache, FormatNum, RuntimeState, as_i64};
 
 use super::Commands;
@@ -36,28 +36,33 @@ use crate::{
 pub struct ProfileRow {
     pub coins: i64,
     pub gems: i64,
-    pub xp: Option<i32>,
+    pub total_xp: Option<i64>,
     pub level: Option<i32>,
     pub prestige: Option<i64>,
 }
 
 impl ProfileRow {
-    pub async fn get(pool: &PgPool, id: UserId) -> sqlx::Result<Option<Self>> {
+    pub async fn get(
+        pool: &PgPool,
+        slot: Slot,
+        id: UserId,
+    ) -> sqlx::Result<Option<Self>> {
         sqlx::query_as!(
             Self,
             r#"SELECT
             g.coins,
             g.gems,
 
-            COALESCE(l.xp, 0) AS xp,
+            l.total_xp,
             COALESCE(l.level, 0) AS level,
 
             COALESCE(m.prestige, 0) as prestige
             
             FROM gambling g
-            LEFT JOIN levels l ON g.user_id = l.user_id
-            LEFT JOIN gambling_mine m on g.user_id = m.user_id
-            WHERE g.user_id = $1;"#,
+            LEFT JOIN global_levels l ON l.slot = g.slot AND l.user_id = g.user_id
+            LEFT JOIN gambling_mine m on m.slot = g.slot AND m.user_id = g.user_id
+            WHERE g.slot = $1 AND g.user_id = $2;"#,
+            slot.as_str(),
             as_i64(id.get())
         )
         .fetch_optional(pool)
@@ -94,6 +99,8 @@ impl ProfileRow {
             lines.join("\n")
         };
 
+        let (level, xp) = level_for_total(self.total_xp.unwrap_or_default());
+
         let coin = emojis.emoji("heads").map_err(|n| {
             GamblingError::Internal(format!("emoji '{n}' not in cache"))
         })?;
@@ -102,12 +109,8 @@ impl ProfileRow {
             .field(format!("Coins <:coin:{coin}>"), self.coins_str(), false)
             .field("Gems 💎", self.gems_str(), false)
             .field(
-                format!("Level {}", LevelsRow::level(&self).format()),
-                format!(
-                    "{} / {} xp",
-                    self.xp().format(),
-                    level_up_xp(LevelsRow::level(&self)).format()
-                ),
+                format!("Level {}", level.format()),
+                format!("{} / {} xp", xp.format(), level_up_xp(level).format()),
                 false,
             )
             .field("Betting Maximum", betting_max, false)
@@ -138,32 +141,6 @@ impl Gems for ProfileRow {
     }
 }
 
-impl LevelsRow for ProfileRow {
-    fn user_id(&self) -> UserId {
-        UserId::new(1)
-    }
-
-    fn xp(&self) -> i32 {
-        self.xp.unwrap_or_default()
-    }
-
-    fn level(&self) -> i32 {
-        self.level.unwrap_or_default()
-    }
-
-    fn total_xp(&self) -> i64 {
-        0
-    }
-
-    fn message_count(&self) -> i64 {
-        0
-    }
-
-    fn last_xp(&self) -> Timestamp {
-        Timestamp::UNIX_EPOCH
-    }
-}
-
 impl Prestige for ProfileRow {
     fn prestige(&self) -> i64 {
         self.prestige.unwrap_or_default()
@@ -182,6 +159,7 @@ impl Commands {
         interaction: &CommandInteraction,
         mut options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -195,8 +173,9 @@ impl Commands {
             None => &interaction.user,
         };
 
-        let row = ProfileRow::get(pool, user.id).await?.unwrap_or_default();
-        let inventory_row = InventoryManager::inventory_items(pool, user.id).await?;
+        let row = ProfileRow::get(pool, slot, user.id).await?.unwrap_or_default();
+        let inventory_row =
+            InventoryManager::inventory_items(pool, slot, user.id).await?;
 
         let emojis = {
             let data_lock = ctx.data::<RwLock<RuntimeState>>();

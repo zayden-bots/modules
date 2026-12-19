@@ -1,5 +1,5 @@
-INSERT INTO gambling_inventory(user_id, item_id, quantity)
-    VALUES ($1, $2, $3)
-ON CONFLICT (user_id, item_id)
+INSERT INTO gambling_inventory(slot, user_id, item_id, quantity)
+    VALUES ($1, $2, $3, $4)
+ON CONFLICT (slot, user_id, item_id)
     DO UPDATE SET
-        quantity = gambling_inventory.quantity + $3
+        quantity = gambling_inventory.quantity + $4

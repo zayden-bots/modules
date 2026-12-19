@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gold_stars (slot, id, last_free_star) VALUES ($1, $2, to_timestamp(0)) ON CONFLICT (slot, id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "860dae5c2b4571838db7fc3b8036fd084b2f08ab34340b252334463d02395c79"
+}

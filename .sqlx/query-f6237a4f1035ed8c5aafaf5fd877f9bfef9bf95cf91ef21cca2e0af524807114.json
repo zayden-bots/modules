@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO\ngambling (slot, user_id, coins)\nVALUES\n($1, $2, $3) ON CONFLICT (slot, user_id)\nDO\nUPDATE\n    SET\n        coins = gambling.coins + $3\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f6237a4f1035ed8c5aafaf5fd877f9bfef9bf95cf91ef21cca2e0af524807114"
+}

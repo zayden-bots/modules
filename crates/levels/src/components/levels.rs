@@ -6,6 +6,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tracing::debug;
+use zayden_app::applications::Slot;
 use zayden_core::paginate::{PAGE_SIZE, page_of_rank};
 
 use crate::common::levels::{LeaderboardScope, create_embed};
@@ -41,6 +42,7 @@ impl Levels {
         ctx: &Context,
         interaction: &ComponentInteraction,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         let guild_id = interaction.guild_id.unwrap_or_default();
 
@@ -53,38 +55,41 @@ impl Levels {
         let (current_page, scope) =
             parse_footer(embed.footer.as_ref().map(|f| f.text.as_str()))?;
 
-        let page_number = match interaction
-            .data
-            .custom_id
-            .parse::<LevelsCustomId>()?
-        {
-            LevelsCustomId::Previous => current_page - 1,
-            LevelsCustomId::Next => current_page + 1,
-            LevelsCustomId::User => {
-                let rank = match scope {
-                    LeaderboardScope::Guild => {
-                        RankRow::guild_user_rank(pool, guild_id, interaction.user.id)
+        let page_number =
+            match interaction.data.custom_id.parse::<LevelsCustomId>()? {
+                LevelsCustomId::Previous => current_page - 1,
+                LevelsCustomId::Next => current_page + 1,
+                LevelsCustomId::User => {
+                    let rank = match scope {
+                        LeaderboardScope::Guild => {
+                            RankRow::guild_user_rank(
+                                pool,
+                                slot,
+                                guild_id,
+                                interaction.user.id,
+                            )
                             .await?
-                    },
-                    LeaderboardScope::Global => {
-                        RankRow::user_rank(pool, interaction.user.id).await?
-                    },
-                };
+                        },
+                        LeaderboardScope::Global => {
+                            RankRow::user_rank(pool, slot, interaction.user.id)
+                                .await?
+                        },
+                    };
 
-                let Some(row_number) = rank else {
-                    debug!("user has no rank entry");
-                    return Ok(());
-                };
+                    let Some(row_number) = rank else {
+                        debug!("user has no rank entry");
+                        return Ok(());
+                    };
 
-                i64::from(page_of_rank(
-                    u64::try_from(row_number).unwrap_or(0),
-                    PAGE_SIZE,
-                ))
-            },
-        }
-        .max(1);
+                    i64::from(page_of_rank(
+                        u64::try_from(row_number).unwrap_or(0),
+                        PAGE_SIZE,
+                    ))
+                },
+            }
+            .max(1);
 
-        let embed = create_embed(pool, guild_id, scope, page_number).await?;
+        let embed = create_embed(pool, slot, guild_id, scope, page_number).await?;
 
         interaction
             .create_response(

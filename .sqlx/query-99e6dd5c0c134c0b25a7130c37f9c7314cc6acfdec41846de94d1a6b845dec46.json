@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE counting_user_saves SET quarters = quarters - $3\n        WHERE slot = $1 AND user_id = $2 RETURNING quarters",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "quarters",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_user_saves",
+            "name": "quarters"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "99e6dd5c0c134c0b25a7130c37f9c7314cc6acfdec41846de94d1a6b845dec46"
+}

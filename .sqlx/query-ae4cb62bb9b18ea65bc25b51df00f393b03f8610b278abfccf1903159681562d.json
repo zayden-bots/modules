@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gambling_effects (slot, user_id, item_id, expiry)\n            VALUES ($1, $2, $3, NOW() + $4)\n            ON CONFLICT (slot, user_id, item_id)\n            DO UPDATE SET\n                expiry = GREATEST(gambling_effects.expiry + $4, EXCLUDED.expiry)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Text",
+        "Interval"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ae4cb62bb9b18ea65bc25b51df00f393b03f8610b278abfccf1903159681562d"
+}

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT quarters FROM counting_user_saves WHERE slot = $1 AND user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "quarters",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_user_saves",
+            "name": "quarters"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "85cddcfc3f47940dee4846b3affc44112fc6e204aaab12f6984e376ea35ff168"
+}

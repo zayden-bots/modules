@@ -45,6 +45,7 @@
 use gold_star::{GoldStarError, GoldStarRow};
 use serenity::all::UserId;
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 
 /// Free star spent (`last_free_star = now()`), holds 2 stars.
 const PAID: UserId = UserId::new(100);
@@ -69,7 +70,9 @@ const FIXTURE: &str = "gold_stars";
 /// inside a `#[test]` item, and a free fn in a test binary is not one.
 macro_rules! row {
     ($pool:expr, $user:expr) => {
-        GoldStarRow::get_row(&$pool, $user).await.expect("get_row failed")
+        GoldStarRow::get_row(&$pool, Slot::Zayden, $user)
+            .await
+            .expect("get_row failed")
     };
 }
 
@@ -84,6 +87,7 @@ macro_rules! row {
 async fn free_star_is_free_and_closes_its_window(pool: PgPool) {
     let stars = GoldStarRow::give_star(
         &pool,
+        Slot::Zayden,
         EXPIRED_WINDOW,
         "expired-window-author",
         TARGET,
@@ -104,6 +108,7 @@ async fn free_star_is_free_and_closes_its_window(pool: PgPool) {
     // has nothing to spend.
     let err = GoldStarRow::give_star(
         &pool,
+        Slot::Zayden,
         EXPIRED_WINDOW,
         "expired-window-author",
         TARGET,
@@ -143,10 +148,16 @@ async fn free_star_is_free_and_closes_its_window(pool: PgPool) {
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("gold_stars"))]
 async fn paid_gives_debit_one_each_and_stop_at_zero(pool: PgPool) {
     for expected_target_stars in 1..=2 {
-        let stars =
-            GoldStarRow::give_star(&pool, PAID, "paid-author", TARGET, "target")
-                .await
-                .expect("the author holds stars");
+        let stars = GoldStarRow::give_star(
+            &pool,
+            Slot::Zayden,
+            PAID,
+            "paid-author",
+            TARGET,
+            "target",
+        )
+        .await
+        .expect("the author holds stars");
         assert_eq!(stars, expected_target_stars);
     }
 
@@ -154,9 +165,16 @@ async fn paid_gives_debit_one_each_and_stop_at_zero(pool: PgPool) {
     assert_eq!(author.number_of_stars, 0, "two gives, two stars debited");
     assert_eq!(author.given_stars, 2);
 
-    let err = GoldStarRow::give_star(&pool, PAID, "paid-author", TARGET, "target")
-        .await
-        .expect_err("balance is zero and the free star is spent");
+    let err = GoldStarRow::give_star(
+        &pool,
+        Slot::Zayden,
+        PAID,
+        "paid-author",
+        TARGET,
+        "target",
+    )
+    .await
+    .expect_err("balance is zero and the free star is spent");
     assert!(matches!(err, GoldStarError::NoStars(_)), "got {err:?}");
 
     let author = row!(pool, PAID).expect("author row exists");
@@ -178,9 +196,16 @@ async fn paid_gives_debit_one_each_and_stop_at_zero(pool: PgPool) {
 /// committing the transaction on the error path.
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("gold_stars"))]
 async fn a_refused_give_credits_nothing(pool: PgPool) {
-    let err = GoldStarRow::give_star(&pool, EMPTY, "empty-author", TARGET, "target")
-        .await
-        .expect_err("the author holds nothing and has spent its free star");
+    let err = GoldStarRow::give_star(
+        &pool,
+        Slot::Zayden,
+        EMPTY,
+        "empty-author",
+        TARGET,
+        "target",
+    )
+    .await
+    .expect_err("the author holds nothing and has spent its free star");
     assert!(matches!(err, GoldStarError::NoStars(_)), "got {err:?}");
 
     assert!(
@@ -202,9 +227,17 @@ async fn a_refused_give_credits_nothing(pool: PgPool) {
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("gold_stars"))]
 async fn concurrent_gives_to_one_target_both_land(pool: PgPool) {
     let (first, second) = tokio::join!(
-        GoldStarRow::give_star(&pool, PAID, "paid-author", TARGET, "target"),
         GoldStarRow::give_star(
             &pool,
+            Slot::Zayden,
+            PAID,
+            "paid-author",
+            TARGET,
+            "target"
+        ),
+        GoldStarRow::give_star(
+            &pool,
+            Slot::Zayden,
             SECOND_PAID,
             "second-paid-author",
             TARGET,
@@ -242,6 +275,7 @@ async fn concurrent_gives_to_one_target_both_land(pool: PgPool) {
 async fn an_unseen_author_can_give(pool: PgPool) {
     let stars = GoldStarRow::give_star(
         &pool,
+        Slot::Zayden,
         UNSEEN_AUTHOR,
         "unseen-author",
         TARGET,
@@ -267,6 +301,7 @@ async fn an_unseen_author_can_give(pool: PgPool) {
 async fn an_unseen_target_can_be_given_to(pool: PgPool) {
     let stars = GoldStarRow::give_star(
         &pool,
+        Slot::Zayden,
         PAID,
         "paid-author",
         UNSEEN_TARGET,
@@ -297,4 +332,44 @@ fn fixture_is_the_one_the_tests_load() {
         .exists(),
         "missing tests/fixtures/{FIXTURE}.sql"
     );
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR", fixtures("gold_stars"))]
+async fn stars_are_isolated_by_slot(pool: PgPool) {
+    GoldStarRow::give_star(
+        &pool,
+        Slot::Zayden,
+        PAID,
+        "paid-author",
+        TARGET,
+        "target",
+    )
+    .await
+    .expect("the author holds stars");
+
+    assert_eq!(
+        GoldStarRow::get_row(&pool, Slot::Zayden, TARGET)
+            .await
+            .expect("get_row failed")
+            .map(|row| row.number_of_stars),
+        Some(1)
+    );
+    assert!(
+        GoldStarRow::get_row(&pool, Slot::Maria, TARGET)
+            .await
+            .expect("get_row failed")
+            .is_none()
+    );
+
+    let stars = GoldStarRow::give_star(
+        &pool,
+        Slot::Maria,
+        PAID,
+        "paid-author",
+        TARGET,
+        "target",
+    )
+    .await
+    .expect("a fresh slot has a free star");
+    assert_eq!(stars, 1);
 }

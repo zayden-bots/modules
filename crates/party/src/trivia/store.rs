@@ -1,5 +1,6 @@
 use jiff::Timestamp;
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_app::parents::ensure_guild;
 
 use super::{
@@ -19,6 +20,7 @@ struct RoundRow {
     session_id: i64,
     guild_id: i64,
     application_id: i64,
+    slot: String,
     channel_id: i64,
     host_id: i64,
     reveal_secs: i32,
@@ -45,6 +47,10 @@ impl TryFrom<RoundRow> for Round {
             session_id: row.session_id,
             guild_id: row.guild_id,
             application_id: row.application_id,
+            slot: row.slot.parse().map_err(|_unknown| PartyError::UnknownValue {
+                field: "slot",
+                value: row.slot.clone(),
+            })?,
             channel_id: row.channel_id,
             host_id: row.host_id,
             reveal_secs: row.reveal_secs,
@@ -60,6 +66,7 @@ impl TryFrom<RoundRow> for Round {
 pub async fn create_session(
     pool: &PgPool,
     guild_id: i64,
+    slot: Slot,
     application_id: i64,
     channel_id: i64,
     host_id: i64,
@@ -72,10 +79,11 @@ pub async fn create_session(
 
     let id = sqlx::query_scalar!(
         "INSERT INTO party_trivia_sessions
-            (guild_id, application_id, channel_id, host_id, reveal_secs)
-        VALUES ($1, $2, $3, $4, $5)
+            (guild_id, slot, application_id, channel_id, host_id, reveal_secs)
+        VALUES ($1, $2, $3, $4, $5, $6)
         RETURNING id",
         guild_id,
+        slot.as_str(),
         application_id,
         channel_id,
         host_id,
@@ -125,7 +133,7 @@ pub async fn round(pool: &PgPool, round_id: i64) -> Result<Option<Round>> {
     sqlx::query_as!(
         RoundRow,
         r#"SELECT
-            r.id, r.session_id, s.guild_id, s.application_id, s.channel_id,
+            r.id, r.session_id, s.guild_id, s.application_id, s.slot, s.channel_id,
             s.host_id, s.reveal_secs, r.round_no, r.prompt_id, r.body,
             r.choices, r.answer, r.accepted, r.message_id,
             r.deadline AS "deadline: jiff_sqlx::Timestamp",
@@ -149,7 +157,7 @@ pub async fn round_by_no(
     sqlx::query_as!(
         RoundRow,
         r#"SELECT
-            r.id, r.session_id, s.guild_id, s.application_id, s.channel_id,
+            r.id, r.session_id, s.guild_id, s.application_id, s.slot, s.channel_id,
             s.host_id, s.reveal_secs, r.round_no, r.prompt_id, r.body,
             r.choices, r.answer, r.accepted, r.message_id,
             r.deadline AS "deadline: jiff_sqlx::Timestamp",
@@ -215,8 +223,8 @@ pub async fn answer(
 
     let result = sqlx::query!(
         "INSERT INTO party_trivia_answers
-            (round_id, guild_id, application_id, user_id, choice, text)
-        SELECT r.id, s.guild_id, s.application_id, $2::bigint, $3::smallint,
+            (round_id, guild_id, slot, user_id, choice, text)
+        SELECT r.id, s.guild_id, s.slot, $2::bigint, $3::smallint,
             $4::text
         FROM party_trivia_rounds r
         JOIN party_trivia_sessions s ON s.id = r.session_id
@@ -430,7 +438,7 @@ pub async fn latest_round(pool: &PgPool, session_id: i64) -> Result<Round> {
     sqlx::query_as!(
         RoundRow,
         r#"SELECT
-            r.id, r.session_id, s.guild_id, s.application_id, s.channel_id,
+            r.id, r.session_id, s.guild_id, s.application_id, s.slot, s.channel_id,
             s.host_id, s.reveal_secs, r.round_no, r.prompt_id, r.body,
             r.choices, r.answer, r.accepted, r.message_id,
             r.deadline AS "deadline: jiff_sqlx::Timestamp",
@@ -450,19 +458,26 @@ pub async fn latest_round(pool: &PgPool, session_id: i64) -> Result<Round> {
 
 pub async fn rounds_awaiting_review(
     pool: &PgPool,
+    slot: Slot,
     application_id: i64,
 ) -> Result<Vec<Round>> {
     sqlx::query_as!(
         RoundRow,
         r#"SELECT
-            r.id, r.session_id, s.guild_id, s.application_id, s.channel_id,
+            r.id, r.session_id, s.guild_id, s.application_id, s.slot, s.channel_id,
             s.host_id, s.reveal_secs, r.round_no, r.prompt_id, r.body,
             r.choices, r.answer, r.accepted, r.message_id,
             r.deadline AS "deadline: jiff_sqlx::Timestamp",
             r.revealed_at AS "revealed_at: jiff_sqlx::Timestamp"
         FROM party_trivia_rounds r
         JOIN party_trivia_sessions s ON s.id = r.session_id
-        WHERE s.application_id = $1
+        WHERE s.slot = $1 AND s.application_id = $2
+            AND serving_application(s.guild_id, $1) = $2
+            AND NOT EXISTS (
+                SELECT 1 FROM guild_slot_modules m
+                WHERE m.guild_id = s.guild_id AND m.slot = $1
+                    AND m.module = 'party' AND NOT m.enabled
+            )
             AND r.revealed_at IS NULL
             AND r.accepted IS NOT NULL
             AND r.deadline > now() + interval '1 minute'
@@ -473,6 +488,7 @@ pub async fn rounds_awaiting_review(
                     AND a.answered_at < now() - interval '1 minute'
             )
         ORDER BY r.id"#,
+        slot.as_str(),
         application_id
     )
     .fetch_all(pool)

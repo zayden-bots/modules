@@ -7,6 +7,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{FormatNum, RuntimeState, parse_options_ref};
 
 use crate::common::shop::{ShopDelta, ShopManager, ShopRow};
@@ -27,6 +28,7 @@ pub async fn buy(
     ctx: &Context,
     interaction: &CommandInteraction,
     pool: &PgPool,
+    slot: Slot,
     options: &[ResolvedOption<'_>],
 ) -> Result<()> {
     let mut options = parse_options_ref(options);
@@ -43,7 +45,7 @@ pub async fn buy(
         return Err(GamblingError::InvalidAmount);
     };
 
-    let mut row = ShopManager::buy_row(pool, interaction.user.id)
+    let mut row = ShopManager::buy_row(pool, slot, interaction.user.id)
         .await?
         .unwrap_or_else(|| ShopRow::new(interaction.user.id));
 
@@ -129,7 +131,7 @@ pub async fn buy(
         data.emojis()
     };
 
-    Dispatch::new(&ctx.http, pool, &emojis)
+    Dispatch::new(&ctx.http, pool, slot, &emojis)
         .fire(
             interaction.channel_id,
             &mut row,
@@ -144,6 +146,7 @@ pub async fn buy(
 
     let committed = ShopManager::commit_purchase(
         pool,
+        slot,
         interaction.user.id,
         &delta,
         (!is_mine_item).then_some((item.id, amount)),

@@ -1,7 +1,10 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use contracts::{LevelUpListener, Wallet};
 use zayden_core::{
+    CapabilityBuilder,
     Cooldown,
     CooldownScope,
     CronResult,
@@ -58,6 +61,8 @@ use shop::Shop;
 use tictactoe::TicTacToe;
 use work::Work;
 
+use crate::{CoinReward, GamblingWallet};
+
 pub struct GamblingModule;
 
 #[async_trait]
@@ -68,10 +73,21 @@ impl Module for GamblingModule {
 
     fn entity_jobs(&self, me: Identity) -> Vec<CronResult> {
         if me.is_primary() {
-            vec![crate::Lotto::cron_job(), crate::HigherLower::cron_job()]
+            vec![
+                crate::Lotto::cron_job(me.slot),
+                crate::HigherLower::cron_job(me.slot),
+            ]
         } else {
             Vec::new()
         }
+    }
+
+    fn provide(&self, caps: &mut CapabilityBuilder) {
+        let wallet: Arc<dyn Wallet> = Arc::new(GamblingWallet);
+        let listener: Arc<dyn LevelUpListener> = Arc::new(CoinReward);
+
+        caps.offer("gambling", wallet);
+        caps.offer("gambling", listener);
     }
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {

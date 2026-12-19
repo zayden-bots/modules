@@ -24,7 +24,8 @@ impl ModuleCommand for Inventory {
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.interaction.data.options();
-        Commands::inventory(cx.ctx, cx.interaction, options, &cx.app.db).await?;
+        Commands::inventory(cx.ctx, cx.interaction, options, &cx.app.db, cx.me.slot)
+            .await?;
         Ok(())
     }
 }

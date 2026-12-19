@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM party_trivia_champions\n            WHERE guild_id = $1 AND slot = $2 AND period = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eb69799f3a3d4cc430d5e80dc54c53a72feb2f15a1106af947c29d873a90c1a8"
+}

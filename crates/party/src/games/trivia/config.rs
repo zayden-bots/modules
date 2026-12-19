@@ -105,13 +105,13 @@ pub(crate) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
     cx.interaction.defer_ephemeral(&cx.ctx.http).await?;
 
     let pool = &cx.app.db;
-    let app = cx.me.application_i64();
+    let slot = cx.me.slot;
     let mut options = parse_options(sub);
 
     let content = match name {
         "show" => {
-            let trivia = settings::get(pool, guild, app).await?.trivia;
-            let tiers = config::tiers(pool, guild, app).await?;
+            let trivia = settings::get(pool, guild, slot).await?.trivia;
+            let tiers = config::tiers(pool, guild, slot).await?;
             let tiers = if tiers.is_empty() {
                 "None".to_owned()
             } else {
@@ -136,7 +136,7 @@ pub(crate) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
         },
         "reveal" | "review-channel" | "review-correct" | "weekly-role"
         | "monthly-role" => {
-            let mut trivia = settings::get(pool, guild, app).await?.trivia;
+            let mut trivia = settings::get(pool, guild, slot).await?.trivia;
             let message = match name {
                 "reveal" => {
                     let secs: i64 = optional_option(&mut options, "duration")
@@ -199,8 +199,8 @@ pub(crate) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
                 },
                 _ => return Err(PartyError::MissingOption("subcommand")),
             };
-            config::save(pool, guild, app, &trivia).await?;
-            state.settings.invalidate(guild, app).await;
+            config::save(pool, guild, slot, &trivia).await?;
+            state.settings.invalidate(guild, slot).await;
             message
         },
         "tier-add" => {
@@ -213,14 +213,14 @@ pub(crate) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
                 points: integer(points, "points")?,
                 role_id: as_i64(role.id.get()),
             };
-            config::add_tier(pool, guild, app, tier).await?;
+            config::add_tier(pool, guild, slot, tier).await?;
             format!("{} pts → <@&{}>", tier.points, tier.role_id)
         },
         "tier-remove" => {
             let points: i64 = optional_option(&mut options, "points")
                 .ok_or(PartyError::MissingOption("points"))?;
             let points = integer(points, "points")?;
-            if config::remove_tier(pool, guild, app, points).await? {
+            if config::remove_tier(pool, guild, slot, points).await? {
                 format!("Removed the tier at {points} points.")
             } else {
                 format!("No tier at {points} points")

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO counting_user_saves (slot, user_id, quarters) VALUES ('zayden', $1, $2)\n        ON CONFLICT (slot, user_id) DO UPDATE SET quarters = EXCLUDED.quarters",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6a8ccc907f95658eaff01518c597a2be274bd98e7f490dbaf8d94399463c360d"
+}

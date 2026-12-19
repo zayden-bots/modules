@@ -7,6 +7,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{FormatNum, RuntimeState, Scheduled};
 
 use crate::shop::LOTTO_TICKET;
@@ -25,14 +26,15 @@ impl Commands {
         ctx: &Context,
         interaction: &CommandInteraction,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
         let mut tx = pool.begin().await?;
 
-        let total_tickets = LottoManager::total_tickets(&mut tx).await?;
+        let total_tickets = LottoManager::total_tickets(&mut tx, slot).await?;
 
-        let row = LottoManager::row(&mut tx, interaction.user.id)
+        let row = LottoManager::row(&mut tx, slot, interaction.user.id)
             .await?
             .unwrap_or_else(|| LottoRow::new(interaction.user.id));
 
@@ -45,7 +47,7 @@ impl Commands {
         let lotto_emoji = LOTTO_TICKET.emoji(&emojis)?;
 
         let timestamp = {
-            Lotto::cron_job()
+            Lotto::cron_job(slot)
                 .map_err(|e| {
                     GamblingError::Internal(format!(
                         "lotto cron schedule invalid: {e}"

@@ -22,6 +22,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{EmojiCache, RuntimeState, as_u64, message_metadata};
 
 use crate::components::TicTacToeCustomId;
@@ -42,6 +43,7 @@ impl TicTacToe {
         ctx: &Context,
         interaction: &ComponentInteraction,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         let metadata = message_metadata(&interaction.message)?;
 
@@ -60,26 +62,26 @@ impl TicTacToe {
                 cancel(&ctx.http, interaction).await?;
             },
             TicTacToeCustomId::Accept => {
-                accept(&ctx.http, interaction, pool, &emojis).await?;
+                accept(&ctx.http, interaction, pool, slot, &emojis).await?;
             },
             TicTacToeCustomId::Cell { row, col } => {
-                make_move(&ctx.http, interaction, pool, row, col).await?;
+                make_move(&ctx.http, interaction, pool, slot, row, col).await?;
             },
         }
 
         Ok(())
     }
 
-    async fn p1_row(&self, pool: &PgPool) -> sqlx::Result<GameRow> {
+    async fn p1_row(&self, pool: &PgPool, slot: Slot) -> sqlx::Result<GameRow> {
         let id = self.players[0];
 
-        Ok(GameRow::get(pool, id).await?.unwrap_or_else(|| GameRow::new(id)))
+        Ok(GameRow::get(pool, slot, id).await?.unwrap_or_else(|| GameRow::new(id)))
     }
 
-    async fn p2_row(&self, pool: &PgPool) -> sqlx::Result<GameRow> {
+    async fn p2_row(&self, pool: &PgPool, slot: Slot) -> sqlx::Result<GameRow> {
         let id = self.players[1];
 
-        Ok(GameRow::get(pool, id).await?.unwrap_or_else(|| GameRow::new(id)))
+        Ok(GameRow::get(pool, slot, id).await?.unwrap_or_else(|| GameRow::new(id)))
     }
 }
 
@@ -131,6 +133,7 @@ async fn accept(
     http: &Http,
     interaction: &ComponentInteraction,
     pool: &PgPool,
+    slot: Slot,
     emojis: &EmojiCache,
 ) -> Result<()> {
     interaction.defer(http).await?;
@@ -139,11 +142,12 @@ async fn accept(
 
     state.players[1] = interaction.user.id;
 
-    let p1_row = state.p1_row(pool).await?;
-    let p2_row = state.p2_row(pool).await?;
+    let p1_row = state.p1_row(pool, slot).await?;
+    let p2_row = state.p2_row(pool, slot).await?;
 
     EffectsManager::bet_limit(
         pool,
+        slot,
         UserId::new(as_u64(p1_row.user_id)),
         state.bet,
         p1_row.coins(),
@@ -151,6 +155,7 @@ async fn accept(
     .await?;
     EffectsManager::bet_limit(
         pool,
+        slot,
         UserId::new(as_u64(p2_row.user_id)),
         state.bet,
         p2_row.coins(),
@@ -170,7 +175,7 @@ async fn accept(
     let mut tx = pool.begin().await?;
 
     for (player, _) in stakes {
-        GameRow::commit_tx(&mut tx, player, &stake)
+        GameRow::commit_tx(&mut tx, slot, player, &stake)
             .await?
             .ok_or(GamblingError::TransactionConflict)?;
     }
@@ -219,6 +224,7 @@ async fn make_move(
     http: &Http,
     interaction: &ComponentInteraction,
     pool: &PgPool,
+    slot: Slot,
     i: usize,
     j: usize,
 ) -> Result<()> {
@@ -273,7 +279,7 @@ async fn make_move(
 
     if won {
         let winner = current_turn;
-        GameRow::commit(pool, winner, &GameDelta::coins(2 * bet))
+        GameRow::commit(pool, slot, winner, &GameDelta::coins(2 * bet))
             .await?
             .ok_or(GamblingError::TransactionConflict)?;
 
@@ -293,7 +299,7 @@ async fn make_move(
             .await?;
     } else if draw {
         for &player in &players {
-            GameRow::commit(pool, player, &GameDelta::coins(bet))
+            GameRow::commit(pool, slot, player, &GameDelta::coins(bet))
                 .await?
                 .ok_or(GamblingError::TransactionConflict)?;
         }

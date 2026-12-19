@@ -23,14 +23,7 @@ async fn targets_carry_the_seat_bot(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("announce_targets"))]
-async fn a_switch_for_another_application_is_ignored(pool: PgPool) {
-    let rows = targets(&pool).await.unwrap();
-
-    assert!(rows.iter().any(|target| target.row.guild_id == 1));
-}
-
-#[sqlx::test(migrator = "schema::MIGRATOR", fixtures("announce_targets"))]
-async fn a_custom_seat_bots_switch_decides(pool: PgPool) {
+async fn the_slot_switch_applies_whichever_bot_holds_the_seat(pool: PgPool) {
     let rows = targets(&pool).await.unwrap();
 
     assert!(rows.iter().any(|target| target.row.guild_id == 6));

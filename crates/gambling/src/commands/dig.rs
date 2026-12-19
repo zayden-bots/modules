@@ -16,6 +16,7 @@ use serenity::all::{
 use sqlx::PgPool;
 use sqlx::prelude::FromRow;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{FormatNum, RuntimeState, as_i64, as_u64};
 
 use super::Commands;
@@ -57,7 +58,11 @@ static CHANCES: LazyLock<HashMap<&str, f64>> = LazyLock::new(|| {
 pub struct DigManager;
 
 impl DigManager {
-    pub async fn row(pool: &PgPool, id: UserId) -> sqlx::Result<Option<DigRow>> {
+    pub async fn row(
+        pool: &PgPool,
+        slot: Slot,
+        id: UserId,
+    ) -> sqlx::Result<Option<DigRow>> {
         sqlx::query_as!(
             DigRow,
             r#"SELECT
@@ -80,9 +85,10 @@ impl DigManager {
                 COALESCE(m.mine_activity, now()::TIMESTAMP) AS "mine_activity!: jiff_sqlx::Timestamp"
                 
             FROM gambling g
-            LEFT JOIN levels l ON g.user_id = l.user_id
-            LEFT JOIN gambling_mine m ON g.user_id = m.user_id
-            WHERE g.user_id = $1;"#,
+            LEFT JOIN global_levels l ON l.slot = g.slot AND l.user_id = g.user_id
+            LEFT JOIN gambling_mine m ON m.slot = g.slot AND m.user_id = g.user_id
+            WHERE g.slot = $1 AND g.user_id = $2;"#,
+            slot.as_str(),
             as_i64(id.get())
         )
         .fetch_optional(pool)
@@ -91,6 +97,7 @@ impl DigManager {
 
     pub async fn commit_dig(
         pool: &PgPool,
+        slot: Slot,
         id: UserId,
         delta: &DigDelta,
         payout: MinePayout,
@@ -100,14 +107,15 @@ impl DigManager {
         let mut tx = pool.begin().await?;
 
         let Some(balance) = sqlx::query!(
-            "INSERT INTO gambling (user_id, coins, gems, stamina)
-            VALUES ($1, $2, $3, $4)
-            ON CONFLICT (user_id) DO UPDATE SET
-                coins = gambling.coins + $2,
-                gems = gambling.gems + $3,
+            "INSERT INTO gambling (slot, user_id, coins, gems, stamina)
+            VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (slot, user_id) DO UPDATE SET
+                coins = gambling.coins + $3,
+                gems = gambling.gems + $4,
                 stamina = gambling.stamina - 1
             WHERE gambling.stamina > 0
             RETURNING coins, gems, stamina;",
+            slot.as_str(),
             user_id,
             delta.coins,
             delta.gems,
@@ -124,12 +132,13 @@ impl DigManager {
             reason = "not a cast: `as T` is sqlx's bind-param type-override syntax, required because TIMESTAMPTZ has no built-in jiff mapping"
         )]
         let claimed = sqlx::query_scalar!(
-            r#"INSERT INTO gambling_mine (user_id, mine_activity)
-            VALUES ($1, $2)
-            ON CONFLICT (user_id) DO UPDATE SET
+            r#"INSERT INTO gambling_mine (slot, user_id, mine_activity)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (slot, user_id) DO UPDATE SET
                 mine_activity = EXCLUDED.mine_activity
-            WHERE gambling_mine.mine_activity = $3
+            WHERE gambling_mine.mine_activity = $4
             RETURNING user_id;"#,
+            slot.as_str(),
             user_id,
             payout.collected_at.to_sqlx() as Timestamp,
             payout.since.to_sqlx() as Timestamp,
@@ -139,16 +148,17 @@ impl DigManager {
         .is_some();
 
         sqlx::query!(
-            "INSERT INTO gambling_mine (user_id, coal, iron, gold, redstone, lapis, diamonds, emeralds)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-            ON CONFLICT (user_id) DO UPDATE SET
-                coal = gambling_mine.coal + $2,
-                iron = gambling_mine.iron + $3,
-                gold = gambling_mine.gold + $4,
-                redstone = gambling_mine.redstone + $5,
-                lapis = gambling_mine.lapis + $6,
-                diamonds = gambling_mine.diamonds + $7,
-                emeralds = gambling_mine.emeralds + $8;",
+            "INSERT INTO gambling_mine (slot, user_id, coal, iron, gold, redstone, lapis, diamonds, emeralds)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            ON CONFLICT (slot, user_id) DO UPDATE SET
+                coal = gambling_mine.coal + $3,
+                iron = gambling_mine.iron + $4,
+                gold = gambling_mine.gold + $5,
+                redstone = gambling_mine.redstone + $6,
+                lapis = gambling_mine.lapis + $7,
+                diamonds = gambling_mine.diamonds + $8,
+                emeralds = gambling_mine.emeralds + $9;",
+            slot.as_str(),
             user_id,
             delta.coal,
             delta.iron,
@@ -167,9 +177,10 @@ impl DigManager {
             balance.coins
         } else {
             sqlx::query_scalar!(
-                "UPDATE gambling SET coins = coins + $2
-                WHERE user_id = $1
+                "UPDATE gambling SET coins = coins + $3
+                WHERE slot = $1 AND user_id = $2
                 RETURNING coins;",
+                slot.as_str(),
                 user_id,
                 payout,
             )
@@ -327,10 +338,11 @@ impl Commands {
         ctx: &Context,
         interaction: &CommandInteraction,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
-        let mut row = DigManager::row(pool, interaction.user.id)
+        let mut row = DigManager::row(pool, slot, interaction.user.id)
             .await?
             .unwrap_or_else(|| DigRow::new(interaction.user.id));
 
@@ -394,7 +406,7 @@ impl Commands {
             data.emojis()
         };
 
-        Dispatch::new(&ctx.http, pool, &emojis)
+        Dispatch::new(&ctx.http, pool, slot, &emojis)
             .fire(interaction.channel_id, &mut row, Event::Work(interaction.user.id))
             .await?;
 
@@ -404,7 +416,7 @@ impl Commands {
         let delta = DigDelta::between(&before, &row);
 
         let committed =
-            DigManager::commit_dig(pool, interaction.user.id, &delta, payout)
+            DigManager::commit_dig(pool, slot, interaction.user.id, &delta, payout)
                 .await?
                 .ok_or_else(out_of_stamina)?;
 

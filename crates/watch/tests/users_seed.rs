@@ -22,6 +22,7 @@ use jiff::{Span, Timestamp};
 use serenity::all::{GenericChannelId, GuildId, UserId};
 use sqlx::PgPool;
 use watch::party::{PartyGuestRow, PartyRow};
+use zayden_app::applications::Slot;
 
 const GUILD: GuildId = GuildId::new(1_089_479_616_209_539_112);
 const CHANNEL: GenericChannelId = GenericChannelId::new(1_089_479_616_209_539_113);
@@ -159,9 +160,17 @@ async fn records_a_score_for_a_player_who_has_no_users_row_yet(pool: PgPool) {
         "the fixture must not pre-seed the actor, or the test proves nothing"
     );
 
-    ScoreRow::record(&pool, GUILD, NEWCOMER, "player-name", "guess", true)
-        .await
-        .expect("a first-time player must not hit the username NOT NULL constraint");
+    ScoreRow::record(
+        &pool,
+        Slot::Zayden,
+        GUILD,
+        NEWCOMER,
+        "player-name",
+        "guess",
+        true,
+    )
+    .await
+    .expect("a first-time player must not hit the username NOT NULL constraint");
 
     assert_eq!(
         username_of(&pool, NEWCOMER).await.expect("users lookup failed").as_deref(),
@@ -169,7 +178,7 @@ async fn records_a_score_for_a_player_who_has_no_users_row_yet(pool: PgPool) {
         "the parent row carries the Discord username, not a placeholder"
     );
 
-    let board = ScoreRow::leaderboard(&pool, GUILD, Some("guess"), 10)
+    let board = ScoreRow::leaderboard(&pool, Slot::Zayden, GUILD, Some("guess"), 10)
         .await
         .expect("leaderboard lookup failed");
     let row = board.first().expect("the score row was written");
@@ -249,9 +258,17 @@ async fn keeps_the_username_an_existing_users_row_already_has(pool: PgPool) {
         .await
         .expect("claiming the round failed")
         .expect("an open, unexpired round is claimable");
-    ScoreRow::record(&pool, GUILD, NEWCOMER, "stale-name", "guess", true)
-        .await
-        .expect("recording the score failed");
+    ScoreRow::record(
+        &pool,
+        Slot::Zayden,
+        GUILD,
+        NEWCOMER,
+        "stale-name",
+        "guess",
+        true,
+    )
+    .await
+    .expect("recording the score failed");
 
     assert_eq!(
         username_of(&pool, NEWCOMER).await.expect("users lookup failed").as_deref(),

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE counting_channels SET slot = 'maria' WHERE channel_id = 10",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "a77036f4949839f9612bf7752896e38241ac1b64c71d6f738681d26ea4d1804d"
+}

@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use serenity::secrets::SecretString;
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_app::config::GuildSettings;
 use zayden_app::parents::ensure_guild;
 
@@ -214,6 +215,7 @@ pub async fn list(pool: &PgPool, guild_id: i64) -> Result<Vec<ChannelConfig>> {
 
 pub async fn add_channel(
     pool: &PgPool,
+    slot: Slot,
     guild_id: i64,
     channel_id: i64,
     pro: bool,
@@ -256,11 +258,12 @@ pub async fn add_channel(
     }
 
     sqlx::query!(
-        "INSERT INTO counting_channels (channel_id, guild_id) VALUES ($2, $1)
+        "INSERT INTO counting_channels (channel_id, guild_id, slot) VALUES ($2, $1, $3)
         ON CONFLICT (channel_id) DO UPDATE SET enabled = TRUE
         WHERE counting_channels.guild_id = EXCLUDED.guild_id",
         guild_id,
-        channel_id
+        channel_id,
+        slot.as_str()
     )
     .execute(&mut *tx)
     .await?;

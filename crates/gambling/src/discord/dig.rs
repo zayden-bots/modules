@@ -23,7 +23,7 @@ impl ModuleCommand for Dig {
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        Commands::dig(cx.ctx, cx.interaction, &cx.app.db).await?;
+        Commands::dig(cx.ctx, cx.interaction, &cx.app.db, cx.me.slot).await?;
         Ok(())
     }
 }

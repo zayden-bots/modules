@@ -12,6 +12,7 @@ use serenity::all::{
 };
 use serenity::http::Http;
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_core::{as_i64, as_u64, edit_if_present};
 
 use super::render::{
@@ -53,8 +54,7 @@ pub(crate) async fn post_live(
         return Ok(());
     }
 
-    let settings =
-        state.settings.get(pool, round.guild_id, round.application_id).await?;
+    let settings = state.settings.get(pool, round.guild_id, round.slot).await?;
     let Some(channel) = settings.trivia.review_channel_id else {
         return Ok(());
     };
@@ -110,12 +110,13 @@ pub(crate) async fn backfill(
     state: &PartyState,
     http: &Http,
     pool: &PgPool,
+    slot: Slot,
     application_id: i64,
 ) -> Result<()> {
-    for round in store::rounds_awaiting_review(pool, application_id).await? {
+    for round in store::rounds_awaiting_review(pool, slot, application_id).await? {
         let channel = state
             .settings
-            .get(pool, round.guild_id, round.application_id)
+            .get(pool, round.guild_id, round.slot)
             .await?
             .trivia
             .review_channel_id;
@@ -148,11 +149,7 @@ pub(crate) async fn post_unreviewed(
     round: &Round,
     remaining: Vec<PendingGroup>,
 ) -> Result<Vec<(i64, bool)>> {
-    let channel = match state
-        .settings
-        .get(pool, round.guild_id, round.application_id)
-        .await
-    {
+    let channel = match state.settings.get(pool, round.guild_id, round.slot).await {
         Ok(settings) => settings.trivia.review_channel_id,
         Err(error) => {
             tracing::warn!(?error, round_id = round.id, "trivia settings failed");

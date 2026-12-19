@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO arcade_scores (slot, guild_id, user_id, game, score, best)\n        VALUES ($6, $1, $2, $3, $4, $5)\n        ON CONFLICT (slot, guild_id, game, user_id) DO UPDATE SET\n            score = arcade_scores.score + EXCLUDED.score,\n            best = GREATEST(arcade_scores.best, EXCLUDED.best)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "61c1c1fe2e74c109f41ea3c4d2cfdfc232cad72969bac4fe5a1c9342c0123a06"
+}

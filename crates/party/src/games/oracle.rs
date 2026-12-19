@@ -46,8 +46,7 @@ async fn post(
     question: Option<&str>,
 ) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
-    let prompt =
-        draw::draw(state, &cx.app.db, guild, cx.me.application_i64(), kind).await?;
+    let prompt = draw::draw(state, &cx.app.db, guild, cx.me.slot, kind).await?;
     let mut embed = base_embed(state, title).description(prompt.body);
     if let Some(question) = question {
         embed = embed.field("Question", escape_markdown(question), false);

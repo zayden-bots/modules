@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO party_trivia_champions\n            (guild_id, slot, period, period_start, user_id, role_id)\n        VALUES ($1, $2, $3, $4::text::date, NULL, $5)\n        ON CONFLICT (guild_id, slot, period) DO NOTHING\n        RETURNING guild_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guild_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_champions",
+            "name": "guild_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a9065336080b3b2c553d4701aa7be22c9aa35be8ebb8f9d2d18f12bfc76e0d03"
+}

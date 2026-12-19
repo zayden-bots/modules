@@ -64,14 +64,9 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
 
     let first_id = first.id.get();
     let score = ship_score(first_id, second_id, utc_today());
-    let prompt = draw::draw(
-        state,
-        &cx.app.db,
-        guild,
-        cx.me.application_i64(),
-        PromptKind::ShipLine,
-    )
-    .await?;
+    let prompt =
+        draw::draw(state, &cx.app.db, guild, cx.me.slot, PromptKind::ShipLine)
+            .await?;
 
     let filled = usize::from(score / 10);
     let bar = format!(

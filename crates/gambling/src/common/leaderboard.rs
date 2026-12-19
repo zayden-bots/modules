@@ -1,6 +1,7 @@
 use futures::TryStreamExt;
 use serenity::all::{Mentionable, UserId};
 use sqlx::{FromRow, PgPool};
+use zayden_app::applications::Slot;
 use zayden_core::{EmojiCache, FormatNum, as_i64, as_u64};
 
 use crate::shop::{EGGPLANT, LOTTO_TICKET};
@@ -13,6 +14,7 @@ pub struct LeaderboardManager;
 impl LeaderboardManager {
     pub async fn coins(
         pool: &PgPool,
+        slot: Slot,
         global: bool,
         users: &[i64],
         page_num: i64,
@@ -22,6 +24,7 @@ impl LeaderboardManager {
         sqlx::query_file_as!(
             CoinsRow,
             "sql/LeaderboardManager/coins.sql",
+            slot.as_str(),
             global,
             users,
             LIMIT,
@@ -35,6 +38,7 @@ impl LeaderboardManager {
 
     pub async fn coins_row_number(
         pool: &PgPool,
+        slot: Slot,
         global: bool,
         users: &[i64],
         id: UserId,
@@ -43,6 +47,7 @@ impl LeaderboardManager {
 
         sqlx::query_file_scalar!(
             "sql/LeaderboardManager/coins_row_number.sql",
+            slot.as_str(),
             global,
             users,
             as_i64(user_id.get())
@@ -54,6 +59,7 @@ impl LeaderboardManager {
 
     pub async fn gems(
         pool: &PgPool,
+        slot: Slot,
         global: bool,
         users: &[i64],
         page_num: i64,
@@ -63,6 +69,7 @@ impl LeaderboardManager {
         sqlx::query_file_as!(
             GemsRow,
             "sql/LeaderboardManager/gems.sql",
+            slot.as_str(),
             global,
             users,
             LIMIT,
@@ -76,6 +83,7 @@ impl LeaderboardManager {
 
     pub async fn gems_row_number(
         pool: &PgPool,
+        slot: Slot,
         global: bool,
         users: &[i64],
         id: UserId,
@@ -84,6 +92,7 @@ impl LeaderboardManager {
 
         sqlx::query_file_scalar!(
             "sql/LeaderboardManager/gems_row_number.sql",
+            slot.as_str(),
             global,
             users,
             as_i64(user_id.get())
@@ -95,6 +104,7 @@ impl LeaderboardManager {
 
     pub async fn eggplants(
         pool: &PgPool,
+        slot: Slot,
         global: bool,
         users: &[i64],
         page_num: i64,
@@ -104,6 +114,7 @@ impl LeaderboardManager {
         sqlx::query_file_as!(
             EggplantsRow,
             "sql/LeaderboardManager/item.sql",
+            slot.as_str(),
             global,
             users,
             EGGPLANT.id,
@@ -118,12 +129,14 @@ impl LeaderboardManager {
 
     pub async fn eggplants_row_number(
         pool: &PgPool,
+        slot: Slot,
         global: bool,
         users: &[i64],
         id: UserId,
     ) -> sqlx::Result<Option<i64>> {
         sqlx::query_file_scalar!(
             "sql/LeaderboardManager/item_row_number.sql",
+            slot.as_str(),
             global,
             users,
             EGGPLANT.id,
@@ -136,6 +149,7 @@ impl LeaderboardManager {
 
     pub async fn lottotickets(
         pool: &PgPool,
+        slot: Slot,
         global: bool,
         users: &[i64],
         page_num: i64,
@@ -145,6 +159,7 @@ impl LeaderboardManager {
         sqlx::query_file_as!(
             LottoTicketRow,
             "sql/LeaderboardManager/item.sql",
+            slot.as_str(),
             global,
             users,
             LOTTO_TICKET.id,
@@ -159,12 +174,14 @@ impl LeaderboardManager {
 
     pub async fn lottotickets_row_number(
         pool: &PgPool,
+        slot: Slot,
         global: bool,
         users: &[i64],
         id: UserId,
     ) -> sqlx::Result<Option<i64>> {
         sqlx::query_file_scalar!(
             "sql/LeaderboardManager/item_row_number.sql",
+            slot.as_str(),
             global,
             users,
             LOTTO_TICKET.id,
@@ -177,6 +194,7 @@ impl LeaderboardManager {
 
     pub async fn higherlower(
         pool: &PgPool,
+        slot: Slot,
         global: bool,
         users: &[i64],
         page_num: i64,
@@ -186,6 +204,7 @@ impl LeaderboardManager {
         sqlx::query_file_as!(
             HigherLowerRow,
             "sql/LeaderboardManager/higherlower.sql",
+            slot.as_str(),
             global,
             users,
             LIMIT,
@@ -199,12 +218,14 @@ impl LeaderboardManager {
 
     pub async fn higherlower_row_number(
         pool: &PgPool,
+        slot: Slot,
         global: bool,
         users: &[i64],
         id: UserId,
     ) -> sqlx::Result<Option<i64>> {
         sqlx::query_file_scalar!(
             "sql/LeaderboardManager/higherlower_row_number.sql",
+            slot.as_str(),
             global,
             users,
             as_i64(id.get())
@@ -216,6 +237,7 @@ impl LeaderboardManager {
 
     pub async fn weekly_higherlower(
         pool: &PgPool,
+        slot: Slot,
         global: bool,
         users: &[i64],
         page_num: i64,
@@ -225,6 +247,7 @@ impl LeaderboardManager {
         sqlx::query_file_as!(
             WeeklyHigherLowerRow,
             "sql/LeaderboardManager/weekly_higherlower.sql",
+            slot.as_str(),
             global,
             users,
             LIMIT,
@@ -238,12 +261,14 @@ impl LeaderboardManager {
 
     pub async fn weekly_higherlower_row_number(
         pool: &PgPool,
+        slot: Slot,
         global: bool,
         users: &[i64],
         id: UserId,
     ) -> sqlx::Result<Option<i64>> {
         sqlx::query_file_scalar!(
             "sql/LeaderboardManager/weekly_higherlower_row_number.sql",
+            slot.as_str(),
             global,
             users,
             as_i64(id.get())
@@ -365,6 +390,7 @@ impl LeaderboardRow {
 pub async fn get_rows(
     leaderboard: &str,
     pool: &PgPool,
+    slot: Slot,
     users: Option<&[i64]>,
     page_num: i64,
 ) -> sqlx::Result<Vec<LeaderboardRow>> {
@@ -372,20 +398,28 @@ pub async fn get_rows(
     let users = users.unwrap_or_default();
 
     match leaderboard {
-        "coins" => LeaderboardManager::coins(pool, global, users, page_num).await,
-        "gems" => LeaderboardManager::gems(pool, global, users, page_num).await,
+        "coins" => {
+            LeaderboardManager::coins(pool, slot, global, users, page_num).await
+        },
+        "gems" => {
+            LeaderboardManager::gems(pool, slot, global, users, page_num).await
+        },
         "eggplants" => {
-            LeaderboardManager::eggplants(pool, global, users, page_num).await
+            LeaderboardManager::eggplants(pool, slot, global, users, page_num).await
         },
         "lottotickets" => {
-            LeaderboardManager::lottotickets(pool, global, users, page_num).await
+            LeaderboardManager::lottotickets(pool, slot, global, users, page_num)
+                .await
         },
         "higherlower" => {
-            LeaderboardManager::higherlower(pool, global, users, page_num).await
+            LeaderboardManager::higherlower(pool, slot, global, users, page_num)
+                .await
         },
         "weekly_higherlower" => {
-            LeaderboardManager::weekly_higherlower(pool, global, users, page_num)
-                .await
+            LeaderboardManager::weekly_higherlower(
+                pool, slot, global, users, page_num,
+            )
+            .await
         },
         _ => Ok(Vec::new()),
     }
@@ -394,6 +428,7 @@ pub async fn get_rows(
 pub async fn get_row_number(
     leaderboard: &str,
     pool: &PgPool,
+    slot: Slot,
     users: Option<&[i64]>,
     user: UserId,
 ) -> sqlx::Result<Option<i64>> {
@@ -402,25 +437,32 @@ pub async fn get_row_number(
 
     match leaderboard {
         "coins" => {
-            LeaderboardManager::coins_row_number(pool, global, users, user).await
+            LeaderboardManager::coins_row_number(pool, slot, global, users, user)
+                .await
         },
         "gems" => {
-            LeaderboardManager::gems_row_number(pool, global, users, user).await
+            LeaderboardManager::gems_row_number(pool, slot, global, users, user)
+                .await
         },
         "eggplants" => {
-            LeaderboardManager::eggplants_row_number(pool, global, users, user).await
+            LeaderboardManager::eggplants_row_number(pool, slot, global, users, user)
+                .await
         },
         "lottotickets" => {
-            LeaderboardManager::lottotickets_row_number(pool, global, users, user)
-                .await
+            LeaderboardManager::lottotickets_row_number(
+                pool, slot, global, users, user,
+            )
+            .await
         },
         "higherlower" => {
-            LeaderboardManager::higherlower_row_number(pool, global, users, user)
-                .await
+            LeaderboardManager::higherlower_row_number(
+                pool, slot, global, users, user,
+            )
+            .await
         },
         "weekly_higherlower" => {
             LeaderboardManager::weekly_higherlower_row_number(
-                pool, global, users, user,
+                pool, slot, global, users, user,
             )
             .await
         },

@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use jiff::civil::Date;
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_app::config::GuildSettings;
 use zayden_app::parents::ensure_guild;
 
@@ -11,7 +12,7 @@ use crate::kind::PromptKind;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartySettings {
     pub guild_id: i64,
-    pub application_id: i64,
+    pub slot: Slot,
     pub disabled_kinds: Vec<PromptKind>,
     pub qotd_channel_id: Option<i64>,
     pub qotd_hour_utc: Option<i16>,
@@ -46,10 +47,10 @@ impl Default for TriviaSettings {
 
 impl PartySettings {
     #[must_use]
-    pub const fn empty(guild_id: i64, application_id: i64) -> Self {
+    pub const fn empty(guild_id: i64, slot: Slot) -> Self {
         Self {
             guild_id,
-            application_id,
+            slot,
             disabled_kinds: Vec::new(),
             qotd_channel_id: None,
             qotd_hour_utc: None,
@@ -72,7 +73,6 @@ impl PartySettings {
 
 struct SettingsRow {
     guild_id: i64,
-    application_id: i64,
     disabled_kinds: Vec<String>,
     qotd_channel_id: Option<i64>,
     qotd_hour_utc: Option<i16>,
@@ -84,8 +84,9 @@ struct SettingsRow {
     trivia_monthly_role_id: Option<i64>,
 }
 
-impl From<SettingsRow> for PartySettings {
-    fn from(row: SettingsRow) -> Self {
+impl SettingsRow {
+    fn into_settings(self, slot: Slot) -> PartySettings {
+        let row = self;
         let disabled_kinds = row
             .disabled_kinds
             .iter()
@@ -98,9 +99,9 @@ impl From<SettingsRow> for PartySettings {
             })
             .collect();
 
-        Self {
+        PartySettings {
             guild_id: row.guild_id,
-            application_id: row.application_id,
+            slot,
             disabled_kinds,
             qotd_channel_id: row.qotd_channel_id,
             qotd_hour_utc: row.qotd_hour_utc,
@@ -116,16 +117,11 @@ impl From<SettingsRow> for PartySettings {
     }
 }
 
-pub async fn get(
-    pool: &PgPool,
-    guild_id: i64,
-    application_id: i64,
-) -> Result<PartySettings> {
+pub async fn get(pool: &PgPool, guild_id: i64, slot: Slot) -> Result<PartySettings> {
     let row = sqlx::query_as!(
         SettingsRow,
         r#"SELECT
             guild_id,
-            application_id,
             disabled_kinds,
             qotd_channel_id,
             qotd_hour_utc,
@@ -136,62 +132,69 @@ pub async fn get(
             trivia_weekly_role_id,
             trivia_monthly_role_id
         FROM party_settings
-        WHERE guild_id = $1 AND application_id = $2"#,
+        WHERE guild_id = $1 AND slot = $2"#,
         guild_id,
-        application_id
+        slot.as_str()
     )
     .fetch_optional(pool)
     .await?;
 
     Ok(row.map_or_else(
-        || PartySettings::empty(guild_id, application_id),
-        PartySettings::from,
+        || PartySettings::empty(guild_id, slot),
+        |row| row.into_settings(slot),
     ))
 }
 
 pub async fn list_qotd(
     pool: &PgPool,
+    slot: Slot,
     application_id: i64,
 ) -> Result<Vec<PartySettings>> {
     let rows = sqlx::query_as!(
         SettingsRow,
         r#"SELECT
-            guild_id,
-            application_id,
-            disabled_kinds,
-            qotd_channel_id,
-            qotd_hour_utc,
-            qotd_last_posted AS "qotd_last_posted: jiff_sqlx::Date",
-            trivia_reveal_secs,
-            trivia_review_channel_id,
-            trivia_review_correct,
-            trivia_weekly_role_id,
-            trivia_monthly_role_id
-        FROM party_settings
-        WHERE application_id = $1
-            AND qotd_channel_id IS NOT NULL
-            AND qotd_hour_utc IS NOT NULL
-        ORDER BY guild_id"#,
+            p.guild_id,
+            p.disabled_kinds,
+            p.qotd_channel_id,
+            p.qotd_hour_utc,
+            p.qotd_last_posted AS "qotd_last_posted: jiff_sqlx::Date",
+            p.trivia_reveal_secs,
+            p.trivia_review_channel_id,
+            p.trivia_review_correct,
+            p.trivia_weekly_role_id,
+            p.trivia_monthly_role_id
+        FROM party_settings p
+        WHERE p.slot = $1
+            AND p.qotd_channel_id IS NOT NULL
+            AND p.qotd_hour_utc IS NOT NULL
+            AND serving_application(p.guild_id, $1) = $2
+            AND NOT EXISTS (
+                SELECT 1 FROM guild_slot_modules m
+                WHERE m.guild_id = p.guild_id AND m.slot = $1
+                    AND m.module = 'party' AND NOT m.enabled
+            )
+        ORDER BY p.guild_id"#,
+        slot.as_str(),
         application_id
     )
     .fetch_all(pool)
     .await?;
 
-    Ok(rows.into_iter().map(PartySettings::from).collect())
+    Ok(rows.into_iter().map(|row| row.into_settings(slot)).collect())
 }
 
 pub async fn claim_qotd(
     pool: &PgPool,
     guild_id: i64,
-    application_id: i64,
+    slot: Slot,
     today: Date,
 ) -> Result<bool> {
     let result = sqlx::query!(
         "UPDATE party_settings SET qotd_last_posted = $3::text::date
-        WHERE guild_id = $1 AND application_id = $2
+        WHERE guild_id = $1 AND slot = $2
             AND (qotd_last_posted IS NULL OR qotd_last_posted < $3::text::date)",
         guild_id,
-        application_id,
+        slot.as_str(),
         today.to_string()
     )
     .execute(pool)
@@ -202,16 +205,16 @@ pub async fn claim_qotd(
 pub async fn release_qotd(
     pool: &PgPool,
     guild_id: i64,
-    application_id: i64,
+    slot: Slot,
     today: Date,
     previous: Option<Date>,
 ) -> Result<()> {
     sqlx::query!(
         "UPDATE party_settings SET qotd_last_posted = $4::text::date
-        WHERE guild_id = $1 AND application_id = $2
+        WHERE guild_id = $1 AND slot = $2
             AND qotd_last_posted = $3::text::date",
         guild_id,
-        application_id,
+        slot.as_str(),
         today.to_string(),
         previous.map(|date| date.to_string())
     )
@@ -223,14 +226,14 @@ pub async fn release_qotd(
 pub async fn mark_qotd_posted(
     pool: &PgPool,
     guild_id: i64,
-    application_id: i64,
+    slot: Slot,
     today: Date,
 ) -> Result<bool> {
     let result = sqlx::query!(
         "UPDATE party_settings SET qotd_last_posted = $3::text::date
-        WHERE guild_id = $1 AND application_id = $2",
+        WHERE guild_id = $1 AND slot = $2",
         guild_id,
-        application_id,
+        slot.as_str(),
         today.to_string()
     )
     .execute(pool)
@@ -257,11 +260,11 @@ pub async fn upsert(pool: &PgPool, settings: &PartySettings) -> Result<()> {
     let last_posted = settings.qotd_last_posted.map(|date| date.to_string());
     sqlx::query!(
         "INSERT INTO party_settings
-            (guild_id, application_id, disabled_kinds, qotd_channel_id, qotd_hour_utc, qotd_last_posted,
+            (guild_id, slot, disabled_kinds, qotd_channel_id, qotd_hour_utc, qotd_last_posted,
             trivia_reveal_secs, trivia_review_channel_id, trivia_weekly_role_id, trivia_monthly_role_id,
             trivia_review_correct)
         VALUES ($1, $2, $3, $4, $5, $6::text::date, $7, $8, $9, $10, $11)
-        ON CONFLICT (guild_id, application_id) DO UPDATE SET
+        ON CONFLICT (guild_id, slot) DO UPDATE SET
             disabled_kinds = EXCLUDED.disabled_kinds,
             qotd_channel_id = EXCLUDED.qotd_channel_id,
             qotd_hour_utc = EXCLUDED.qotd_hour_utc,
@@ -272,7 +275,7 @@ pub async fn upsert(pool: &PgPool, settings: &PartySettings) -> Result<()> {
             trivia_monthly_role_id = EXCLUDED.trivia_monthly_role_id,
             trivia_review_correct = EXCLUDED.trivia_review_correct",
         settings.guild_id,
-        settings.application_id,
+        settings.slot.as_str(),
         &disabled,
         settings.qotd_channel_id,
         settings.qotd_hour_utc,
@@ -293,7 +296,7 @@ pub async fn upsert(pool: &PgPool, settings: &PartySettings) -> Result<()> {
 pub async fn set_disabled_kinds(
     pool: &PgPool,
     guild_id: i64,
-    application_id: i64,
+    slot: Slot,
     disabled: &[PromptKind],
 ) -> Result<()> {
     let disabled: Vec<String> = PromptKind::ALL
@@ -306,12 +309,12 @@ pub async fn set_disabled_kinds(
     ensure_guild(&mut *tx, guild_id).await?;
 
     sqlx::query!(
-        "INSERT INTO party_settings (guild_id, application_id, disabled_kinds)
+        "INSERT INTO party_settings (guild_id, slot, disabled_kinds)
         VALUES ($1, $2, $3)
-        ON CONFLICT (guild_id, application_id) DO UPDATE SET
+        ON CONFLICT (guild_id, slot) DO UPDATE SET
             disabled_kinds = EXCLUDED.disabled_kinds",
         guild_id,
-        application_id,
+        slot.as_str(),
         &disabled
     )
     .execute(&mut *tx)
@@ -324,7 +327,7 @@ pub async fn set_disabled_kinds(
 pub async fn set_qotd(
     pool: &PgPool,
     guild_id: i64,
-    application_id: i64,
+    slot: Slot,
     channel_id: Option<i64>,
     hour_utc: Option<i16>,
 ) -> Result<()> {
@@ -342,13 +345,13 @@ pub async fn set_qotd(
     ensure_guild(&mut *tx, guild_id).await?;
 
     sqlx::query!(
-        "INSERT INTO party_settings (guild_id, application_id, qotd_channel_id, qotd_hour_utc)
+        "INSERT INTO party_settings (guild_id, slot, qotd_channel_id, qotd_hour_utc)
         VALUES ($1, $2, $3, $4)
-        ON CONFLICT (guild_id, application_id) DO UPDATE SET
+        ON CONFLICT (guild_id, slot) DO UPDATE SET
             qotd_channel_id = EXCLUDED.qotd_channel_id,
             qotd_hour_utc = EXCLUDED.qotd_hour_utc",
         guild_id,
-        application_id,
+        slot.as_str(),
         channel_id,
         hour_utc
     )
@@ -360,7 +363,7 @@ pub async fn set_qotd(
 }
 
 pub struct SettingsCache {
-    cache: GuildSettings<(i64, i64), Arc<PartySettings>>,
+    cache: GuildSettings<(i64, Slot), Arc<PartySettings>>,
 }
 
 impl SettingsCache {
@@ -373,26 +376,26 @@ impl SettingsCache {
         &self,
         pool: &PgPool,
         guild_id: i64,
-        application_id: i64,
+        slot: Slot,
     ) -> Result<Arc<PartySettings>> {
-        let key = (guild_id, application_id);
+        let key = (guild_id, slot);
         if let Some(settings) = self.cache.get(&key).await {
             return Ok(settings);
         }
 
-        let settings = Arc::new(get(pool, guild_id, application_id).await?);
+        let settings = Arc::new(get(pool, guild_id, slot).await?);
         self.cache.insert(key, Arc::clone(&settings)).await;
         Ok(settings)
     }
 
     pub async fn put(&self, pool: &PgPool, settings: PartySettings) -> Result<()> {
         upsert(pool, &settings).await?;
-        self.invalidate(settings.guild_id, settings.application_id).await;
+        self.invalidate(settings.guild_id, settings.slot).await;
         Ok(())
     }
 
-    pub async fn invalidate(&self, guild_id: i64, application_id: i64) {
-        self.cache.invalidate(&(guild_id, application_id)).await;
+    pub async fn invalidate(&self, guild_id: i64, slot: Slot) {
+        self.cache.invalidate(&(guild_id, slot)).await;
     }
 }
 

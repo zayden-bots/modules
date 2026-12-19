@@ -14,6 +14,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{RuntimeState, parse_options};
 
 use super::Commands;
@@ -37,6 +38,7 @@ impl Commands {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         let mut options = parse_options(options);
 
@@ -50,19 +52,19 @@ impl Commands {
             data.emojis()
         };
 
-        let mut row = GameRow::get(pool, interaction.user.id)
+        let mut row = GameRow::get(pool, slot, interaction.user.id)
             .await?
             .unwrap_or_else(|| GameRow::new(interaction.user.id));
 
         let before = row.clone();
 
-        EffectsManager::bet_limit(pool, interaction.user.id, bet, row.coins())
+        EffectsManager::bet_limit(pool, slot, interaction.user.id, bet, row.coins())
             .await?;
 
         row.bet(bet);
 
         let delta = GameDelta::between(&before, &row);
-        GameRow::commit(pool, interaction.user.id, &delta)
+        GameRow::commit(pool, slot, interaction.user.id, &delta)
             .await?
             .ok_or(GamblingError::TransactionConflict)?;
 

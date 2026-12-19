@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO level_carryover (slot, user_id, total_xp, message_count)\n            VALUES ($1, $2, 1000000, 0)\n            ON CONFLICT (slot, user_id) DO UPDATE SET total_xp = level_carryover.total_xp + 1000000",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2cefe1cafdfaed3d2240a27e4b7aa8271ef8ec4050693f87ba9ecde8db3d232f"
+}

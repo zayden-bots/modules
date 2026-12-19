@@ -6,8 +6,9 @@ FROM
     gambling g
 LEFT JOIN gambling_inventory i
     ON
-        g.user_id = i.user_id
-        AND i.item_id = $2
+        g.slot = i.slot
+        AND g.user_id = i.user_id
+        AND i.item_id = $3
 WHERE
-    g.user_id = $1
-
+    g.slot = $1
+    AND g.user_id = $2

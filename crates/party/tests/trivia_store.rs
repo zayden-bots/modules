@@ -11,6 +11,7 @@ use party::trivia::{
 };
 use party::{PartyError, RoundError, Trivia};
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 
 fn question() -> Question {
     Question {
@@ -24,7 +25,7 @@ fn question() -> Question {
 }
 
 async fn open_round(pool: &PgPool) -> party::Result<(i64, Round)> {
-    let session = store::create_session(pool, 1, 2, 3, 4, 30).await?;
+    let session = store::create_session(pool, 1, Slot::Zayden, 2, 3, 4, 30).await?;
     let deadline = Timestamp::now() + SignedDuration::from_hours(1);
     let round = store::start_round(pool, session, 1, &question(), deadline)
         .await?
@@ -34,7 +35,15 @@ async fn open_round(pool: &PgPool) -> party::Result<(i64, Round)> {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn awaiting_review_skips_recent_and_posted_answers(pool: PgPool) {
-    let session = store::create_session(&pool, 1, 2, 3, 4, 30).await.unwrap();
+    sqlx::query!(
+        "INSERT INTO applications (application_id, slot, kind, bot_user_id, name)
+        VALUES (2, 'zayden', 'default', 2, 'z')"
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let session =
+        store::create_session(&pool, 1, Slot::Zayden, 2, 3, 4, 30).await.unwrap();
     let open = Question {
         prompt_id: None,
         body: "q".to_owned(),
@@ -54,7 +63,10 @@ async fn awaiting_review_skips_recent_and_posted_answers(pool: PgPool) {
         .unwrap();
 
     assert_eq!(store::awaiting_review(&pool, round.id).await.unwrap(), vec![]);
-    assert_eq!(store::rounds_awaiting_review(&pool, 2).await.unwrap().len(), 0);
+    assert_eq!(
+        store::rounds_awaiting_review(&pool, Slot::Zayden, 2).await.unwrap().len(),
+        0
+    );
 
     sqlx::query!(
         "UPDATE party_trivia_answers SET answered_at = now() - interval '5 minutes' WHERE round_id = $1",
@@ -68,7 +80,8 @@ async fn awaiting_review_skips_recent_and_posted_answers(pool: PgPool) {
         (10, "y".to_owned()),
         (11, "z".to_owned())
     ]);
-    let rounds = store::rounds_awaiting_review(&pool, 2).await.unwrap();
+    let rounds =
+        store::rounds_awaiting_review(&pool, Slot::Zayden, 2).await.unwrap();
     assert_eq!(rounds.len(), 1);
     assert_eq!(rounds[0].id, round.id);
 
@@ -163,12 +176,13 @@ async fn one_off_rounds_count_everywhere(pool: PgPool) {
     assert_eq!(store::session_scores(&pool, session, 10).await.unwrap(), vec![(
         5, 1
     )]);
-    let page = leaderboard::page(&pool, 1, 2, None, None, 0).await.unwrap();
+    let page =
+        leaderboard::page(&pool, 1, Slot::Zayden, None, None, 0).await.unwrap();
     assert_eq!(
         page.entries.iter().map(|e| (e.user_id, e.points)).collect::<Vec<_>>(),
         vec![(5, 1)]
     );
-    assert_eq!(leaderboard::points(&pool, 1, 2, 5).await.unwrap(), 1);
+    assert_eq!(leaderboard::points(&pool, 1, Slot::Zayden, 5).await.unwrap(), 1);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
@@ -220,7 +234,8 @@ async fn has_answered_tracks_the_answer(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn review_posts_round_trip(pool: PgPool) {
-    let session = store::create_session(&pool, 1, 2, 3, 4, 30).await.unwrap();
+    let session =
+        store::create_session(&pool, 1, Slot::Zayden, 2, 3, 4, 30).await.unwrap();
     let deadline = Timestamp::now() + SignedDuration::from_hours(1);
     let question = Question {
         prompt_id: None,
@@ -256,7 +271,8 @@ async fn review_posts_round_trip(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn open_round_without_accepted_answers_round_trips(pool: PgPool) {
-    let session = store::create_session(&pool, 1, 2, 3, 4, 30).await.unwrap();
+    let session =
+        store::create_session(&pool, 1, Slot::Zayden, 2, 3, 4, 30).await.unwrap();
     let deadline = Timestamp::now() + SignedDuration::from_hours(1);
     let question = Question {
         prompt_id: None,

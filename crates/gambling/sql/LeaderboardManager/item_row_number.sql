@@ -10,14 +10,17 @@ WITH
             gambling_inventory
         WHERE
             (
-                ($1 IS TRUE)
-                OR (user_id = ANY ($2))
+                slot = $1
+                AND (
+                    ($2 IS TRUE)
+                    OR user_id = ANY ($3)
+                )
             )
-            AND item_id = $3
+            AND item_id = $4
     )
 SELECT
     row_num
 FROM
     RankedUsers
 WHERE
-    user_id = $4;
+    user_id = $5;

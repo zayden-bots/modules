@@ -182,6 +182,7 @@ pub(super) async fn component(
                     }
                     scores::award(
                         &cx.app.db,
+                        cx.me.slot,
                         guild,
                         as_i64(user),
                         Game::Hangman,

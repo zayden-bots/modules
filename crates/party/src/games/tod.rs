@@ -47,8 +47,7 @@ fn pick_buttons(state: &PartyState) -> Vec<serenity::all::CreateButton<'static>>
 
 pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
-    let settings =
-        state.settings.get(&cx.app.db, guild, cx.me.application_i64()).await?;
+    let settings = state.settings.get(&cx.app.db, guild, cx.me.slot).await?;
     if !settings.is_enabled(PromptKind::Truth)
         && !settings.is_enabled(PromptKind::Dare)
     {
@@ -68,8 +67,7 @@ pub(super) async fn pick(
 ) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
     let prompt =
-        draw::draw(state, &cx.app.db, guild, cx.me.application_i64(), kind_of(pick))
-            .await?;
+        draw::draw(state, &cx.app.db, guild, cx.me.slot, kind_of(pick)).await?;
 
     let heading = match pick {
         TodPick::Truth => state.voice.truth,
@@ -89,8 +87,7 @@ pub(super) async fn pick(
 
 pub(super) async fn random(state: &PartyState, cx: &ComponentCtx<'_>) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
-    let settings =
-        state.settings.get(&cx.app.db, guild, cx.me.application_i64()).await?;
+    let settings = state.settings.get(&cx.app.db, guild, cx.me.slot).await?;
     let truth = settings.is_enabled(PromptKind::Truth);
     let dare = settings.is_enabled(PromptKind::Dare);
     let chosen = match (truth, dare) {

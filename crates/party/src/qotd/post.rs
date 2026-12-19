@@ -29,14 +29,9 @@ pub(crate) async fn post(
         .ok_or(PartyError::QotdNotSetUp)?;
     let channel = ChannelId::new(as_u64(channel));
 
-    let prompt = draw::draw(
-        state,
-        pool,
-        settings.guild_id,
-        settings.application_id,
-        PromptKind::Qotd,
-    )
-    .await?;
+    let prompt =
+        draw::draw(state, pool, settings.guild_id, settings.slot, PromptKind::Qotd)
+            .await?;
 
     let embed = games::base_embed(state, state.voice.qotd_title)
         .description(prompt.body)

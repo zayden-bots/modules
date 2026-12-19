@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO party_settings (guild_id, slot, qotd_channel_id, qotd_hour_utc)\n        VALUES ($1, $2, $3, $4)\n        ON CONFLICT (guild_id, slot) DO UPDATE SET\n            qotd_channel_id = EXCLUDED.qotd_channel_id,\n            qotd_hour_utc = EXCLUDED.qotd_hour_utc",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "69e276060c8e1acc9e0015d1863ed0a0702c861cd7d2f194b78b938f4a875643"
+}

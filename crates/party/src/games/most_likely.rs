@@ -148,7 +148,8 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
     let guild = guild_id(cx.interaction.guild_id)?;
     let app = cx.me.application_i64();
     let prompt =
-        draw::draw(state, &cx.app.db, guild, app, PromptKind::MostLikely).await?;
+        draw::draw(state, &cx.app.db, guild, cx.me.slot, PromptKind::MostLikely)
+            .await?;
 
     let nick = cx.interaction.member.as_ref().and_then(|m| m.nick.as_deref());
     let host = Player {

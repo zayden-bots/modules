@@ -46,8 +46,7 @@ async fn sync_tiers(
 ) {
     for user in users {
         if let Err(error) =
-            roles::sync_tier(http, pool, round.guild_id, round.application_id, user)
-                .await
+            roles::sync_tier(http, pool, round.guild_id, round.slot, user).await
         {
             tracing::warn!(?error, user_id = user, "trivia tier sync failed");
         }
@@ -260,7 +259,7 @@ pub(crate) async fn next(
     }
 
     let guild = guild_id(cx.interaction.guild_id)?;
-    let question = draw_question(state, pool, guild, app).await?;
+    let question = draw_question(state, pool, guild, round.slot).await?;
     let deadline = after_now(SignedDuration::from_secs(round.reveal_secs.into()));
     let started = store::start_round(
         pool,

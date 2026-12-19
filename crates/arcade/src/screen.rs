@@ -46,7 +46,7 @@ pub(crate) async fn screen(
     let guild = as_i64(guild_id.get());
     let app = cx.me.application_i64();
 
-    match cx.app.modules.states(guild, app).await {
+    match cx.app.modules.states(guild, cx.me.slot).await {
         Ok(states) if states.get("arcade") == Some(&false) => return Ok(()),
         Ok(_) => {},
         Err(error) => {
@@ -74,7 +74,8 @@ pub(crate) async fn screen(
         }
         let pts = points(round.word.len());
         if let Err(error) =
-            scores::award(&cx.app.db, guild, user, Game::Scramble, pts).await
+            scores::award(&cx.app.db, cx.me.slot, guild, user, Game::Scramble, pts)
+                .await
         {
             tracing::error!(?error, guild, user, "arcade scramble award failed");
         }

@@ -10,6 +10,7 @@ use serenity::all::{
     ResolvedValue,
 };
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_core::parse_options;
 
 use crate::{LevelsRow, Result, XpRow};
@@ -22,6 +23,7 @@ impl Xp {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         let mut options = parse_options(options);
 
@@ -37,13 +39,15 @@ impl Xp {
 
         let (row, scope_label) = match interaction.guild_id {
             Some(guild_id) if !global => (
-                XpRow::guild_get(pool, guild_id, interaction.user.id)
+                XpRow::guild_get(pool, slot, guild_id, interaction.user.id)
                     .await?
                     .unwrap_or_default(),
                 "Server",
             ),
             _ => (
-                XpRow::get(pool, interaction.user.id).await?.unwrap_or_default(),
+                XpRow::get(pool, slot, interaction.user.id)
+                    .await?
+                    .unwrap_or_default(),
                 "Global",
             ),
         };

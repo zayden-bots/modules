@@ -8,6 +8,7 @@ use serenity::all::{
 };
 use sqlx::{FromRow, PgPool};
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{FormatNum, RuntimeState, as_i64};
 
 use crate::{GamblingError, MaxValues, MineHourly, Mining, Prestige, Result};
@@ -105,10 +106,15 @@ impl Mining for MineRow {
 }
 
 impl MineRow {
-    pub async fn get(pool: &PgPool, id: UserId) -> sqlx::Result<Option<Self>> {
+    pub async fn get(
+        pool: &PgPool,
+        slot: Slot,
+        id: UserId,
+    ) -> sqlx::Result<Option<Self>> {
         sqlx::query_as!(
             Self,
-            "SELECT miners, mines, land, countries, continents, planets, solar_systems, galaxies, universes, prestige FROM gambling_mine WHERE user_id = $1",
+            "SELECT miners, mines, land, countries, continents, planets, solar_systems, galaxies, universes, prestige FROM gambling_mine WHERE slot = $1 AND user_id = $2",
+            slot.as_str(),
             as_i64(id.get())
         )
         .fetch_optional(pool)
@@ -135,10 +141,12 @@ impl Commands {
         ctx: &Context,
         interaction: &CommandInteraction,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
-        let row = MineRow::get(pool, interaction.user.id).await?.unwrap_or_default();
+        let row =
+            MineRow::get(pool, slot, interaction.user.id).await?.unwrap_or_default();
 
         let coin = {
             let data_lock = ctx.data::<RwLock<RuntimeState>>();

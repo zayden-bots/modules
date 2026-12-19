@@ -5,13 +5,16 @@ FROM
     gambling_inventory
 WHERE
     (
-        ($1 IS TRUE)
-        OR user_id = ANY ($2)
+        slot = $1
+        AND (
+            ($2 IS TRUE)
+            OR user_id = ANY ($3)
+        )
     )
-    AND item_id = $3
+    AND item_id = $4
 ORDER BY
     quantity DESC
 LIMIT
-    $4
-OFFSET
     $5
+OFFSET
+    $6

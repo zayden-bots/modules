@@ -11,6 +11,7 @@ use serenity::all::{
     ResolvedValue,
 };
 use serenity::http::Http;
+use zayden_app::applications::Slot;
 use zayden_core::{
     ComponentCtx,
     InvocationCtx,
@@ -73,11 +74,11 @@ async fn build(
     state: &PartyState,
     pool: &sqlx::PgPool,
     guild: i64,
-    app: i64,
+    slot: Slot,
     spinner: u64,
     target: u64,
 ) -> Result<(CreateEmbed<'static>, Vec<CreateComponent<'static>>)> {
-    let prompt = draw::draw(state, pool, guild, app, PromptKind::Spin).await?;
+    let prompt = draw::draw(state, pool, guild, slot, PromptKind::Spin).await?;
     let description =
         fill_pair(&prompt.body, &format!("<@{spinner}>"), &format!("<@{target}>"));
     let embed = base_embed(state, state.voice.spin_title).description(description);
@@ -106,8 +107,7 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
     };
 
     let (embed, components) =
-        build(state, &cx.app.db, guild, cx.me.application_i64(), spinner, target)
-            .await?;
+        build(state, &cx.app.db, guild, cx.me.slot, spinner, target).await?;
     reply(&cx.ctx.http, cx.interaction, embed, components).await
 }
 
@@ -120,7 +120,6 @@ pub(super) async fn again(state: &PartyState, cx: &ComponentCtx<'_>) -> Result<(
     let target =
         recent_target(&cx.ctx.http, cx.interaction.channel_id, spinner).await?;
     let (embed, components) =
-        build(state, &cx.app.db, guild, cx.me.application_i64(), spinner, target)
-            .await?;
+        build(state, &cx.app.db, guild, cx.me.slot, spinner, target).await?;
     reply_component(&cx.ctx.http, cx.interaction, embed, components).await
 }

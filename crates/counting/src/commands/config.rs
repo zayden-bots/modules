@@ -1010,9 +1010,14 @@ pub(super) async fn run(
                 Some(guild_id),
             )
             .await;
-            let added =
-                settings::add_channel(pool, guild, channel, tier >= Tier::Pro)
-                    .await?;
+            let added = settings::add_channel(
+                pool,
+                cx.me.slot,
+                guild,
+                channel,
+                tier >= Tier::Pro,
+            )
+            .await?;
             state.config.invalidate(channel).await;
             match added {
                 Added::New => {
@@ -1093,7 +1098,7 @@ pub(super) async fn run(
         (None, "saves-cap") => {
             let cap: i64 = optional_option(&mut options, "cap")
                 .ok_or(CountingError::MissingOption("cap"))?;
-            let updated = saves::set_cap(pool, guild, cap).await?;
+            let updated = saves::set_cap(pool, cx.me.slot, guild, cap).await?;
             format!("The server can now hold {} saves.", updated.cap)
         },
         (None, "system") => {

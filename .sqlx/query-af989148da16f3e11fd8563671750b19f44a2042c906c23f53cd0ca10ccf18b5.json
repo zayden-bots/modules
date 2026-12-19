@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gambling (slot, user_id) VALUES ($1, $2)\n            ON CONFLICT (slot, user_id) DO NOTHING;",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "af989148da16f3e11fd8563671750b19f44a2042c906c23f53cd0ca10ccf18b5"
+}

@@ -23,7 +23,7 @@ impl ModuleCommand for Lotto {
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        Commands::lotto(cx.ctx, cx.interaction, &cx.app.db).await?;
+        Commands::lotto(cx.ctx, cx.interaction, &cx.app.db, cx.me.slot).await?;
         Ok(())
     }
 }

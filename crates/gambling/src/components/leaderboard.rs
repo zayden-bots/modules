@@ -8,6 +8,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::paginate::{PAGE_SIZE, page_of_rank};
 use zayden_core::{RuntimeState, as_i64};
 
@@ -19,6 +20,7 @@ impl Leaderboard {
         ctx: &Context,
         interaction: &ComponentInteraction,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         let custom_id = interaction
             .data
@@ -114,6 +116,7 @@ impl Leaderboard {
                 let row_num = get_row_number(
                     leaderboard,
                     pool,
+                    slot,
                     users.as_deref(),
                     interaction.user.id,
                 )
@@ -131,7 +134,7 @@ impl Leaderboard {
         }
 
         let rows =
-            get_rows(leaderboard, pool, users.as_deref(), page_number).await?;
+            get_rows(leaderboard, pool, slot, users.as_deref(), page_number).await?;
 
         if rows.is_empty() {
             return Err(GamblingError::internal("No entries for this page"));

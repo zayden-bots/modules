@@ -3,6 +3,7 @@ use jiff::civil::Date;
 use serenity::all::{GuildId, RoleId, UserId};
 use serenity::http::Http;
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 
 use super::config::Tier;
 use super::{Period, config, leaderboard, utc_date};
@@ -64,16 +65,15 @@ pub async fn sync_tier(
     http: &Http,
     pool: &PgPool,
     guild_id: i64,
-    application_id: i64,
+    slot: Slot,
     user_id: i64,
 ) -> Result<()> {
-    let tiers = config::tiers(pool, guild_id, application_id).await?;
+    let tiers = config::tiers(pool, guild_id, slot).await?;
     if tiers.is_empty() {
         return Ok(());
     }
 
-    let points =
-        leaderboard::points(pool, guild_id, application_id, user_id).await?;
+    let points = leaderboard::points(pool, guild_id, slot, user_id).await?;
     let target = tier_for(points, &tiers);
 
     let guild = GuildId::new(snowflake("guild", guild_id)?);
@@ -111,7 +111,7 @@ pub async fn sync_tier(
 pub async fn claim_champion(
     pool: &PgPool,
     guild_id: i64,
-    application_id: i64,
+    slot: Slot,
     period: Period,
     period_start: Date,
     role_id: i64,
@@ -127,12 +127,12 @@ pub async fn claim_champion(
 
     let inserted = sqlx::query_scalar!(
         "INSERT INTO party_trivia_champions
-            (guild_id, application_id, period, period_start, user_id, role_id)
+            (guild_id, slot, period, period_start, user_id, role_id)
         VALUES ($1, $2, $3, $4::text::date, NULL, $5)
-        ON CONFLICT (guild_id, application_id, period) DO NOTHING
+        ON CONFLICT (guild_id, slot, period) DO NOTHING
         RETURNING guild_id",
         guild_id,
-        application_id,
+        slot.as_str(),
         period.as_str(),
         period_start.to_string(),
         role_id
@@ -150,10 +150,10 @@ pub async fn claim_champion(
     let current = sqlx::query!(
         r#"SELECT period_start AS "period_start: jiff_sqlx::Date", user_id, role_id
         FROM party_trivia_champions
-        WHERE guild_id = $1 AND application_id = $2 AND period = $3
+        WHERE guild_id = $1 AND slot = $2 AND period = $3
         FOR UPDATE"#,
         guild_id,
-        application_id,
+        slot.as_str(),
         period.as_str()
     )
     .fetch_optional(&mut *tx)
@@ -169,9 +169,9 @@ pub async fn claim_champion(
 
     sqlx::query!(
         "UPDATE party_trivia_champions SET period_start = $4::text::date
-        WHERE guild_id = $1 AND application_id = $2 AND period = $3",
+        WHERE guild_id = $1 AND slot = $2 AND period = $3",
         guild_id,
-        application_id,
+        slot.as_str(),
         period.as_str(),
         period_start.to_string()
     )
@@ -188,16 +188,16 @@ pub async fn claim_champion(
 pub async fn release_champion(
     pool: &PgPool,
     guild_id: i64,
-    application_id: i64,
+    slot: Slot,
     period: Period,
     previous_start: Option<Date>,
 ) -> Result<()> {
     if let Some(previous_start) = previous_start {
         sqlx::query!(
             "UPDATE party_trivia_champions SET period_start = $4::text::date
-            WHERE guild_id = $1 AND application_id = $2 AND period = $3",
+            WHERE guild_id = $1 AND slot = $2 AND period = $3",
             guild_id,
-            application_id,
+            slot.as_str(),
             period.as_str(),
             previous_start.to_string()
         )
@@ -206,9 +206,9 @@ pub async fn release_champion(
     } else {
         sqlx::query!(
             "DELETE FROM party_trivia_champions
-            WHERE guild_id = $1 AND application_id = $2 AND period = $3",
+            WHERE guild_id = $1 AND slot = $2 AND period = $3",
             guild_id,
-            application_id,
+            slot.as_str(),
             period.as_str()
         )
         .execute(pool)
@@ -220,16 +220,16 @@ pub async fn release_champion(
 pub async fn set_champion(
     pool: &PgPool,
     guild_id: i64,
-    application_id: i64,
+    slot: Slot,
     period: Period,
     user_id: Option<i64>,
     role_id: Option<i64>,
 ) -> Result<()> {
     sqlx::query!(
         "UPDATE party_trivia_champions SET user_id = $4, role_id = $5
-        WHERE guild_id = $1 AND application_id = $2 AND period = $3",
+        WHERE guild_id = $1 AND slot = $2 AND period = $3",
         guild_id,
-        application_id,
+        slot.as_str(),
         period.as_str(),
         user_id,
         role_id
@@ -241,6 +241,7 @@ pub async fn set_champion(
 
 pub async fn stale_champions(
     pool: &PgPool,
+    slot: Slot,
     application_id: i64,
 ) -> Result<Vec<StaleChampion>> {
     let rows = sqlx::query!(
@@ -252,8 +253,14 @@ pub async fn stale_champions(
             END AS current_role_id
         FROM party_trivia_champions c
         LEFT JOIN party_settings s
-            ON s.guild_id = c.guild_id AND s.application_id = c.application_id
-        WHERE c.application_id = $1
+            ON s.guild_id = c.guild_id AND s.slot = c.slot
+        WHERE c.slot = $1
+            AND serving_application(c.guild_id, $1) = $2
+            AND NOT EXISTS (
+                SELECT 1 FROM guild_slot_modules m
+                WHERE m.guild_id = c.guild_id AND m.slot = $1
+                    AND m.module = 'party' AND NOT m.enabled
+            )
             AND c.user_id IS NOT NULL
             AND c.role_id IS NOT NULL
             AND c.role_id IS DISTINCT FROM CASE c.period
@@ -261,6 +268,7 @@ pub async fn stale_champions(
                 ELSE s.trivia_monthly_role_id
             END
         ORDER BY c.guild_id, c.period"#,
+        slot.as_str(),
         application_id
     )
     .fetch_all(pool)
@@ -282,7 +290,7 @@ pub async fn stale_champions(
 async fn clear_stale(
     http: &Http,
     pool: &PgPool,
-    application_id: i64,
+    slot: Slot,
     stale: &StaleChampion,
 ) -> Result<()> {
     ignore_missing(
@@ -297,7 +305,7 @@ async fn clear_stale(
     set_champion(
         pool,
         stale.guild_id,
-        application_id,
+        slot,
         stale.period,
         None,
         stale.current_role_id,
@@ -308,7 +316,7 @@ async fn clear_stale(
 async fn rotate_one(
     http: &Http,
     pool: &PgPool,
-    application_id: i64,
+    slot: Slot,
     guild_id: i64,
     period: Period,
     role_id: i64,
@@ -319,29 +327,21 @@ async fn rotate_one(
     };
     let start_date = utc_date(start);
     let Some(claim) =
-        claim_champion(pool, guild_id, application_id, period, start_date, role_id)
-            .await?
+        claim_champion(pool, guild_id, slot, period, start_date, role_id).await?
     else {
         return Ok(());
     };
 
     let applied = async {
-        let winner =
-            leaderboard::top(pool, guild_id, application_id, start, end).await?;
+        let winner = leaderboard::top(pool, guild_id, slot, start, end).await?;
         apply_roles(http, guild_id, role_id, winner, claim.holder).await?;
-        set_champion(pool, guild_id, application_id, period, winner, Some(role_id))
-            .await
+        set_champion(pool, guild_id, slot, period, winner, Some(role_id)).await
     }
     .await;
     if applied.is_err()
-        && let Err(error) = release_champion(
-            pool,
-            guild_id,
-            application_id,
-            period,
-            claim.previous_start,
-        )
-        .await
+        && let Err(error) =
+            release_champion(pool, guild_id, slot, period, claim.previous_start)
+                .await
     {
         tracing::warn!(?error, guild_id, "trivia champion release failed");
     }
@@ -387,11 +387,12 @@ async fn apply_roles(
 pub async fn rotate_champions(
     http: &Http,
     pool: &PgPool,
+    slot: Slot,
     application_id: i64,
     now: Timestamp,
 ) -> Result<()> {
-    for stale in stale_champions(pool, application_id).await? {
-        if let Err(error) = clear_stale(http, pool, application_id, &stale).await {
+    for stale in stale_champions(pool, slot, application_id).await? {
+        if let Err(error) = clear_stale(http, pool, slot, &stale).await {
             tracing::warn!(
                 ?error,
                 guild_id = stale.guild_id,
@@ -401,7 +402,7 @@ pub async fn rotate_champions(
         }
     }
 
-    for guild in config::period_role_guilds(pool, application_id).await? {
+    for guild in config::period_role_guilds(pool, slot, application_id).await? {
         for (period, role) in [
             (Period::Week, guild.weekly_role_id),
             (Period::Month, guild.monthly_role_id),
@@ -409,16 +410,9 @@ pub async fn rotate_champions(
             let Some(role_id) = role else {
                 continue;
             };
-            if let Err(error) = rotate_one(
-                http,
-                pool,
-                application_id,
-                guild.guild_id,
-                period,
-                role_id,
-                now,
-            )
-            .await
+            if let Err(error) =
+                rotate_one(http, pool, slot, guild.guild_id, period, role_id, now)
+                    .await
             {
                 tracing::warn!(
                     ?error,

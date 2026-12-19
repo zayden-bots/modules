@@ -13,9 +13,9 @@ pub async fn enabled_guilds(
         FROM unnest($1::bigint[]) AS g(id)
         WHERE delivery_application(g.id, NULL) IS NOT NULL
           AND NOT EXISTS (
-                SELECT 1 FROM guild_app_modules m
+                SELECT 1 FROM guild_slot_modules m
                 WHERE m.guild_id = g.id
-                  AND m.application_id = delivery_application(g.id, NULL)
+                  AND m.slot = 'zayden'
                   AND m.module = 'deadlock'
                   AND NOT m.enabled
             )

@@ -11,6 +11,7 @@ use serenity::all::{
 };
 use sqlx::{FromRow, PgPool};
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{RuntimeState, as_i64};
 
 use super::Commands;
@@ -29,7 +30,11 @@ use crate::{
 pub struct GoalsManager;
 
 impl GoalsManager {
-    pub async fn row(pool: &PgPool, id: UserId) -> sqlx::Result<Option<GoalsRow>> {
+    pub async fn row(
+        pool: &PgPool,
+        slot: Slot,
+        id: UserId,
+    ) -> sqlx::Result<Option<GoalsRow>> {
         sqlx::query_as!(
             GoalsRow,
             "SELECT
@@ -41,9 +46,10 @@ impl GoalsManager {
                 COALESCE(m.prestige, 0) AS prestige
 
                 FROM gambling g
-                LEFT JOIN levels l ON g.user_id = l.user_id
-                LEFT JOIN gambling_mine m on g.user_id = m.user_id
-                WHERE g.user_id = $1;",
+                LEFT JOIN global_levels l ON l.slot = g.slot AND l.user_id = g.user_id
+                LEFT JOIN gambling_mine m on m.slot = g.slot AND m.user_id = g.user_id
+                WHERE g.slot = $1 AND g.user_id = $2;",
+            slot.as_str(),
             as_i64(id.get())
         )
         .fetch_optional(pool)
@@ -52,11 +58,13 @@ impl GoalsManager {
 
     pub async fn full_rows(
         pool: &PgPool,
+        slot: Slot,
         id: UserId,
     ) -> sqlx::Result<Vec<GamblingGoalsRow>> {
         sqlx::query_as!(
             GamblingGoalsRow,
-            r#"SELECT user_id, goal_id, day as "day: jiff_sqlx::Date", progress, target FROM gambling_goals WHERE user_id = $1"#,
+            r#"SELECT user_id, goal_id, day as "day: jiff_sqlx::Date", progress, target FROM gambling_goals WHERE slot = $1 AND user_id = $2"#,
+            slot.as_str(),
             as_i64(id.get())
         )
         .fetch_all(pool)
@@ -65,6 +73,7 @@ impl GoalsManager {
 
     pub async fn update(
         pool: &PgPool,
+        slot: Slot,
         rows: &[GamblingGoalsRow],
     ) -> sqlx::Result<Vec<GamblingGoalsRow>> {
         let user_id = match rows.first() {
@@ -74,9 +83,13 @@ impl GoalsManager {
 
         let mut tx = pool.begin().await?;
 
-        sqlx::query!("DELETE FROM gambling_goals WHERE user_id = $1", user_id)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query!(
+            "DELETE FROM gambling_goals WHERE slot = $1 AND user_id = $2",
+            slot.as_str(),
+            user_id
+        )
+        .execute(&mut *tx)
+        .await?;
 
         let num_rows = rows.len();
         let mut user_ids: Vec<i64> = Vec::with_capacity(num_rows);
@@ -99,9 +112,10 @@ impl GoalsManager {
         )]
         let rows = sqlx::query_as!(
             GamblingGoalsRow,
-            r#"INSERT INTO gambling_goals (user_id, goal_id, day, progress, target)
-            SELECT * FROM UNNEST($1::bigint[], $2::text[], $3::date[], $4::bigint[], $5::bigint[])
+            r#"INSERT INTO gambling_goals (slot, user_id, goal_id, day, progress, target)
+            SELECT $1, * FROM UNNEST($2::bigint[], $3::text[], $4::date[], $5::bigint[], $6::bigint[])
             RETURNING user_id, goal_id, day as "day: jiff_sqlx::Date", progress, target;"#,
+            slot.as_str(),
             &user_ids,
             &goal_ids,
             &days as &[Date],
@@ -162,14 +176,16 @@ impl Commands {
         ctx: &Context,
         interaction: &CommandInteraction,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
-        let row =
-            GoalsManager::row(pool, interaction.user.id).await?.unwrap_or_default();
+        let row = GoalsManager::row(pool, slot, interaction.user.id)
+            .await?
+            .unwrap_or_default();
 
         let mut desc =
-            GoalHandler::get_user_progress(pool, interaction.user.id, &row)
+            GoalHandler::get_user_progress(pool, slot, interaction.user.id, &row)
                 .await?
                 .into_iter()
                 .fold(String::new(), |mut acc, goal| {

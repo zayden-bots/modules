@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gambling_mine (slot, user_id, mine_activity)\n            VALUES ($1, $2, $3)\n            ON CONFLICT (slot, user_id) DO UPDATE SET\n                mine_activity = EXCLUDED.mine_activity\n            WHERE gambling_mine.mine_activity = $4\n            RETURNING user_id;",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling_mine",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7eefef8e9680dbb54ee30e3f95ad09f4538d69979c29be317b6ea37b8281cde8"
+}

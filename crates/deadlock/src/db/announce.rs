@@ -139,9 +139,9 @@ pub async fn targets(pool: &PgPool) -> sqlx::Result<Vec<PatchTarget>> {
         FROM deadlock_patch_announce a
         WHERE delivery_application(a.guild_id, a.delivery_application_id) IS NOT NULL
           AND NOT EXISTS (
-                SELECT 1 FROM guild_app_modules m
+                SELECT 1 FROM guild_slot_modules m
                 WHERE m.guild_id = a.guild_id
-                  AND m.application_id = delivery_application(a.guild_id, a.delivery_application_id)
+                  AND m.slot = 'zayden'
                   AND m.module = 'deadlock'
                   AND NOT m.enabled
             )

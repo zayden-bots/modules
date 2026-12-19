@@ -6,6 +6,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::RuntimeState;
 
 use crate::Result;
@@ -19,6 +20,7 @@ impl Shop {
         ctx: &Context,
         interaction: &ComponentInteraction,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         let title = interaction
             .message
@@ -32,12 +34,13 @@ impl Shop {
             data.emojis()
         };
 
-        let row = ShopManager::buy_row(pool, interaction.user.id)
+        let row = ShopManager::buy_row(pool, slot, interaction.user.id)
             .await?
             .unwrap_or_else(|| ShopRow::new(interaction.user.id));
 
         let inventory =
-            InventoryManager::inventory_items(pool, interaction.user.id).await?;
+            InventoryManager::inventory_items(pool, slot, interaction.user.id)
+                .await?;
 
         let (embed, components) = if interaction.data.custom_id == "shop_next" {
             shop_response(&emojis, &row, &inventory, title, 1)?

@@ -19,6 +19,7 @@ mod level_reward;
 pub mod models;
 pub mod stamina;
 pub mod utils;
+mod wallet;
 mod worker;
 
 pub use commands::Commands;
@@ -83,6 +84,7 @@ pub use models::{
     out_of_stamina,
 };
 pub use stamina::{StaminaCron, StaminaManager};
+pub use wallet::GamblingWallet;
 pub use worker::GamblingWorker;
 
 const START_AMOUNT: i64 = 1000;

@@ -1,0 +1,57 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.channel_id AS \"id!\", c.guild_id AS \"guild_id!\", b.value AS \"value!\", b.live AS \"live!\"\n            FROM counting_channels c\n            CROSS JOIN LATERAL (\n                SELECT r.reached AS value, FALSE AS live FROM counting_runs r\n                WHERE r.channel_id = c.channel_id AND NOT r.solo AND NOT r.no_fail AND r.reached > 0\n                    AND (NOT $1::bool OR r.ended_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')\n                UNION ALL\n                SELECT c.idx, TRUE\n                WHERE c.enabled AND NOT c.run_solo AND NOT c.run_no_fail AND c.idx > 0\n                    AND (NOT $1::bool OR c.run_started_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')\n                ORDER BY 1 DESC, 2 DESC LIMIT 1\n            ) b\n            WHERE c.slot = $4 AND c.global_listed\n            ORDER BY 3 DESC, 1 LIMIT $2 OFFSET $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "guild_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "guild_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "live!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "da1bcedfc43035310c60c9a491a359ac816221b00e83c00ad638336074bf848e"
+}

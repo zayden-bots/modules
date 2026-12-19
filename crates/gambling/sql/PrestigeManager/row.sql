@@ -26,7 +26,8 @@ SELECT
     m.production
 FROM
     gambling g
-JOIN gambling_mine m ON g.user_id = m.user_id
+JOIN gambling_mine m ON g.slot = m.slot AND g.user_id = m.user_id
 WHERE
-    g.user_id = $1;
+    g.slot = $1
+    AND g.user_id = $2;
 

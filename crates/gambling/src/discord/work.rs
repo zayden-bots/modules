@@ -23,7 +23,7 @@ impl ModuleCommand for Work {
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        Commands::work(cx.ctx, cx.interaction, &cx.app.db).await?;
+        Commands::work(cx.ctx, cx.interaction, &cx.app.db, cx.me.slot).await?;
         Ok(())
     }
 }

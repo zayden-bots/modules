@@ -6,6 +6,7 @@ use counting::system::NumberSystem;
 enum Want {
     Ignore,
     Value(i64, bool),
+    Either(i64, i64),
     Guess(i64),
     Error(MathError),
 }
@@ -14,6 +15,9 @@ fn want(attempt: Attempt) -> Want {
     match attempt {
         Attempt::Ignore => Want::Ignore,
         Attempt::Value(e) => Want::Value(e.value, e.used_math()),
+        Attempt::Either { literal, factorial } => {
+            Want::Either(literal, factorial.value)
+        },
         Attempt::Guess(v) => Want::Guess(v),
         Attempt::Error(e) => Want::Error(e),
     }
@@ -46,7 +50,10 @@ fn classifies_messages() {
         ("5 min", true, true, val(5, false)),
         ("10 min left", true, true, val(10, false)),
         ("5 min", false, true, Want::Error(MathError::Syntax)),
-        ("5!", false, true, val(5, false)),
+        ("5!", false, true, Want::Either(5, 120)),
+        ("3!", true, true, Want::Either(3, 6)),
+        ("2!", false, true, val(2, false)),
+        ("3! lol", true, true, Want::Either(3, 6)),
         ("5!!!", true, true, val(5, false)),
         ("5!", false, false, val(5, false)),
         ("(3)!", false, true, val(6, true)),
@@ -142,7 +149,7 @@ fn negative_plain_literals() {
     );
     assert_eq!(
         want(classify("-5!", NumberSystem::Decimal, false, true)),
-        val(-5, false)
+        Want::Either(-5, -120)
     );
 }
 

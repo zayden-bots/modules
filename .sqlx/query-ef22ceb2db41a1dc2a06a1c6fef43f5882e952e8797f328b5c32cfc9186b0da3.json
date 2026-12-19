@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO party_trivia_answers\n            (round_id, guild_id, slot, user_id, choice, verdict, graded_by, graded_at)\n        VALUES ($1, $2, $3, $4, 0, 'correct', 'auto', now())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ef22ceb2db41a1dc2a06a1c6fef43f5882e952e8797f328b5c32cfc9186b0da3"
+}

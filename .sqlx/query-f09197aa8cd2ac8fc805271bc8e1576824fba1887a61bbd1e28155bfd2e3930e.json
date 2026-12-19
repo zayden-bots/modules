@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gambling SET coins = coins - $3\n            WHERE slot = $1 AND user_id = $2 AND coins >= $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f09197aa8cd2ac8fc805271bc8e1576824fba1887a61bbd1e28155bfd2e3930e"
+}

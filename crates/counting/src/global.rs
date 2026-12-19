@@ -10,6 +10,7 @@ use serenity::all::{
     UserId,
 };
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_core::paginate::{Nav, PAGE_SIZE, Window, nav_row};
 
 use crate::custom_id::{CountingId, LbNav};
@@ -74,6 +75,7 @@ pub enum NameKey {
 
 pub async fn global_page(
     pool: &PgPool,
+    slot: Slot,
     board: Board,
     period: Period,
     page: u32,
@@ -83,15 +85,19 @@ pub async fn global_page(
     let offset = window.offset();
     let limit = window.fetch_limit();
     let month = period == Period::Month;
+    let slot = slot.as_str();
 
     let rows: Vec<GlobalRow> = match (board, period) {
         (Board::Users, Period::All) => sqlx::query!(
-            r#"SELECT user_id AS "id!", 0::bigint AS "guild_id!", SUM(ranked)::bigint AS "value!"
-            FROM counting_user_stats
-            GROUP BY user_id HAVING SUM(ranked) > 0
+            r#"SELECT s.user_id AS "id!", 0::bigint AS "guild_id!", SUM(s.ranked)::bigint AS "value!"
+            FROM counting_user_stats s
+            JOIN counting_channels c ON c.channel_id = s.channel_id
+            WHERE c.slot = $3
+            GROUP BY s.user_id HAVING SUM(s.ranked) > 0
             ORDER BY 3 DESC, 1 LIMIT $1 OFFSET $2"#,
             limit,
-            offset
+            offset,
+            slot
         )
         .fetch_all(pool)
         .await?
@@ -104,13 +110,16 @@ pub async fn global_page(
         })
         .collect(),
         (Board::Users, Period::Month) => sqlx::query!(
-            r#"SELECT user_id AS "id!", 0::bigint AS "guild_id!", SUM(ranked)::bigint AS "value!"
-            FROM counting_monthly
-            WHERE month = date_trunc('month', now() AT TIME ZONE 'UTC')::date AND ranked > 0
-            GROUP BY user_id HAVING SUM(ranked) > 0
+            r#"SELECT s.user_id AS "id!", 0::bigint AS "guild_id!", SUM(s.ranked)::bigint AS "value!"
+            FROM counting_monthly s
+            JOIN counting_channels c ON c.channel_id = s.channel_id
+            WHERE c.slot = $3
+                AND s.month = date_trunc('month', now() AT TIME ZONE 'UTC')::date AND s.ranked > 0
+            GROUP BY s.user_id HAVING SUM(s.ranked) > 0
             ORDER BY 3 DESC, 1 LIMIT $1 OFFSET $2"#,
             limit,
-            offset
+            offset,
+            slot
         )
         .fetch_all(pool)
         .await?
@@ -125,10 +134,11 @@ pub async fn global_page(
         (Board::Current, Period::All | Period::Month) => sqlx::query!(
             r#"SELECT channel_id AS "id!", guild_id AS "guild_id!", idx AS "value!"
             FROM counting_channels
-            WHERE enabled AND global_listed AND NOT run_solo AND NOT run_no_fail AND idx > 0
+            WHERE slot = $3 AND enabled AND global_listed AND NOT run_solo AND NOT run_no_fail AND idx > 0
             ORDER BY 3 DESC, 1 LIMIT $1 OFFSET $2"#,
             limit,
-            offset
+            offset,
+            slot
         )
         .fetch_all(pool)
         .await?
@@ -153,11 +163,12 @@ pub async fn global_page(
                     AND (NOT $1::bool OR c.run_started_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
                 ORDER BY 1 DESC, 2 DESC LIMIT 1
             ) b
-            WHERE c.global_listed
+            WHERE c.slot = $4 AND c.global_listed
             ORDER BY 3 DESC, 1 LIMIT $2 OFFSET $3"#,
             month,
             limit,
-            offset
+            offset,
+            slot
         )
         .fetch_all(pool)
         .await?
@@ -173,11 +184,12 @@ pub async fn global_page(
             r#"SELECT s.channel_id AS "id!", c.guild_id AS "guild_id!", SUM(s.ranked)::bigint AS "value!"
             FROM counting_user_stats s
             JOIN counting_channels c ON c.channel_id = s.channel_id
-            WHERE c.global_listed
+            WHERE c.slot = $3 AND c.global_listed
             GROUP BY s.channel_id, c.guild_id HAVING SUM(s.ranked) > 0
             ORDER BY 3 DESC, 1 LIMIT $1 OFFSET $2"#,
             limit,
-            offset
+            offset,
+            slot
         )
         .fetch_all(pool)
         .await?
@@ -193,12 +205,13 @@ pub async fn global_page(
             r#"SELECT s.channel_id AS "id!", c.guild_id AS "guild_id!", SUM(s.ranked)::bigint AS "value!"
             FROM counting_monthly s
             JOIN counting_channels c ON c.channel_id = s.channel_id
-            WHERE c.global_listed
+            WHERE c.slot = $3 AND c.global_listed
                 AND s.month = date_trunc('month', now() AT TIME ZONE 'UTC')::date
             GROUP BY s.channel_id, c.guild_id HAVING SUM(s.ranked) > 0
             ORDER BY 3 DESC, 1 LIMIT $1 OFFSET $2"#,
             limit,
-            offset
+            offset,
+            slot
         )
         .fetch_all(pool)
         .await?
@@ -216,11 +229,16 @@ pub async fn global_page(
     Ok(GlobalPage { rows, has_next })
 }
 
-pub async fn listed_subset(pool: &PgPool, ids: &[i64]) -> Result<Vec<i64>> {
+pub async fn listed_subset(
+    pool: &PgPool,
+    slot: Slot,
+    ids: &[i64],
+) -> Result<Vec<i64>> {
     let listed = sqlx::query_scalar!(
         "SELECT channel_id FROM counting_channels
-        WHERE channel_id = ANY($1) AND global_listed",
-        ids
+        WHERE channel_id = ANY($1) AND slot = $2 AND global_listed",
+        ids,
+        slot.as_str()
     )
     .fetch_all(pool)
     .await?;
@@ -357,16 +375,17 @@ pub fn render_global(
 async fn cached_page(
     state: &CountingState,
     pool: &PgPool,
+    slot: Slot,
     board: Board,
     period: Period,
     page: u32,
 ) -> Result<Arc<GlobalPage>> {
     let page = page.clamp(1, MAX_PAGE);
-    let key = (board, period, page);
+    let key = (slot, board, period, page);
     if let Some(hit) = state.global_pages.get(&key).await {
         return Ok(hit);
     }
-    let fresh = Arc::new(global_page(pool, board, period, page).await?);
+    let fresh = Arc::new(global_page(pool, slot, board, period, page).await?);
     state.global_pages.insert(key, Arc::clone(&fresh)).await;
     Ok(fresh)
 }
@@ -375,17 +394,18 @@ pub(crate) async fn view(
     state: &CountingState,
     http: &Http,
     pool: &PgPool,
+    slot: Slot,
     board: Board,
     period: Period,
     page: u32,
 ) -> Result<(CreateEmbed<'static>, Vec<CreateComponent<'static>>)> {
     let page = page.clamp(1, MAX_PAGE);
-    let data = cached_page(state, pool, board, period, page).await?;
+    let data = cached_page(state, pool, slot, board, period, page).await?;
     let rows: Vec<GlobalRow> = if board == Board::Users {
         data.rows.clone()
     } else {
         let ids: Vec<i64> = data.rows.iter().map(|row| row.id).collect();
-        let listed = listed_subset(pool, &ids).await?;
+        let listed = listed_subset(pool, slot, &ids).await?;
         data.rows.iter().copied().filter(|row| listed.contains(&row.id)).collect()
     };
     let mut lines = Vec::with_capacity(rows.len());

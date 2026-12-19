@@ -12,7 +12,8 @@ workspace = true
 
 [dependencies]
 zayden-core = { workspace = true }
-levels = { workspace = true }
+contracts = { workspace = true }
+zayden-app = { workspace = true }
 
 async-trait = { workspace = true }
 bigdecimal = { workspace = true }

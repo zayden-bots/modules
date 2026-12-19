@@ -42,7 +42,14 @@ impl ModuleCommand for HigherLower {
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.interaction.data.options();
-        Commands::higher_lower(cx.ctx, cx.interaction, options, &cx.app.db).await?;
+        Commands::higher_lower(
+            cx.ctx,
+            cx.interaction,
+            options,
+            &cx.app.db,
+            cx.me.slot,
+        )
+        .await?;
         Ok(())
     }
 }
@@ -73,6 +80,7 @@ impl ModuleComponent for HigherLower {
             cx.ctx,
             cx.interaction,
             &cx.app.db,
+            cx.me.slot,
         )
         .await?;
         Ok(())

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gambling (slot, user_id, gift)\n            VALUES ($1, $2, (now() AT TIME ZONE 'UTC')::date)\n            ON CONFLICT (slot, user_id) DO UPDATE\n            SET gift = (now() AT TIME ZONE 'UTC')::date\n            WHERE gambling.gift < (now() AT TIME ZONE 'UTC')::date",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "388d020bc3dd00e07b2a7e9eaf195f81b15149db051d1f0243f261cc867164b8"
+}

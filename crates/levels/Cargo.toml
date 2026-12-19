@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 zayden-app = { workspace = true }
 zayden-core = { workspace = true }
+contracts = { workspace = true }
 
 async-trait = { workspace = true }
 jiff = { workspace = true, features = ["std"] }
@@ -26,4 +27,5 @@ tracing = { workspace = true }
 
 [dev-dependencies]
 schema = { workspace = true }
+secrecy = { workspace = true }
 tokio = { workspace = true, features = ["macros"] }

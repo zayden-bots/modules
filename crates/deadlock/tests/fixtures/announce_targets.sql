@@ -19,18 +19,14 @@ INSERT INTO guild_presence (guild_id, application_id, left_at)
         (6, 2000, NULL),
         (7, 2000, NULL);
 
-INSERT INTO guild_app_modules (guild_id, application_id, module, enabled)
+INSERT INTO guild_slot_modules (guild_id, slot, module, enabled)
     VALUES
         -- Switched on explicitly.
-        (2, 1000, 'deadlock', TRUE),
+        (2, 'zayden', 'deadlock', TRUE),
         -- Switched off.
-        (3, 1000, 'deadlock', FALSE),
-        -- Another application switched it off in guild 1.
-        (1, 3000, 'deadlock', FALSE),
-        -- Zayden's own switch is ignored where a custom bot holds the seat.
-        (6, 1000, 'deadlock', FALSE),
-        -- The custom bot holding the seat switched it off.
-        (7, 2000, 'deadlock', FALSE);
+        (3, 'zayden', 'deadlock', FALSE),
+        -- Switched off in a guild whose seat is held by a custom bot.
+        (7, 'zayden', 'deadlock', FALSE);
 
 INSERT INTO applications (application_id, slot, kind, bot_user_id, name)
     VALUES (1000, 'zayden', 'default', 1001, 'Zayden');

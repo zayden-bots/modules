@@ -13,4 +13,5 @@ SELECT
 FROM
     gambling_mine
 WHERE
-    user_id = $1
+    slot = $1
+    AND user_id = $2

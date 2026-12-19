@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT position AS \"position!\" FROM (\n            SELECT user_id, ROW_NUMBER() OVER (ORDER BY SUM(score) DESC, MAX(best) DESC, user_id) AS position\n            FROM arcade_scores\n            WHERE slot = $4 AND game = $1 AND ($2::bigint IS NULL OR guild_id = $2)\n            GROUP BY user_id\n        ) ranked WHERE user_id = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "position!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ec79a2527bc94854572c187d5c4849b42aafc0b7183a3eff4632b1d796d70437"
+}

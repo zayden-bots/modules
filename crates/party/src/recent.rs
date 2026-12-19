@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use moka::sync::Cache;
+use zayden_app::applications::Slot;
 
 use crate::kind::PromptKind;
 
@@ -10,7 +11,7 @@ pub const WINDOW: usize = 25;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RecentKey {
     pub guild_id: Option<i64>,
-    pub application_id: i64,
+    pub slot: Slot,
     pub kind: PromptKind,
 }
 

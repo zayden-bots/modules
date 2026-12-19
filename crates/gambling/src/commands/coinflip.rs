@@ -13,6 +13,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{RuntimeState, parse_options};
 
 use super::Commands;
@@ -30,6 +31,7 @@ impl Commands {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -47,13 +49,13 @@ impl Commands {
             return Err(GamblingError::InvalidAmount);
         };
 
-        let mut row = GameRow::get(pool, interaction.user.id)
+        let mut row = GameRow::get(pool, slot, interaction.user.id)
             .await?
             .unwrap_or_else(|| GameRow::new(interaction.user.id));
 
         let before = row.clone();
 
-        EffectsManager::bet_limit(pool, interaction.user.id, bet, row.coins())
+        EffectsManager::bet_limit(pool, slot, interaction.user.id, bet, row.coins())
             .await?;
         row.bet(bet);
 
@@ -73,7 +75,7 @@ impl Commands {
             data.emojis()
         };
 
-        Dispatch::new(&ctx.http, pool, &emojis)
+        Dispatch::new(&ctx.http, pool, slot, &emojis)
             .fire(
                 interaction.channel_id,
                 &mut row,
@@ -89,6 +91,7 @@ impl Commands {
 
         let payout_result = EffectsManager::payout(
             pool,
+            slot,
             interaction.user.id,
             "coinflip",
             bet,
@@ -102,7 +105,7 @@ impl Commands {
 
         let delta = GameDelta::between(&before, &row);
 
-        let coins = GameRow::commit(pool, interaction.user.id, &delta)
+        let coins = GameRow::commit(pool, slot, interaction.user.id, &delta)
             .await?
             .ok_or(GamblingError::TransactionConflict)?
             .coins;

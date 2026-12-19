@@ -116,9 +116,9 @@ pub async fn targets_for(
          AND m.squad
         WHERE delivery_application(c.guild_id, c.delivery_application_id) IS NOT NULL
           AND NOT EXISTS (
-                SELECT 1 FROM guild_app_modules gm
+                SELECT 1 FROM guild_slot_modules gm
                 WHERE gm.guild_id = c.guild_id
-                  AND gm.application_id = delivery_application(c.guild_id, c.delivery_application_id)
+                  AND gm.slot = 'zayden'
                   AND gm.module = 'deadlock'
                   AND NOT gm.enabled
             )
@@ -150,9 +150,9 @@ pub async fn leaderboard_guilds(
         WHERE c.leaderboard
           AND delivery_application(c.guild_id, c.delivery_application_id) IS NOT NULL
           AND NOT EXISTS (
-                SELECT 1 FROM guild_app_modules gm
+                SELECT 1 FROM guild_slot_modules gm
                 WHERE gm.guild_id = c.guild_id
-                  AND gm.application_id = delivery_application(c.guild_id, c.delivery_application_id)
+                  AND gm.slot = 'zayden'
                   AND gm.module = 'deadlock'
                   AND NOT gm.enabled
             )

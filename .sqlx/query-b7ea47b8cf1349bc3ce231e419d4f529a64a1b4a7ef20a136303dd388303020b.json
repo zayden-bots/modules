@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gold_stars (slot, id, number_of_stars, received_stars, last_free_star)\n               VALUES ($1, $2, 1, 1, to_timestamp(0))\n               ON CONFLICT (slot, id) DO UPDATE SET\n                   number_of_stars = gold_stars.number_of_stars + 1,\n                   received_stars = gold_stars.received_stars + 1\n               RETURNING number_of_stars",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "number_of_stars",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "gold_stars",
+            "name": "number_of_stars"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b7ea47b8cf1349bc3ce231e419d4f529a64a1b4a7ef20a136303dd388303020b"
+}

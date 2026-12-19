@@ -10,6 +10,7 @@ use serenity::all::{
     ResolvedValue,
 };
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_core::parse_options;
 
 use crate::{LevelsRow, RankRow, Result, level_up_xp};
@@ -22,6 +23,7 @@ impl Rank {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         let mut options = parse_options(options);
 
@@ -42,15 +44,17 @@ impl Rank {
 
         let (row, user_rank, scope_label) = match interaction.guild_id {
             Some(guild_id) if !global => {
-                let row = RankRow::guild_get(pool, guild_id, user.id)
+                let row = RankRow::guild_get(pool, slot, guild_id, user.id)
                     .await?
                     .unwrap_or_default();
-                let rank = RankRow::guild_user_rank(pool, guild_id, user.id).await?;
+                let rank =
+                    RankRow::guild_user_rank(pool, slot, guild_id, user.id).await?;
                 (row, rank, "Server")
             },
             _ => {
-                let row = RankRow::get(pool, user.id).await?.unwrap_or_default();
-                let rank = RankRow::user_rank(pool, user.id).await?;
+                let row =
+                    RankRow::get(pool, slot, user.id).await?.unwrap_or_default();
+                let rank = RankRow::user_rank(pool, slot, user.id).await?;
                 (row, rank, "Global")
             },
         };

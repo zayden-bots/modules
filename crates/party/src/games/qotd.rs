@@ -89,7 +89,7 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
     cx.interaction.defer_ephemeral(&cx.ctx.http).await?;
 
     let pool = &cx.app.db;
-    let app = cx.me.application_i64();
+    let slot = cx.me.slot;
     let today = qotd::today(Timestamp::now());
 
     let content = match name {
@@ -109,15 +109,15 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
             settings::set_qotd(
                 pool,
                 guild,
-                app,
+                slot,
                 Some(as_i64(channel_id)),
                 Some(hour),
             )
             .await?;
-            state.settings.invalidate(guild, app).await;
+            state.settings.invalidate(guild, slot).await;
             let enabled = state
                 .settings
-                .get(pool, guild, app)
+                .get(pool, guild, slot)
                 .await?
                 .is_enabled(PromptKind::Qotd);
 
@@ -133,7 +133,7 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
             content
         },
         "now" => {
-            let current = settings::get(pool, guild, app).await?;
+            let current = settings::get(pool, guild, slot).await?;
             let channel = current
                 .qotd_channel_id
                 .filter(|id| *id > 0)
@@ -148,18 +148,18 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
                         error
                     }
                 })?;
-            settings::mark_qotd_posted(pool, guild, app, today).await?;
-            state.settings.invalidate(guild, app).await;
+            settings::mark_qotd_posted(pool, guild, slot, today).await?;
+            state.settings.invalidate(guild, slot).await;
             format!("Posted in <#{channel}>.")
         },
         "skip" => {
-            let current = settings::get(pool, guild, app).await?;
+            let current = settings::get(pool, guild, slot).await?;
             current
                 .qotd_channel_id
                 .filter(|id| *id > 0)
                 .ok_or(PartyError::QotdNotSetUp)?;
-            settings::mark_qotd_posted(pool, guild, app, today).await?;
-            state.settings.invalidate(guild, app).await;
+            settings::mark_qotd_posted(pool, guild, slot, today).await?;
+            state.settings.invalidate(guild, slot).await;
             let mut content = String::from("Skipped today's question.");
             if let Some(hour) = current.qotd_hour_utc {
                 content = format!(

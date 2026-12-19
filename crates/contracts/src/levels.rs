@@ -1,0 +1,47 @@
+use async_trait::async_trait;
+use serenity::all::{GuildId, UserId};
+use sqlx::PgConnection;
+use zayden_app::applications::Slot;
+
+use crate::ContractError;
+
+/// XP needed to go from `level` to `level + 1`.
+#[must_use]
+pub const fn level_up_xp(level: i32) -> i32 {
+    (3 * level * level) + (50 * level) + 100
+}
+
+/// Level reached with `total` lifetime XP, and the XP already earned into it.
+/// Matches the SQL `xp_level` function and the incremental level-up rule.
+#[must_use]
+pub fn level_for_total(total: i64) -> (i32, i64) {
+    let mut level: i32 = 0;
+    let mut remaining = total.max(0);
+    loop {
+        let l = i64::from(level);
+        let need = 3 * l * l + 50 * l + 100;
+        if remaining < need {
+            return (level, remaining);
+        }
+        remaining -= need;
+        level += 1;
+    }
+}
+
+/// `guild: None` is a global (per-slot) level-up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LevelUp {
+    pub slot: Slot,
+    pub guild: Option<GuildId>,
+    pub user: UserId,
+    pub level: i32,
+}
+
+#[async_trait]
+pub trait LevelUpListener: Send + Sync {
+    async fn on_level_up(
+        &self,
+        conn: &mut PgConnection,
+        ev: &LevelUp,
+    ) -> Result<(), ContractError>;
+}

@@ -59,6 +59,7 @@ impl ModuleCommand for GiveStarCmd {
             cx.interaction,
             cx.interaction.data.options(),
             &cx.app.db,
+            cx.me.slot,
         )
         .await?;
         Ok(())
@@ -83,6 +84,7 @@ impl ModuleCommand for StarsCmd {
             cx.interaction,
             cx.interaction.data.options(),
             &cx.app.db,
+            cx.me.slot,
         )
         .await?;
         Ok(())

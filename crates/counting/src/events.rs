@@ -95,12 +95,15 @@ pub(crate) async fn on_update(
     else {
         return Ok(());
     };
-    let edited = match attempt::classify(&msg.content, system, talking, math) {
-        Attempt::Value(e) => Some(e.value),
-        Attempt::Guess(value) => Some(value),
-        Attempt::Ignore | Attempt::Error(_) => None,
+    let unchanged = match attempt::classify(&msg.content, system, talking, math) {
+        Attempt::Value(e) => e.value == last.value,
+        Attempt::Either { literal, factorial } => {
+            literal == last.value || factorial.value == last.value
+        },
+        Attempt::Guess(value) => value == last.value,
+        Attempt::Ignore | Attempt::Error(_) => false,
     };
-    if edited == Some(last.value) {
+    if unchanged {
         return Ok(());
     }
     if !state.edit_reposts.entry(msg.id.get()).or_insert(()).is_fresh() {

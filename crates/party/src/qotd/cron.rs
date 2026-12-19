@@ -4,6 +4,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use serenity::http::Http;
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_core::{CronJob, CronResult, Identity};
 
 use super::{is_due, post, today};
@@ -14,13 +15,21 @@ const ID: &str = "party_qotd";
 const SCHEDULE: &str = "0 0 * * * * *";
 
 pub(crate) fn cron_job(state: Arc<PartyState>, me: Identity) -> CronResult {
+    let slot = me.slot;
     let application_id = me.application_i64();
     CronJob::new(ID, SCHEDULE).map(|job| {
         job.set_action(move |ctx: serenity::all::Context, pool: PgPool| {
             let state = Arc::clone(&state);
             async move {
-                run(&ctx.http, &state, &pool, application_id, Timestamp::now())
-                    .await;
+                run(
+                    &ctx.http,
+                    &state,
+                    &pool,
+                    slot,
+                    application_id,
+                    Timestamp::now(),
+                )
+                .await;
             }
         })
     })
@@ -30,10 +39,11 @@ async fn run(
     http: &Http,
     state: &PartyState,
     pool: &PgPool,
+    slot: Slot,
     application_id: i64,
     now: Timestamp,
 ) {
-    let rows = match settings::list_qotd(pool, application_id).await {
+    let rows = match settings::list_qotd(pool, slot, application_id).await {
         Ok(rows) => rows,
         Err(error) => {
             tracing::error!(?error, "qotd due-row query failed");
@@ -54,9 +64,9 @@ async fn post_due(
     today: Date,
 ) {
     let guild = settings.guild_id;
-    let app = settings.application_id;
+    let slot = settings.slot;
 
-    match settings::claim_qotd(pool, guild, app, today).await {
+    match settings::claim_qotd(pool, guild, slot, today).await {
         Ok(true) => {},
         Ok(false) => return,
         Err(error) => {
@@ -64,7 +74,7 @@ async fn post_due(
             return;
         },
     }
-    state.settings.invalidate(guild, app).await;
+    state.settings.invalidate(guild, slot).await;
 
     if let Err(error) = post::post(http, state, pool, settings, today).await {
         tracing::warn!(
@@ -75,7 +85,7 @@ async fn post_due(
         if let Err(error) = settings::release_qotd(
             pool,
             guild,
-            app,
+            slot,
             today,
             settings.qotd_last_posted,
         )
@@ -83,6 +93,6 @@ async fn post_due(
         {
             tracing::error!(?error, guild_id = guild, "qotd release failed");
         }
-        state.settings.invalidate(guild, app).await;
+        state.settings.invalidate(guild, slot).await;
     }
 }

@@ -1,5 +1,6 @@
 use serenity::all::{CreateEmbed, CreateEmbedFooter, GuildId, Mentionable};
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 
 use crate::{LeaderboardRow, LevelsRow, Result};
 
@@ -42,16 +43,18 @@ impl LeaderboardScope {
 
 pub async fn create_embed<'a>(
     pool: &PgPool,
+    slot: Slot,
     guild_id: GuildId,
     scope: LeaderboardScope,
     page_number: i64,
 ) -> Result<CreateEmbed<'a>> {
     let rows = match scope {
         LeaderboardScope::Guild => {
-            LeaderboardRow::guild_leaderboard(pool, guild_id, page_number).await?
+            LeaderboardRow::guild_leaderboard(pool, slot, guild_id, page_number)
+                .await?
         },
         LeaderboardScope::Global => {
-            LeaderboardRow::global_leaderboard(pool, page_number).await?
+            LeaderboardRow::global_leaderboard(pool, slot, page_number).await?
         },
     };
 
@@ -94,7 +97,7 @@ pub fn row_as_desc(row: &LeaderboardRow, i: usize) -> String {
         "{}\n(Messages: {} | Total XP: {})",
         row.level(),
         row.message_count(),
-        row.xp(),
+        row.total_xp(),
     );
 
     format!("{place} - {} - {data}", row.user_id().mention())

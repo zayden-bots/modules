@@ -1,9 +1,8 @@
 INSERT INTO
-gambling (user_id, gems)
+gambling (slot, user_id, gems)
 VALUES
-($1, $2) ON CONFLICT (user_id)
+($1, $2, $3) ON CONFLICT (slot, user_id)
 DO
 UPDATE
     SET
-        gems = gambling.gems + $2
-
+        gems = gambling.gems + $3

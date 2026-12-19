@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gold_stars SET given_stars = given_stars + 1, last_free_star = now() WHERE slot = $1 AND id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6f575a558d0e9cd8a7884cb2deffed4cfb822949c24c7be29a1b77e1eb870761"
+}

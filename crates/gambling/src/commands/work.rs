@@ -11,6 +11,7 @@ use serenity::all::{
 use sqlx::PgPool;
 use sqlx::prelude::FromRow;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{FormatNum, RuntimeState, as_i64};
 
 use super::Commands;
@@ -112,7 +113,11 @@ impl Prestige for WorkRow {
 pub struct WorkManager;
 
 impl WorkManager {
-    pub async fn row(pool: &PgPool, id: UserId) -> sqlx::Result<Option<WorkRow>> {
+    pub async fn row(
+        pool: &PgPool,
+        slot: Slot,
+        id: UserId,
+    ) -> sqlx::Result<Option<WorkRow>> {
         sqlx::query_as!(
             WorkRow,
             r#"SELECT
@@ -128,9 +133,10 @@ impl WorkManager {
                 COALESCE(m.mine_activity, now()::TIMESTAMP) AS "mine_activity: jiff_sqlx::Timestamp"
 
                 FROM gambling g
-                LEFT JOIN levels l ON g.user_id = l.user_id
-                LEFT JOIN gambling_mine m on g.user_id = m.user_id
-                WHERE g.user_id = $1;"#,
+                LEFT JOIN global_levels l ON l.slot = g.slot AND l.user_id = g.user_id
+                LEFT JOIN gambling_mine m on m.slot = g.slot AND m.user_id = g.user_id
+                WHERE g.slot = $1 AND g.user_id = $2;"#,
+            slot.as_str(),
             as_i64(id.get())
         )
         .fetch_optional(pool)
@@ -139,6 +145,7 @@ impl WorkManager {
 
     pub async fn commit_work(
         pool: &PgPool,
+        slot: Slot,
         id: UserId,
         delta: WorkDelta,
         payout: MinePayout,
@@ -148,14 +155,15 @@ impl WorkManager {
         let mut tx = pool.begin().await?;
 
         let Some(balance) = sqlx::query!(
-            "INSERT INTO gambling (user_id, coins, gems, stamina)
-            VALUES ($1, $2, $3, $4)
-            ON CONFLICT (user_id) DO UPDATE SET
-                coins = gambling.coins + $2,
-                gems = gambling.gems + $3,
+            "INSERT INTO gambling (slot, user_id, coins, gems, stamina)
+            VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (slot, user_id) DO UPDATE SET
+                coins = gambling.coins + $3,
+                gems = gambling.gems + $4,
                 stamina = gambling.stamina - 1
             WHERE gambling.stamina > 0
             RETURNING coins, gems, stamina;",
+            slot.as_str(),
             user_id,
             delta.coins,
             delta.gems,
@@ -172,12 +180,13 @@ impl WorkManager {
             reason = "not a cast: `as T` is sqlx's bind-param type-override syntax, required because TIMESTAMPTZ has no built-in jiff mapping"
         )]
         let claimed = sqlx::query_scalar!(
-            r#"INSERT INTO gambling_mine (user_id, mine_activity)
-            VALUES ($1, $2)
-            ON CONFLICT (user_id) DO UPDATE SET
+            r#"INSERT INTO gambling_mine (slot, user_id, mine_activity)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (slot, user_id) DO UPDATE SET
                 mine_activity = EXCLUDED.mine_activity
-            WHERE gambling_mine.mine_activity = $3
+            WHERE gambling_mine.mine_activity = $4
             RETURNING user_id;"#,
+            slot.as_str(),
             user_id,
             payout.collected_at.to_sqlx() as Timestamp,
             payout.since.to_sqlx() as Timestamp,
@@ -192,9 +201,10 @@ impl WorkManager {
             balance.coins
         } else {
             sqlx::query_scalar!(
-                "UPDATE gambling SET coins = coins + $2
-                WHERE user_id = $1
+                "UPDATE gambling SET coins = coins + $3
+                WHERE slot = $1 AND user_id = $2
                 RETURNING coins;",
+                slot.as_str(),
                 user_id,
                 payout,
             )
@@ -239,10 +249,11 @@ impl Commands {
         ctx: &Context,
         interaction: &CommandInteraction,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
-        let mut row = WorkManager::row(pool, interaction.user.id)
+        let mut row = WorkManager::row(pool, slot, interaction.user.id)
             .await?
             .unwrap_or_else(|| WorkRow::new(interaction.user.id));
 
@@ -268,14 +279,14 @@ impl Commands {
             data.emojis()
         };
 
-        Dispatch::new(&ctx.http, pool, &emojis)
+        Dispatch::new(&ctx.http, pool, slot, &emojis)
             .fire(interaction.channel_id, &mut row, Event::Work(interaction.user.id))
             .await?;
 
         let delta = WorkDelta::between(before, (row.coins(), row.gems()));
 
         let committed =
-            WorkManager::commit_work(pool, interaction.user.id, delta, payout)
+            WorkManager::commit_work(pool, slot, interaction.user.id, delta, payout)
                 .await?
                 .ok_or_else(out_of_stamina)?;
 

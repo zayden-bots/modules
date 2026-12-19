@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT quarters, cap FROM counting_guild_saves WHERE slot = $1 AND guild_id = $2 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "quarters",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_guild_saves",
+            "name": "quarters"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "cap",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "counting_guild_saves",
+            "name": "cap"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "611e18fda7bac10d7c011ab664d8cfb40f9446ae91cfead988177250416d2e00"
+}

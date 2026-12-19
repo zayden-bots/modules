@@ -17,11 +17,13 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{RuntimeState, sole_option};
 
 use super::Commands;
 use crate::games::blackjack::{
     GameDetails,
+    Player,
     double_button,
     game_end_blackjack,
     game_end_draw,
@@ -48,6 +50,7 @@ impl Commands {
         interaction: &CommandInteraction,
         mut options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -55,12 +58,14 @@ impl Commands {
 
         let mut tx = pool.begin().await?;
 
-        let coins = GamblingManager::coins(&mut tx, interaction.user.id).await?;
+        let coins =
+            GamblingManager::coins(&mut tx, slot, interaction.user.id).await?;
 
         tx.commit().await?;
 
-        EffectsManager::bet_limit(pool, interaction.user.id, bet, coins).await?;
-        if !GamblingManager::bet(pool, interaction.user.id, bet).await? {
+        EffectsManager::bet_limit(pool, slot, interaction.user.id, bet, coins)
+            .await?;
+        if !GamblingManager::bet(pool, slot, interaction.user.id, bet).await? {
             return Err(GamblingError::InsufficientFunds {
                 required: bet,
                 currency: ShopCurrency::Coins,
@@ -109,9 +114,12 @@ impl Commands {
             let response = game_end_draw(
                 ctx,
                 pool,
+                slot,
                 &emojis,
-                interaction.user.id,
-                interaction.channel_id,
+                Player {
+                    user_id: interaction.user.id,
+                    channel_id: interaction.channel_id,
+                },
                 game,
                 &dealer_hand,
             )
@@ -124,9 +132,12 @@ impl Commands {
             let response = game_end_blackjack(
                 ctx,
                 pool,
+                slot,
                 &emojis,
-                interaction.user.id,
-                interaction.channel_id,
+                Player {
+                    user_id: interaction.user.id,
+                    channel_id: interaction.channel_id,
+                },
                 game,
                 &dealer_hand,
             )

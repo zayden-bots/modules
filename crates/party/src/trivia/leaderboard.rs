@@ -1,5 +1,6 @@
 use jiff::Timestamp;
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_core::paginate;
 
 use crate::error::Result;
@@ -23,7 +24,7 @@ pub struct Page {
 async fn ranking(
     pool: &PgPool,
     guild_id: i64,
-    application_id: i64,
+    slot: Slot,
     since: Option<Timestamp>,
     until: Option<Timestamp>,
     limit: i64,
@@ -33,7 +34,7 @@ async fn ranking(
         r#"SELECT a.user_id, count(*) AS "points!"
         FROM party_trivia_answers a
         JOIN party_trivia_rounds r ON r.id = a.round_id
-        WHERE a.guild_id = $1 AND a.application_id = $2 AND a.verdict = 'correct'
+        WHERE a.guild_id = $1 AND a.slot = $2 AND a.verdict = 'correct'
             AND r.revealed_at IS NOT NULL
             AND ($3::text::timestamptz IS NULL OR a.graded_at >= $3::text::timestamptz)
             AND ($4::text::timestamptz IS NULL OR a.graded_at < $4::text::timestamptz)
@@ -41,7 +42,7 @@ async fn ranking(
         ORDER BY count(*) DESC, max(a.graded_at), a.user_id
         LIMIT $5 OFFSET $6"#,
         guild_id,
-        application_id,
+        slot.as_str(),
         since.map(|ts| ts.to_string()),
         until.map(|ts| ts.to_string()),
         limit,
@@ -56,15 +57,14 @@ async fn ranking(
 pub async fn page(
     pool: &PgPool,
     guild_id: i64,
-    application_id: i64,
+    slot: Slot,
     since: Option<Timestamp>,
     until: Option<Timestamp>,
     page: u32,
 ) -> Result<Page> {
     let offset = i64::from(page.min(MAX_PAGE)) * PAGE_SIZE;
     let mut rows =
-        ranking(pool, guild_id, application_id, since, until, PAGE_SIZE + 1, offset)
-            .await?;
+        ranking(pool, guild_id, slot, since, until, PAGE_SIZE + 1, offset).await?;
 
     let has_next = i64::try_from(rows.len()).is_ok_and(|len| len > PAGE_SIZE);
     rows.truncate(usize::try_from(PAGE_SIZE).unwrap_or(usize::MAX));
@@ -80,30 +80,28 @@ pub async fn page(
 pub async fn top(
     pool: &PgPool,
     guild_id: i64,
-    application_id: i64,
+    slot: Slot,
     since: Timestamp,
     until: Timestamp,
 ) -> Result<Option<i64>> {
-    let rows =
-        ranking(pool, guild_id, application_id, Some(since), Some(until), 1, 0)
-            .await?;
+    let rows = ranking(pool, guild_id, slot, Some(since), Some(until), 1, 0).await?;
     Ok(rows.first().map(|(user_id, _)| *user_id))
 }
 
 pub async fn points(
     pool: &PgPool,
     guild_id: i64,
-    application_id: i64,
+    slot: Slot,
     user_id: i64,
 ) -> Result<i64> {
     let count = sqlx::query_scalar!(
         r#"SELECT count(*) AS "count!"
         FROM party_trivia_answers a
         JOIN party_trivia_rounds r ON r.id = a.round_id
-        WHERE a.guild_id = $1 AND a.application_id = $2 AND a.user_id = $3
+        WHERE a.guild_id = $1 AND a.slot = $2 AND a.user_id = $3
             AND a.verdict = 'correct' AND r.revealed_at IS NOT NULL"#,
         guild_id,
-        application_id,
+        slot.as_str(),
         user_id
     )
     .fetch_one(pool)

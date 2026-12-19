@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT miners FROM gambling_mine WHERE user_id = $1 AND slot = $2;",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "miners",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling_mine",
+            "name": "miners"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "275d278c8d7e4c89546ca94c8ece27f8ea2987f57436ca4d8d9b8dacfb80a9a9"
+}

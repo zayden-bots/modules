@@ -1,6 +1,7 @@
 use gambling::GamblingManager;
 use serenity::all::UserId;
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -11,7 +12,8 @@ async fn seed(pool: &PgPool, coins: i64) -> Result<(), sqlx::Error> {
         .execute(pool)
         .await?;
     sqlx::query!(
-        "INSERT INTO gambling (user_id, coins) VALUES ($1, $2)",
+        "INSERT INTO gambling (slot, user_id, coins) VALUES ($1, $2, $3)",
+        Slot::Zayden.as_str(),
         USER,
         coins
     )
@@ -21,9 +23,13 @@ async fn seed(pool: &PgPool, coins: i64) -> Result<(), sqlx::Error> {
 }
 
 async fn balance(pool: &PgPool) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar!("SELECT coins FROM gambling WHERE user_id = $1", USER)
-        .fetch_one(pool)
-        .await
+    sqlx::query_scalar!(
+        "SELECT coins FROM gambling WHERE slot = $1 AND user_id = $2",
+        Slot::Zayden.as_str(),
+        USER
+    )
+    .fetch_one(pool)
+    .await
 }
 
 fn user() -> Result<UserId, std::num::TryFromIntError> {
@@ -35,7 +41,9 @@ async fn debit_succeeds_at_exact_balance(pool: PgPool) -> TestResult {
     seed(&pool, 500).await?;
     let mut conn = pool.acquire().await?;
 
-    assert!(GamblingManager::take_coins(&mut conn, user()?, 500).await?);
+    assert!(
+        GamblingManager::take_coins(&mut conn, Slot::Zayden, user()?, 500).await?
+    );
     assert_eq!(balance(&pool).await?, 0);
     Ok(())
 }
@@ -45,7 +53,9 @@ async fn debit_fails_one_over_balance(pool: PgPool) -> TestResult {
     seed(&pool, 499).await?;
     let mut conn = pool.acquire().await?;
 
-    assert!(!GamblingManager::take_coins(&mut conn, user()?, 500).await?);
+    assert!(
+        !GamblingManager::take_coins(&mut conn, Slot::Zayden, user()?, 500).await?
+    );
     assert_eq!(balance(&pool).await?, 499);
     Ok(())
 }
@@ -56,7 +66,10 @@ async fn non_positive_amount_is_refused(pool: PgPool) -> TestResult {
     let mut conn = pool.acquire().await?;
 
     for amount in [0, -5] {
-        assert!(!GamblingManager::take_coins(&mut conn, user()?, amount).await?);
+        assert!(
+            !GamblingManager::take_coins(&mut conn, Slot::Zayden, user()?, amount)
+                .await?
+        );
     }
     assert_eq!(balance(&pool).await?, 100);
     Ok(())
@@ -66,6 +79,8 @@ async fn non_positive_amount_is_refused(pool: PgPool) -> TestResult {
 async fn missing_row_is_false(pool: PgPool) -> TestResult {
     let mut conn = pool.acquire().await?;
 
-    assert!(!GamblingManager::take_coins(&mut conn, user()?, 10).await?);
+    assert!(
+        !GamblingManager::take_coins(&mut conn, Slot::Zayden, user()?, 10).await?
+    );
     Ok(())
 }

@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT quarters,\n            (last_bought IS NOT DISTINCT FROM (now() AT TIME ZONE 'UTC')::date) AS \"today!\"\n        FROM counting_user_saves WHERE slot = $1 AND user_id = $2 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "quarters",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_user_saves",
+            "name": "quarters"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "today!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "e8f9c7cef7111174d60c7d5d7b8e52eb991e193405c523b1f1a455caf329e545"
+}

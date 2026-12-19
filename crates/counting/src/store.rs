@@ -1,4 +1,5 @@
 use sqlx::{PgPool, Postgres, Transaction};
+use zayden_app::applications::Slot;
 
 use crate::engine::{
     self,
@@ -69,6 +70,7 @@ pub struct Submission {
     pub user_id: i64,
     pub message_id: i64,
     pub value: i64,
+    pub alt: Option<i64>,
     pub lenient: bool,
     pub system: NumberSystem,
     pub pro: bool,
@@ -198,6 +200,7 @@ const fn reason_text(reason: FailReason) -> &'static str {
 
 async fn record_count(
     tx: &mut Transaction<'_, Postgres>,
+    slot: Slot,
     channel_id: i64,
     user_id: i64,
     guild_id: i64,
@@ -235,16 +238,17 @@ async fn record_count(
     .execute(&mut **tx)
     .await?;
     let earned = sqlx::query_scalar!(
-        "INSERT INTO counting_user_saves (user_id, quarters, last_earned)
-        VALUES ($1, 1, (now() AT TIME ZONE 'UTC')::date)
-        ON CONFLICT (user_id) DO UPDATE SET
+        "INSERT INTO counting_user_saves (slot, user_id, quarters, last_earned)
+        VALUES ($3, $1, 1, (now() AT TIME ZONE 'UTC')::date)
+        ON CONFLICT (slot, user_id) DO UPDATE SET
             quarters = LEAST(counting_user_saves.quarters + 1, $2),
             last_earned = EXCLUDED.last_earned
         WHERE counting_user_saves.last_earned IS DISTINCT FROM EXCLUDED.last_earned
             AND counting_user_saves.quarters < $2
         RETURNING quarters",
         user_id,
-        PERSONAL_CAP_QUARTERS
+        PERSONAL_CAP_QUARTERS,
+        slot.as_str()
     )
     .fetch_optional(&mut **tx)
     .await?;
@@ -256,11 +260,18 @@ pub async fn apply(
     channel_id: i64,
     sub: Submission,
 ) -> Result<Option<Applied>> {
-    let Submission { user_id, message_id, value, lenient, system: submitted, pro } =
-        sub;
+    let Submission {
+        user_id,
+        message_id,
+        value,
+        alt,
+        lenient,
+        system: submitted,
+        pro,
+    } = sub;
     let mut tx = pool.begin().await?;
     let Some(row) = sqlx::query!(
-        "SELECT guild_id, idx, current, best, fails, recent_user_ids, system, sequence, start, step, consecutive,
+        "SELECT guild_id, slot, idx, current, best, fails, recent_user_ids, system, sequence, start, step, consecutive,
             fail_action, checkpoint_every, cooldown_secs, checkpoint_idx, checkpoint_value, fail_role_id, fail_role_secs,
             timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs,
             run_solo, run_no_fail,
@@ -275,6 +286,9 @@ pub async fn apply(
     };
 
     let guild_id = row.guild_id;
+    let Ok(slot) = row.slot.parse::<Slot>() else {
+        return Ok(None);
+    };
     let ranked = !(row.run_solo || row.run_no_fail);
     let Some(system) = NumberSystem::from_db(&row.system) else {
         return Ok(None);
@@ -319,6 +333,11 @@ pub async fn apply(
         None
     };
 
+    let value = match alt {
+        Some(alt) if engine::expected(&state, rules) == Some(alt) => alt,
+        _ => value,
+    };
+
     let mut earned_quarter = false;
     let turn = Turn { user_id, value, since_last_secs: since, lenient };
     let verdict = match engine::judge(&state, rules, turn) {
@@ -341,7 +360,8 @@ pub async fn apply(
             .execute(&mut *tx)
             .await?;
             let (earned, user_correct) =
-                record_count(&mut tx, channel_id, user_id, guild_id, ranked).await?;
+                record_count(&mut tx, slot, channel_id, user_id, guild_id, ranked)
+                    .await?;
             earned_quarter = earned;
             Verdict::Counted {
                 value,
@@ -375,7 +395,8 @@ pub async fn apply(
             .execute(&mut *tx)
             .await?;
             let (earned, user_correct) =
-                record_count(&mut tx, channel_id, user_id, guild_id, ranked).await?;
+                record_count(&mut tx, slot, channel_id, user_id, guild_id, ranked)
+                    .await?;
             earned_quarter = earned;
             Verdict::Completed {
                 value,
@@ -388,7 +409,8 @@ pub async fn apply(
         Judgement::Ignored => Verdict::Ignored,
         Judgement::Wrong(reason) => {
             let personal = sqlx::query_scalar!(
-                "SELECT quarters FROM counting_user_saves WHERE user_id = $1 FOR UPDATE",
+                "SELECT quarters FROM counting_user_saves WHERE slot = $1 AND user_id = $2 FOR UPDATE",
+                slot.as_str(),
                 user_id
             )
             .fetch_optional(&mut *tx)
@@ -409,10 +431,11 @@ pub async fn apply(
                     .is_some_and(|prior| prior.correct > 0 && !prior.saved_this_run);
             let guild = if guild_allowed {
                 if pro {
-                    saves::refill_if_due(&mut *tx, guild_id).await?;
+                    saves::refill_if_due(&mut *tx, slot, guild_id).await?;
                 }
                 sqlx::query_scalar!(
-                    "SELECT quarters FROM counting_guild_saves WHERE guild_id = $1 FOR UPDATE",
+                    "SELECT quarters FROM counting_guild_saves WHERE slot = $1 AND guild_id = $2 FOR UPDATE",
+                    slot.as_str(),
                     guild_id
                 )
                 .fetch_optional(&mut *tx)
@@ -426,8 +449,9 @@ pub async fn apply(
                 let quarters_left = match source {
                     SaveSource::Personal => {
                         sqlx::query_scalar!(
-                            "UPDATE counting_user_saves SET quarters = quarters - $2
-                            WHERE user_id = $1 RETURNING quarters",
+                            "UPDATE counting_user_saves SET quarters = quarters - $3
+                            WHERE slot = $1 AND user_id = $2 RETURNING quarters",
+                            slot.as_str(),
                             user_id,
                             QUARTERS_PER_SAVE
                         )
@@ -436,8 +460,9 @@ pub async fn apply(
                     },
                     SaveSource::Guild => {
                         sqlx::query_scalar!(
-                            "UPDATE counting_guild_saves SET quarters = quarters - $2
-                            WHERE guild_id = $1 RETURNING quarters",
+                            "UPDATE counting_guild_saves SET quarters = quarters - $3
+                            WHERE slot = $1 AND guild_id = $2 RETURNING quarters",
+                            slot.as_str(),
                             guild_id,
                             QUARTERS_PER_SAVE
                         )

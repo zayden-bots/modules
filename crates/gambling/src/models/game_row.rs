@@ -1,5 +1,6 @@
 use serenity::all::UserId;
 use sqlx::{FromRow, PgConnection, PgPool};
+use zayden_app::applications::Slot;
 use zayden_core::as_i64;
 
 use super::{Coins, Gems, MaxBet};
@@ -26,25 +27,36 @@ impl GameRow {
         }
     }
 
-    pub async fn get(pool: &PgPool, id: UserId) -> sqlx::Result<Option<Self>> {
-        sqlx::query_file_as!(Self, "sql/GameManager/row.sql", as_i64(id.get()))
-            .fetch_optional(pool)
-            .await
+    pub async fn get(
+        pool: &PgPool,
+        slot: Slot,
+        id: UserId,
+    ) -> sqlx::Result<Option<Self>> {
+        sqlx::query_file_as!(
+            Self,
+            "sql/GameManager/row.sql",
+            slot.as_str(),
+            as_i64(id.get())
+        )
+        .fetch_optional(pool)
+        .await
     }
 
-    pub async fn ensure(pool: &PgPool, id: UserId) -> sqlx::Result<()> {
+    pub async fn ensure(pool: &PgPool, slot: Slot, id: UserId) -> sqlx::Result<()> {
         let mut conn = pool.acquire().await?;
 
-        Self::insert_missing(&mut conn, as_i64(id.get())).await
+        Self::insert_missing(&mut conn, slot, as_i64(id.get())).await
     }
 
     async fn insert_missing(
         conn: &mut PgConnection,
+        slot: Slot,
         user_id: i64,
     ) -> sqlx::Result<()> {
         sqlx::query!(
-            "INSERT INTO gambling (user_id) VALUES ($1)
-            ON CONFLICT (user_id) DO NOTHING;",
+            "INSERT INTO gambling (slot, user_id) VALUES ($1, $2)
+            ON CONFLICT (slot, user_id) DO NOTHING;",
+            slot.as_str(),
             user_id
         )
         .execute(conn)
@@ -55,22 +67,25 @@ impl GameRow {
 
     pub async fn commit_tx(
         conn: &mut PgConnection,
+        slot: Slot,
         id: UserId,
         delta: &GameDelta,
     ) -> sqlx::Result<Option<GameCommit>> {
         let user_id = as_i64(id.get());
 
-        Self::insert_missing(&mut *conn, user_id).await?;
+        Self::insert_missing(&mut *conn, slot, user_id).await?;
 
         sqlx::query_as!(
             GameCommit,
             "UPDATE gambling SET
-                coins = coins + $2,
-                gems = gems + $3
-            WHERE user_id = $1
-                AND ($2::bigint = 0 OR coins + $2 >= 0)
-                AND ($3::bigint = 0 OR gems + $3 >= 0)
+                coins = coins + $3,
+                gems = gems + $4
+            WHERE slot = $1
+                AND user_id = $2
+                AND ($3::bigint = 0 OR coins + $3 >= 0)
+                AND ($4::bigint = 0 OR gems + $4 >= 0)
             RETURNING coins, gems;",
+            slot.as_str(),
             user_id,
             delta.coins,
             delta.gems,
@@ -81,12 +96,13 @@ impl GameRow {
 
     pub async fn commit(
         pool: &PgPool,
+        slot: Slot,
         id: UserId,
         delta: &GameDelta,
     ) -> sqlx::Result<Option<GameCommit>> {
         let mut tx = pool.begin().await?;
 
-        let Some(commit) = Self::commit_tx(&mut tx, id, delta).await? else {
+        let Some(commit) = Self::commit_tx(&mut tx, slot, id, delta).await? else {
             tx.rollback().await?;
             return Ok(None);
         };

@@ -1,4 +1,5 @@
 use serenity::all::{ButtonStyle, CreateCommand, CreateComponent, CreateEmbed};
+use zayden_app::applications::Slot;
 use zayden_core::text::truncate;
 use zayden_core::{
     ComponentCtx,
@@ -71,9 +72,9 @@ async fn new_round(
     state: &PartyState,
     pool: &sqlx::PgPool,
     guild: i64,
-    app: i64,
+    slot: Slot,
 ) -> Result<(u64, TallyRound)> {
-    let prompt = draw::draw(state, pool, guild, app, PromptKind::Wyr).await?;
+    let prompt = draw::draw(state, pool, guild, slot, PromptKind::Wyr).await?;
     wyr_options(&prompt.body).ok_or(PartyError::InvalidBody)?;
     let round = TallyRound {
         game: TallyGame::Wyr,
@@ -87,8 +88,7 @@ async fn new_round(
 
 pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
-    let (id, round) =
-        new_round(state, &cx.app.db, guild, cx.me.application_i64()).await?;
+    let (id, round) = new_round(state, &cx.app.db, guild, cx.me.slot).await?;
     let (embed, components) = render(state, id, &round)?;
     reply(&cx.ctx.http, cx.interaction, embed, components).await
 }
@@ -110,8 +110,7 @@ pub(super) async fn vote(
 
 pub(super) async fn next(state: &PartyState, cx: &ComponentCtx<'_>) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
-    let (id, round) =
-        new_round(state, &cx.app.db, guild, cx.me.application_i64()).await?;
+    let (id, round) = new_round(state, &cx.app.db, guild, cx.me.slot).await?;
     let (embed, components) = render(state, id, &round)?;
     reply_component(&cx.ctx.http, cx.interaction, embed, components).await
 }

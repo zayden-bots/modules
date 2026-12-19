@@ -10,12 +10,13 @@
 use gambling::HigherLowerManager;
 use serenity::all::UserId;
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("higher_lower_scores"))]
 async fn ranks_players_by_weekly_score(pool: PgPool) -> sqlx::Result<()> {
     let mut conn = pool.acquire().await?;
 
-    let winners = HigherLowerManager::winners(&mut conn).await?;
+    let winners = HigherLowerManager::winners(&mut conn, Slot::Zayden).await?;
 
     assert_eq!(winners, vec![UserId::new(100), UserId::new(200)]);
 
@@ -27,9 +28,9 @@ async fn ranks_players_by_weekly_score(pool: PgPool) -> sqlx::Result<()> {
 async fn skips_everyone_when_no_one_scored(pool: PgPool) -> sqlx::Result<()> {
     let mut conn = pool.acquire().await?;
 
-    HigherLowerManager::reset(&mut conn).await?;
+    HigherLowerManager::reset(&mut conn, Slot::Zayden).await?;
 
-    let winners = HigherLowerManager::winners(&mut conn).await?;
+    let winners = HigherLowerManager::winners(&mut conn, Slot::Zayden).await?;
 
     assert!(
         winners.is_empty(),

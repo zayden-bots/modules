@@ -47,6 +47,8 @@ pub enum CountingError {
     Discord(#[from] serenity::Error),
     #[error(transparent)]
     Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    Contract(#[from] contracts::ContractError),
     #[error("This command only works in a server.")]
     GuildOnly,
     #[error("You need the Manage Server permission to do that.")]
@@ -177,6 +179,7 @@ impl Respond for CountingError {
             Self::Database(_)
             | Self::Discord(_)
             | Self::Json(_)
+            | Self::Contract(_)
             | Self::MathRender(_)
             | Self::Graphics(_)
             | Self::MissingOption(_)

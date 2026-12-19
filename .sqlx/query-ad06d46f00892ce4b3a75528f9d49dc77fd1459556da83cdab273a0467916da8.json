@@ -1,0 +1,323 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT guild_id, slot, idx, current, best, fails, recent_user_ids, system, sequence, start, step, consecutive,\n            fail_action, checkpoint_every, cooldown_secs, checkpoint_idx, checkpoint_value, fail_role_id, fail_role_secs,\n            timeout_role_id, timeout_fails, timeout_window_secs, timeout_secs,\n            run_solo, run_no_fail,\n            (best_at IS NOT NULL AND best_at >= run_started_at) AS \"record_run!\"\n        FROM counting_channels WHERE channel_id = $1 AND enabled FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guild_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "guild_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "slot",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "slot"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "idx",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "idx"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "current",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "current"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "best",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "best"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "fails",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "fails"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "recent_user_ids",
+        "type_info": "Int8Array",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "recent_user_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "system",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "system"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "sequence",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "sequence"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "start",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "start"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "step",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "step"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "consecutive",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "consecutive"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "fail_action",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "fail_action"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "checkpoint_every",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "checkpoint_every"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "cooldown_secs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "cooldown_secs"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "checkpoint_idx",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "checkpoint_idx"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "checkpoint_value",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "checkpoint_value"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "fail_role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "fail_role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "fail_role_secs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "fail_role_secs"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "timeout_role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "timeout_role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "timeout_fails",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "timeout_fails"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "timeout_window_secs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "timeout_window_secs"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "timeout_secs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "timeout_secs"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "run_solo",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "run_solo"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "run_no_fail",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "counting_channels",
+            "name": "run_no_fail"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "record_run!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "ad06d46f00892ce4b3a75528f9d49dc77fd1459556da83cdab273a0467916da8"
+}

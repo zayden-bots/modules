@@ -15,6 +15,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{EmojiCache, FormatNum, RuntimeState};
 
 use crate::components::HigherLowerCustomId;
@@ -35,6 +36,11 @@ use crate::{
 
 pub const REWARD_NUMERATOR: i64 = 28;
 pub const REWARD_DENOMINATOR: i64 = 100;
+
+struct Draw {
+    prev: u8,
+    next: (EmojiId, u8),
+}
 
 pub struct HigherLower {
     seq: Vec<String>,
@@ -57,6 +63,7 @@ impl HigherLower {
         ctx: &Context,
         interaction: &ComponentInteraction,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         let guess = interaction.data.custom_id.parse::<HigherLowerCustomId>()?;
 
@@ -72,7 +79,7 @@ impl HigherLower {
             next
         } else {
             let mut tx = pool.begin().await?;
-            GamblingManager::add_gems(&mut tx, interaction.user.id, 1).await?;
+            GamblingManager::add_gems(&mut tx, slot, interaction.user.id, 1).await?;
             tx.commit().await?;
 
             details.new_deck(&emojis)?;
@@ -87,10 +94,10 @@ impl HigherLower {
                     &ctx.http,
                     interaction,
                     pool,
+                    slot,
                     &emojis,
                     details,
-                    prev,
-                    next,
+                    Draw { prev, next },
                 )
                 .await?;
             },
@@ -99,10 +106,10 @@ impl HigherLower {
                     &ctx.http,
                     interaction,
                     pool,
+                    slot,
                     &emojis,
                     details,
-                    prev,
-                    next,
+                    Draw { prev, next },
                 )
                 .await?;
             },
@@ -115,11 +122,12 @@ impl HigherLower {
         http: &Http,
         interaction: &ComponentInteraction,
         pool: &PgPool,
+        slot: Slot,
         emojis: &EmojiCache,
         mut details: Self,
-        prev: u8,
-        next: (EmojiId, u8),
+        draw: Draw,
     ) -> Result<()> {
+        let Draw { prev, next } = draw;
         let winner = next.1 >= prev;
 
         if winner {
@@ -135,7 +143,7 @@ impl HigherLower {
         details.seq.push(format!("<:{}:{}>", next.1, next.0));
 
         if !winner {
-            details.game_end(http, interaction, pool, emojis).await?;
+            details.game_end(http, interaction, pool, slot, emojis).await?;
 
             return Ok(());
         }
@@ -167,11 +175,12 @@ impl HigherLower {
         http: &Http,
         interaction: &ComponentInteraction,
         pool: &PgPool,
+        slot: Slot,
         emojis: &EmojiCache,
         mut details: Self,
-        prev: u8,
-        next: (EmojiId, u8),
+        draw: Draw,
     ) -> Result<()> {
+        let Draw { prev, next } = draw;
         let winner = next.1 <= prev;
 
         if winner {
@@ -187,7 +196,7 @@ impl HigherLower {
         details.seq.push(format!("<:{}:{}>", next.1, next.0));
 
         if !winner {
-            details.game_end(http, interaction, pool, emojis).await?;
+            details.game_end(http, interaction, pool, slot, emojis).await?;
 
             return Ok(());
         }
@@ -267,9 +276,10 @@ impl HigherLower {
         http: &Http,
         interaction: &ComponentInteraction,
         pool: &PgPool,
+        slot: Slot,
         emojis: &EmojiCache,
     ) -> Result<()> {
-        let mut row = GameRow::get(pool, interaction.user.id)
+        let mut row = GameRow::get(pool, slot, interaction.user.id)
             .await?
             .unwrap_or_else(|| GameRow::new(interaction.user.id));
 
@@ -280,7 +290,7 @@ impl HigherLower {
         let colour =
             if self.payout > self.bet { Colour::DARK_GREEN } else { Colour::RED };
 
-        Dispatch::new(http, pool, emojis)
+        Dispatch::new(http, pool, slot, emojis)
             .fire(
                 interaction.channel_id,
                 &mut row,
@@ -296,7 +306,7 @@ impl HigherLower {
 
         let delta = GameDelta::between(&before, &row);
 
-        let coins = GameRow::commit(pool, interaction.user.id, &delta)
+        let coins = GameRow::commit(pool, slot, interaction.user.id, &delta)
             .await?
             .ok_or(GamblingError::TransactionConflict)?
             .coins
@@ -306,6 +316,7 @@ impl HigherLower {
 
         StatsManager::higherlower(
             &mut tx,
+            slot,
             interaction.user.id,
             i32::try_from(self.score).unwrap_or(i32::MAX),
         )

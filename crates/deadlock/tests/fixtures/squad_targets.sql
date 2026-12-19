@@ -35,10 +35,10 @@ INSERT INTO guild_presence (guild_id, application_id, left_at)
         (6, 2000, NULL),
         (7, 1000, NULL);
 
-INSERT INTO guild_app_modules (guild_id, application_id, module, enabled)
+INSERT INTO guild_slot_modules (guild_id, slot, module, enabled)
     VALUES
-        (2, 1000, 'deadlock', TRUE),
-        (3, 1000, 'deadlock', FALSE);
+        (2, 'zayden', 'deadlock', TRUE),
+        (3, 'zayden', 'deadlock', FALSE);
 
 INSERT INTO applications (application_id, slot, kind, bot_user_id, name)
     VALUES (1000, 'zayden', 'default', 1001, 'Zayden');

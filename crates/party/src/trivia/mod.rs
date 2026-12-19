@@ -14,6 +14,7 @@ use std::str::FromStr;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{Span, Timestamp};
+use zayden_app::applications::Slot;
 
 use crate::error::{PartyError, Result};
 use crate::prompt::Trivia;
@@ -51,6 +52,7 @@ pub struct Round {
     pub session_id: i64,
     pub guild_id: i64,
     pub application_id: i64,
+    pub slot: Slot,
     pub channel_id: i64,
     pub host_id: i64,
     pub reveal_secs: i32,

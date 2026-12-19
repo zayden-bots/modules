@@ -14,6 +14,7 @@ use serenity::all::{
     User,
 };
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_core::{parse_options, required_option};
 
 use crate::{GiveStar, GoldStarError, GoldStarRow, Result};
@@ -24,6 +25,7 @@ impl GiveStar {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(http).await?;
 
@@ -37,6 +39,7 @@ impl GiveStar {
 
         let target_stars = GoldStarRow::give_star(
             pool,
+            slot,
             interaction.user.id,
             &interaction.user.name,
             target_user.id,

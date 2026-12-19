@@ -1,28 +1,26 @@
 use async_trait::async_trait;
-use serenity::all::UserId;
-use sqlx::PgPool;
-use zayden_core::HandlerError;
+use contracts::{ContractError, LevelUp, LevelUpListener};
+use sqlx::PgConnection;
 
 use crate::{GamblingManager, level_up_reward};
 
 pub struct CoinReward;
 
 #[async_trait]
-impl levels::LevelUpReward for CoinReward {
+impl LevelUpListener for CoinReward {
     async fn on_level_up(
         &self,
-        pool: &PgPool,
-        user: UserId,
-        level: i32,
-    ) -> Result<(), HandlerError> {
-        let reward = level_up_reward(i64::from(level));
+        conn: &mut PgConnection,
+        ev: &LevelUp,
+    ) -> Result<(), ContractError> {
+        if ev.guild.is_some() {
+            return Ok(());
+        }
+
+        let reward = level_up_reward(i64::from(ev.level));
 
         if reward > 0 {
-            let mut tx = pool.begin().await?;
-
-            GamblingManager::add_coins(&mut tx, user, reward).await?;
-
-            tx.commit().await?;
+            GamblingManager::add_coins(conn, ev.slot, ev.user, reward).await?;
         }
 
         Ok(())

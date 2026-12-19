@@ -9,12 +9,15 @@ WITH
         FROM
             gambling_stats
         WHERE
-            ($1 IS TRUE)
-            OR (user_id = ANY ($2))
+            slot = $1
+            AND (
+                ($2 IS TRUE)
+                OR user_id = ANY ($3)
+            )
     )
 SELECT
     rank
 FROM
     user_leaderboard
 WHERE
-    user_id = $3;
+    user_id = $4;

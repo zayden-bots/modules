@@ -7,6 +7,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::RuntimeState;
 
 use crate::commands::inventory::InventoryManager;
@@ -17,6 +18,7 @@ pub async fn list(
     ctx: &Context,
     interaction: &CommandInteraction,
     pool: &PgPool,
+    slot: Slot,
     options: &[ResolvedOption<'_>],
 ) -> Result<()> {
     let page = match options.first().map(|opt| &opt.value) {
@@ -26,12 +28,12 @@ pub async fn list(
         _ => ShopPage::Item,
     };
 
-    let row = ShopManager::buy_row(pool, interaction.user.id)
+    let row = ShopManager::buy_row(pool, slot, interaction.user.id)
         .await?
         .unwrap_or_else(|| ShopRow::new(interaction.user.id));
 
     let inventory =
-        InventoryManager::inventory_items(pool, interaction.user.id).await?;
+        InventoryManager::inventory_items(pool, slot, interaction.user.id).await?;
 
     let emojis = {
         let data_lock = ctx.data::<RwLock<RuntimeState>>();

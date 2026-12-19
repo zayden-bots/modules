@@ -138,8 +138,7 @@ pub(crate) async fn module_on(
     fail_open: bool,
 ) -> bool {
     let guild = as_i64(guild_id.get());
-    let app = me.application_i64();
-    match app_state.modules.states(guild, app).await {
+    match app_state.modules.states(guild, me.slot).await {
         Ok(states) => states.get(module) != Some(&false),
         Err(error) => {
             tracing::warn!(?error, %guild_id, module, "failed to read module state");
@@ -199,7 +198,7 @@ pub(crate) async fn screen(
         return Ok(());
     }
 
-    let (value, lenient, expr) = match attempt::classify(
+    let (value, alt, lenient, expr) = match attempt::classify(
         &msg.content,
         config.system,
         config.talking,
@@ -224,21 +223,17 @@ pub(crate) async fn screen(
             });
             return Ok(());
         },
-        Attempt::Value(evaluated) => (evaluated.value, false, evaluated.expr),
-        Attempt::Guess(value) => (value, true, None),
+        Attempt::Value(evaluated) => (evaluated.value, None, false, evaluated.expr),
+        Attempt::Either { literal, factorial } => {
+            (literal, Some(factorial), false, None)
+        },
+        Attempt::Guess(value) => (value, None, true, None),
     };
 
     let pro = is_pro(state, cx, guild_id).await;
     let webhook_mode = config.webhook && pro;
-    let echo_expr = if config.render_math
-        && config.system == NumberSystem::Decimal
-        && expr.is_some()
-        && pro
-    {
-        expr
-    } else {
-        None
-    };
+    let render_math =
+        config.render_math && config.system == NumberSystem::Decimal && pro;
     let _order_guard = if webhook_mode {
         let lock = state.apply_locks.get_with(channel, || Arc::new(Mutex::new(())));
         Some(lock.lock_owned().await)
@@ -250,6 +245,7 @@ pub(crate) async fn screen(
         user_id: as_i64(author.get()),
         message_id: as_i64(message_id.get()),
         value,
+        alt: alt.as_ref().map(|a| a.value),
         lenient,
         system: config.system,
         pro,
@@ -287,7 +283,11 @@ pub(crate) async fn screen(
     let mut echo: Option<String> = None;
     match applied.verdict {
         Verdict::Counted { value, new_record, .. } => {
-            let latex = echo_expr.as_ref().map(|e| e.to_latex(value));
+            let expr = match alt {
+                Some(alt) if alt.value == value => alt.expr,
+                _ => expr,
+            };
+            let latex = expr.filter(|_| render_math).map(|e| e.to_latex(value));
             queued = webhook_mode
                 && webhook::enqueue(
                     state,

@@ -18,6 +18,7 @@ use party::trivia::{
     Verdict,
     reveal_label,
 };
+use zayden_app::applications::Slot;
 
 const KEY: QuestionKey =
     QuestionKey::Prompt { guild_id: 1, prompt_id: 1, revision: 0 };
@@ -176,6 +177,7 @@ const fn round(guild_id: i64, question: Question) -> Round {
         session_id: 1,
         guild_id,
         application_id: 1,
+        slot: Slot::Zayden,
         channel_id: 1,
         host_id: 1,
         reveal_secs: 30,

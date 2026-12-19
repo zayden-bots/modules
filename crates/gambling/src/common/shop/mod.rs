@@ -9,6 +9,7 @@ use serenity::all::{
     UserId,
 };
 use sqlx::{FromRow, PgPool};
+use zayden_app::applications::Slot;
 use zayden_core::{EmojiCache, FormatNum, as_i64};
 
 use crate::{
@@ -38,6 +39,7 @@ pub struct ShopManager;
 impl ShopManager {
     pub async fn buy_row(
         pool: &PgPool,
+        slot: Slot,
         id: UserId,
     ) -> sqlx::Result<Option<ShopRow>> {
         sqlx::query_as!(ShopRow,
@@ -62,13 +64,15 @@ impl ShopManager {
             COALESCE(m.utility, 0) AS "utility!",
             COALESCE(m.production, 0) AS "production!"
 
-            FROM gambling g LEFT JOIN levels l ON g.user_id = l.user_id LEFT JOIN gambling_mine m ON g.user_id = m.user_id WHERE g.user_id = $1;"#,
+            FROM gambling g LEFT JOIN global_levels l ON l.slot = g.slot AND l.user_id = g.user_id LEFT JOIN gambling_mine m ON m.slot = g.slot AND m.user_id = g.user_id WHERE g.slot = $1 AND g.user_id = $2;"#,
+            slot.as_str(),
             as_i64(id.get())
         ).fetch_optional(pool).await
     }
 
     pub async fn commit_purchase(
         pool: &PgPool,
+        slot: Slot,
         id: UserId,
         delta: &ShopDelta,
         item: Option<(&str, i64)>,
@@ -78,8 +82,9 @@ impl ShopManager {
         let mut tx = pool.begin().await?;
 
         sqlx::query!(
-            "INSERT INTO gambling (user_id) VALUES ($1)
-            ON CONFLICT (user_id) DO NOTHING;",
+            "INSERT INTO gambling (slot, user_id) VALUES ($1, $2)
+            ON CONFLICT (slot, user_id) DO NOTHING;",
+            slot.as_str(),
             user_id
         )
         .execute(&mut *tx)
@@ -87,11 +92,13 @@ impl ShopManager {
 
         let Some(balance) = sqlx::query!(
             "UPDATE gambling
-            SET coins = coins + $2, gems = gems + $3
-            WHERE user_id = $1
-                AND ($2::bigint = 0 OR coins + $2 >= 0)
-                AND ($3::bigint = 0 OR gems + $3 >= 0)
+            SET coins = coins + $3, gems = gems + $4
+            WHERE slot = $1
+                AND user_id = $2
+                AND ($3::bigint = 0 OR coins + $3 >= 0)
+                AND ($4::bigint = 0 OR gems + $4 >= 0)
             RETURNING coins, gems;",
+            slot.as_str(),
             user_id,
             delta.coins,
             delta.gems,
@@ -106,8 +113,9 @@ impl ShopManager {
             None
         } else {
             sqlx::query!(
-                "INSERT INTO gambling_mine (user_id) VALUES ($1)
-                ON CONFLICT (user_id) DO NOTHING;",
+                "INSERT INTO gambling_mine (slot, user_id) VALUES ($1, $2)
+                ON CONFLICT (slot, user_id) DO NOTHING;",
+                slot.as_str(),
                 user_id
             )
             .execute(&mut *tx)
@@ -128,7 +136,7 @@ impl ShopManager {
                     tech = tech + $11,
                     utility = utility + $12,
                     production = production + $13
-                WHERE user_id = $1
+                WHERE user_id = $1 AND slot = $22
                     AND ($2::bigint = 0 OR miners + $2 BETWEEN 0 AND $14 * (mines + $3 + 1))
                     AND ($3::bigint = 0 OR mines + $3 BETWEEN 0 AND $15 * (land + $4 + 1))
                     AND ($4::bigint = 0 OR land + $4 BETWEEN 0 AND $16 * (countries + $5 + 1))
@@ -164,6 +172,7 @@ impl ShopManager {
                 <ShopRow as MaxValues>::plants_per_solar_system(),
                 <ShopRow as MaxValues>::solar_system_per_galaxies(),
                 <ShopRow as MaxValues>::galaxies_per_universe(),
+                slot.as_str(),
             )
             .fetch_optional(&mut *tx)
             .await?
@@ -177,14 +186,15 @@ impl ShopManager {
         let item_quantity = match item {
             Some((item_id, amount)) => Some(
                 sqlx::query_scalar!(
-                    "INSERT INTO gambling_inventory (user_id, item_id, quantity)
-                    VALUES ($1, $2, $3)
-                    ON CONFLICT (user_id, item_id) DO UPDATE
+                    "INSERT INTO gambling_inventory (user_id, item_id, quantity, slot)
+                    VALUES ($1, $2, $3, $4)
+                    ON CONFLICT (slot, user_id, item_id) DO UPDATE
                     SET quantity = gambling_inventory.quantity + $3
                     RETURNING quantity;",
                     user_id,
                     item_id,
                     amount,
+                    slot.as_str(),
                 )
                 .fetch_one(&mut *tx)
                 .await?,
@@ -204,14 +214,16 @@ impl ShopManager {
 
     pub async fn sell_quantity(
         pool: &PgPool,
+        slot: Slot,
         id: UserId,
         item_id: &str,
     ) -> sqlx::Result<Option<i64>> {
         sqlx::query_scalar!(
             "SELECT quantity FROM gambling_inventory
-            WHERE user_id = $1 AND item_id = $2;",
+            WHERE user_id = $1 AND item_id = $2 AND slot = $3;",
             as_i64(id.get()),
-            item_id
+            item_id,
+            slot.as_str()
         )
         .fetch_optional(pool)
         .await
@@ -219,6 +231,7 @@ impl ShopManager {
 
     pub async fn commit_sale(
         pool: &PgPool,
+        slot: Slot,
         id: UserId,
         item_id: &str,
         delta: &SaleDelta,
@@ -229,10 +242,11 @@ impl ShopManager {
 
         let Some(coins) = sqlx::query_scalar!(
             "UPDATE gambling SET coins = coins + $2
-            WHERE user_id = $1
+            WHERE user_id = $1 AND slot = $3
             RETURNING coins;",
             user_id,
             delta.coins,
+            slot.as_str(),
         )
         .fetch_optional(&mut *tx)
         .await?
@@ -242,11 +256,12 @@ impl ShopManager {
 
         let Some(quantity) = sqlx::query_scalar!(
             "UPDATE gambling_inventory SET quantity = quantity - $3
-            WHERE user_id = $1 AND item_id = $2 AND quantity >= $3
+            WHERE user_id = $1 AND item_id = $2 AND quantity >= $3 AND slot = $4
             RETURNING quantity;",
             user_id,
             item_id,
             delta.quantity,
+            slot.as_str(),
         )
         .fetch_optional(&mut *tx)
         .await?
@@ -257,9 +272,10 @@ impl ShopManager {
         if quantity == 0 {
             sqlx::query!(
                 "DELETE FROM gambling_inventory
-                WHERE user_id = $1 AND item_id = $2;",
+                WHERE user_id = $1 AND item_id = $2 AND slot = $3;",
                 user_id,
-                item_id
+                item_id,
+                slot.as_str()
             )
             .execute(&mut *tx)
             .await?;

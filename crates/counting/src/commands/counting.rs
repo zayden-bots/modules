@@ -1,3 +1,4 @@
+use contracts::Wallet;
 use serenity::all::{
     ChannelType,
     Colour,
@@ -11,6 +12,7 @@ use serenity::all::{
     GenericInteractionChannel,
 };
 use zayden_app::entitlement::{Feature, Tier};
+use zayden_core::capability::Scope as CapScope;
 use zayden_core::{
     ComponentCtx,
     InvocationCtx,
@@ -38,7 +40,7 @@ use crate::global::{self, GlobalStatus};
 use crate::leaderboard::{self, Board, Period, Scope};
 use crate::state::CountingState;
 use crate::store::{self, ChannelRow};
-use crate::{automation_store, saves, screen, settings, stats};
+use crate::{automation_store, saves, settings, stats};
 
 const NOTIFY_LIST_CHARS: usize = 2000;
 
@@ -356,7 +358,7 @@ pub(super) async fn run(
             let user = target.map_or(invoker, |user| user.id);
             let summary =
                 stats::user_summary(pool, guild, as_i64(user.get())).await?;
-            let personal = saves::user(pool, as_i64(user.get())).await?;
+            let personal = saves::user(pool, cx.me.slot, as_i64(user.get())).await?;
             let accuracy = summary
                 .correct
                 .saturating_mul(100)
@@ -404,7 +406,7 @@ pub(super) async fn run(
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
-            let guild_saves = saves::guild(pool, guild).await?;
+            let guild_saves = saves::guild(pool, cx.me.slot, guild).await?;
             let embed = CreateEmbed::new()
                 .title("🔢 Counting channels")
                 .colour(Colour::TEAL)
@@ -430,9 +432,16 @@ pub(super) async fn run(
                 .ok_or(CountingError::MissingOption("period"))?;
             let scope_name = optional_option::<&str, _>(&mut options, "scope");
             if scope_name == Some("global") {
-                let (embed, components) =
-                    global::view(state, &cx.ctx.http, pool, board, period, 1)
-                        .await?;
+                let (embed, components) = global::view(
+                    state,
+                    &cx.ctx.http,
+                    pool,
+                    cx.me.slot,
+                    board,
+                    period,
+                    1,
+                )
+                .await?;
                 return reply(&cx.ctx.http, cx.interaction, embed, components).await;
             }
             let channel_scope = scope_name == Some("channel");
@@ -509,14 +518,15 @@ pub(super) async fn run(
                     .await
                         >= Tier::Pro
                     {
-                        saves::refill_if_due(pool, guild).await?;
+                        saves::refill_if_due(pool, cx.me.slot, guild).await?;
                     }
-                    let personal = saves::user(pool, user_id).await?;
-                    let guild_saves = saves::guild(pool, guild).await?;
+                    let personal = saves::user(pool, cx.me.slot, user_id).await?;
+                    let guild_saves = saves::guild(pool, cx.me.slot, guild).await?;
                     (saves_embed(personal, guild_saves), Vec::new())
                 },
                 "donate" => {
-                    let donated = saves::donate(pool, guild, user_id).await?;
+                    let donated =
+                        saves::donate(pool, cx.me.slot, guild, user_id).await?;
                     let embed = CreateEmbed::new()
                         .title("🔢 Counting saves")
                         .colour(Colour::TEAL)
@@ -531,14 +541,16 @@ pub(super) async fn run(
                 "buy" => {
                     let guild_id =
                         cx.interaction.guild_id.ok_or(CountingError::GuildOnly)?;
-                    if !screen::module_on(
-                        &cx.app, cx.me, guild_id, "gambling", false,
-                    )
-                    .await
-                    {
+                    let Some(wallet) = cx
+                        .caps
+                        .get::<dyn Wallet>(CapScope::new(Some(guild_id), cx.me.slot))
+                        .await
+                    else {
                         return Err(CountingError::EconomyOff);
-                    }
-                    let bought = saves::buy(pool, user_id).await?;
+                    };
+                    let bought =
+                        saves::buy(pool, cx.me.slot, user_id, wallet.as_ref())
+                            .await?;
                     let embed = CreateEmbed::new()
                         .title("🔢 Counting saves")
                         .colour(Colour::TEAL)
@@ -582,7 +594,15 @@ pub(super) async fn global_leaderboard_component(
     period: Period,
     page: u32,
 ) -> Result<()> {
-    let (embed, components) =
-        global::view(state, &cx.ctx.http, &cx.app.db, board, period, page).await?;
+    let (embed, components) = global::view(
+        state,
+        &cx.ctx.http,
+        &cx.app.db,
+        cx.me.slot,
+        board,
+        period,
+        page,
+    )
+    .await?;
     update(&cx.ctx.http, cx.interaction, embed, components).await
 }

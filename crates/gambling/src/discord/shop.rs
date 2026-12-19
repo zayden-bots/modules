@@ -31,7 +31,8 @@ impl ModuleCommand for Shop {
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.interaction.data.options();
-        Commands::shop(cx.ctx, cx.interaction, options, &cx.app.db).await?;
+        Commands::shop(cx.ctx, cx.interaction, options, &cx.app.db, cx.me.slot)
+            .await?;
         Ok(())
     }
 }
@@ -47,8 +48,13 @@ impl ModuleComponent for Shop {
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
-        crate::components::Shop::run_components(cx.ctx, cx.interaction, &cx.app.db)
-            .await?;
+        crate::components::Shop::run_components(
+            cx.ctx,
+            cx.interaction,
+            &cx.app.db,
+            cx.me.slot,
+        )
+        .await?;
         Ok(())
     }
 }

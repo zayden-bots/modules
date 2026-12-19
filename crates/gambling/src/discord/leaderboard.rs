@@ -31,7 +31,14 @@ impl ModuleCommand for Leaderboard {
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.interaction.data.options();
-        Commands::leaderboard(cx.ctx, cx.interaction, options, &cx.app.db).await?;
+        Commands::leaderboard(
+            cx.ctx,
+            cx.interaction,
+            options,
+            &cx.app.db,
+            cx.me.slot,
+        )
+        .await?;
         Ok(())
     }
 }
@@ -47,8 +54,13 @@ impl ModuleComponent for Leaderboard {
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
-        crate::Leaderboard::run_component(cx.ctx, cx.interaction, &cx.app.db)
-            .await?;
+        crate::Leaderboard::run_component(
+            cx.ctx,
+            cx.interaction,
+            &cx.app.db,
+            cx.me.slot,
+        )
+        .await?;
         Ok(())
     }
 }

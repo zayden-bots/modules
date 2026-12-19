@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use moka::future::Cache;
-use serenity::all::{Channel, CreateCommand, FullEvent, Http, Message, UserId};
+use serenity::all::{Channel, CreateCommand, FullEvent, Http, Message};
 use sqlx::PgPool;
 use tracing::warn;
 use zayden_app::config::GuildSettings;
@@ -27,30 +27,24 @@ use zayden_core::{
 
 use crate::blocked;
 
-#[async_trait]
-pub trait LevelUpReward: Send + Sync {
-    async fn on_level_up(
-        &self,
-        pool: &PgPool,
-        user: UserId,
-        level: i32,
-    ) -> Result<(), HandlerError>;
-}
-
 const CACHE_CAPACITY: u64 = 10_000;
 const PARENT_TTL: Duration = Duration::from_hours(1);
 
 pub struct LevelsModule {
-    reward: Option<Arc<dyn LevelUpReward>>,
     blocked: GuildSettings<i64, Arc<HashSet<u64>>>,
     parents: Cache<u64, Option<u64>>,
 }
 
+impl Default for LevelsModule {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl LevelsModule {
     #[must_use]
-    pub fn new(reward: Option<Arc<dyn LevelUpReward>>) -> Self {
+    pub fn new() -> Self {
         Self {
-            reward,
             blocked: GuildSettings::new(CACHE_CAPACITY),
             parents: Cache::builder()
                 .max_capacity(CACHE_CAPACITY)
@@ -160,11 +154,7 @@ impl Module for LevelsModule {
         if self.xp_blocked(cx, new_message).await {
             return Ok(());
         }
-        if let Some(level) = crate::message_create(new_message, &cx.app.db).await?
-            && let Some(reward) = &self.reward
-        {
-            reward.on_level_up(&cx.app.db, new_message.author.id, level).await?;
-        }
+        crate::message_create(new_message, &cx.app.db, &cx.caps, cx.me.slot).await?;
         Ok(())
     }
 }
@@ -183,7 +173,8 @@ impl ModuleCommand for Levels {
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.interaction.data.options();
-        crate::Levels::run(cx.ctx, cx.interaction, options, &cx.app.db).await?;
+        crate::Levels::run(cx.ctx, cx.interaction, options, &cx.app.db, cx.me.slot)
+            .await?;
         Ok(())
     }
 }
@@ -199,7 +190,13 @@ impl ModuleComponent for Levels {
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
-        crate::Levels::run_components(cx.ctx, cx.interaction, &cx.app.db).await?;
+        crate::Levels::run_components(
+            cx.ctx,
+            cx.interaction,
+            &cx.app.db,
+            cx.me.slot,
+        )
+        .await?;
         Ok(())
     }
 }
@@ -218,7 +215,14 @@ impl ModuleCommand for Rank {
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.interaction.data.options();
-        crate::Rank::rank(&cx.ctx.http, cx.interaction, options, &cx.app.db).await?;
+        crate::Rank::rank(
+            &cx.ctx.http,
+            cx.interaction,
+            options,
+            &cx.app.db,
+            cx.me.slot,
+        )
+        .await?;
         Ok(())
     }
 }
@@ -237,7 +241,8 @@ impl ModuleCommand for Xp {
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.interaction.data.options();
-        crate::Xp::xp(&cx.ctx.http, cx.interaction, options, &cx.app.db).await?;
+        crate::Xp::xp(&cx.ctx.http, cx.interaction, options, &cx.app.db, cx.me.slot)
+            .await?;
         Ok(())
     }
 }

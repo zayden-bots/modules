@@ -7,6 +7,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{FormatNum, RuntimeState, parse_options_ref};
 
 use crate::common::shop::SaleDelta;
@@ -16,6 +17,7 @@ pub async fn sell(
     ctx: &Context,
     interaction: &CommandInteraction,
     pool: &PgPool,
+    slot: Slot,
     options: &[ResolvedOption<'_>],
 ) -> Result<()> {
     let mut options = parse_options_ref(options);
@@ -37,7 +39,9 @@ pub async fn sell(
         return Err(GamblingError::InvalidAmount);
     };
 
-    match ShopManager::sell_quantity(pool, interaction.user.id, item.id).await? {
+    match ShopManager::sell_quantity(pool, slot, interaction.user.id, item.id)
+        .await?
+    {
         Some(held) if held < amount => {
             return Err(GamblingError::InsufficientItemQuantity(held));
         },
@@ -48,7 +52,7 @@ pub async fn sell(
     let delta = SaleDelta::new(item.coin_cost().unwrap_or(0), amount);
 
     let committed =
-        ShopManager::commit_sale(pool, interaction.user.id, item.id, &delta)
+        ShopManager::commit_sale(pool, slot, interaction.user.id, item.id, &delta)
             .await?
             .ok_or(GamblingError::TransactionConflict)?;
 

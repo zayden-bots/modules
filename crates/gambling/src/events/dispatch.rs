@@ -1,5 +1,6 @@
 use serenity::all::{GenericChannelId, Http};
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_core::EmojiCache;
 
 use super::{Event, EventRow};
@@ -9,6 +10,7 @@ use crate::goals::GoalHandler;
 pub struct Dispatch<'a> {
     http: &'a Http,
     pool: &'a PgPool,
+    slot: Slot,
     emojis: &'a EmojiCache,
 }
 
@@ -16,9 +18,10 @@ impl<'a> Dispatch<'a> {
     pub const fn new(
         http: &'a Http,
         pool: &'a PgPool,
+        slot: Slot,
         emojis: &'a EmojiCache,
     ) -> Self {
-        Self { http, pool, emojis }
+        Self { http, pool, slot, emojis }
     }
 
     pub async fn fire(
@@ -30,6 +33,7 @@ impl<'a> Dispatch<'a> {
         GoalHandler::process_goals(
             self.http,
             self.pool,
+            self.slot,
             self.emojis,
             channel,
             row,

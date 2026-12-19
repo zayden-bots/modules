@@ -5,6 +5,12 @@ use crate::system::{self, NumberSystem};
 pub enum Attempt {
     Ignore,
     Value(Evaluated),
+    /// `3!` reads as both "3" and "3 factorial"; the count accepts whichever is
+    /// next.
+    Either {
+        literal: i64,
+        factorial: Evaluated,
+    },
     Guess(i64),
     Error(MathError),
 }
@@ -132,7 +138,12 @@ pub fn classify(
     if literal.len() < candidate.len()
         && let Some(value) = system.parse(literal)
     {
-        return plain(value);
+        return match math::evaluate_scaled(candidate, system.scale()) {
+            Ok(factorial) if factorial.value != value => {
+                Attempt::Either { literal: value, factorial }
+            },
+            _ => plain(value),
+        };
     }
 
     if !candidate.bytes().any(|b| b.is_ascii_digit())

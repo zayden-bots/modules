@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO counting_channels (channel_id, guild_id, slot) VALUES ($2, $1, $3)\n        ON CONFLICT (channel_id) DO UPDATE SET enabled = TRUE\n        WHERE counting_channels.guild_id = EXCLUDED.guild_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e949c6fa6461dd3940f009d812714502703ab1d9143d75f226f9addd4831408b"
+}

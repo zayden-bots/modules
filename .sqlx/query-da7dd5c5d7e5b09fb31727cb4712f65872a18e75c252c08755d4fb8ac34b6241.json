@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.user_id, count(*) AS \"points!\"\n        FROM party_trivia_answers a\n        JOIN party_trivia_rounds r ON r.id = a.round_id\n        WHERE a.guild_id = $1 AND a.slot = $2 AND a.verdict = 'correct'\n            AND r.revealed_at IS NOT NULL\n            AND ($3::text::timestamptz IS NULL OR a.graded_at >= $3::text::timestamptz)\n            AND ($4::text::timestamptz IS NULL OR a.graded_at < $4::text::timestamptz)\n        GROUP BY a.user_id\n        ORDER BY count(*) DESC, max(a.graded_at), a.user_id\n        LIMIT $5 OFFSET $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_answers",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "points!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "da7dd5c5d7e5b09fb31727cb4712f65872a18e75c252c08755d4fb8ac34b6241"
+}

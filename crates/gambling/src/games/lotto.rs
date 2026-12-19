@@ -7,6 +7,7 @@ use sqlx::postgres::PgQueryResult;
 use sqlx::{FromRow, PgConnection, Postgres};
 use tokio::sync::RwLock;
 use tracing::{debug, error};
+use zayden_app::applications::Slot;
 use zayden_core::{CronJob, FormatNum, RuntimeState, as_i64, as_u64};
 
 use crate::shop::LOTTO_TICKET;
@@ -19,11 +20,13 @@ pub struct LottoManager;
 impl LottoManager {
     pub async fn row(
         conn: &mut PgConnection,
+        slot: Slot,
         id: UserId,
     ) -> sqlx::Result<Option<LottoRow>> {
         sqlx::query_file_as!(
             LottoRow,
             "sql/LottoManager/row.sql",
+            slot.as_str(),
             as_i64(id.get()),
             LOTTO_TICKET.id
         )
@@ -31,15 +34,27 @@ impl LottoManager {
         .await
     }
 
-    pub async fn rows(conn: &mut PgConnection) -> sqlx::Result<Vec<LottoRow>> {
-        sqlx::query_file_as!(LottoRow, "sql/LottoManager/rows.sql", LOTTO_TICKET.id)
-            .fetch_all(conn)
-            .await
+    pub async fn rows(
+        conn: &mut PgConnection,
+        slot: Slot,
+    ) -> sqlx::Result<Vec<LottoRow>> {
+        sqlx::query_file_as!(
+            LottoRow,
+            "sql/LottoManager/rows.sql",
+            slot.as_str(),
+            LOTTO_TICKET.id
+        )
+        .fetch_all(conn)
+        .await
     }
 
-    pub async fn total_tickets(conn: &mut PgConnection) -> sqlx::Result<i64> {
+    pub async fn total_tickets(
+        conn: &mut PgConnection,
+        slot: Slot,
+    ) -> sqlx::Result<i64> {
         sqlx::query_file_scalar!(
             "sql/LottoManager/total_tickets.sql",
+            slot.as_str(),
             LOTTO_TICKET.id
         )
         .fetch_one(conn)
@@ -50,10 +65,15 @@ impl LottoManager {
 
     pub async fn delete_tickets(
         conn: &mut PgConnection,
+        slot: Slot,
     ) -> sqlx::Result<PgQueryResult> {
-        sqlx::query_file!("sql/LottoManager/delete_tickets.sql", LOTTO_TICKET.id)
-            .execute(conn)
-            .await
+        sqlx::query_file!(
+            "sql/LottoManager/delete_tickets.sql",
+            slot.as_str(),
+            LOTTO_TICKET.id
+        )
+        .execute(conn)
+        .await
     }
 }
 
@@ -134,8 +154,8 @@ pub fn select_winners(
 pub struct Lotto;
 
 impl Lotto {
-    pub fn cron_job() -> Result<CronJob, jiff_cron::error::Error> {
-        Ok(CronJob::new("lotto", "0 0 17 * * Fri *")?.set_action(|ctx, pool| async move {
+    pub fn cron_job(slot: Slot) -> Result<CronJob, jiff_cron::error::Error> {
+        Ok(CronJob::new("lotto", "0 0 17 * * Fri *")?.set_action(move |ctx, pool| async move {
             if let Err(e) = (async {
                 let bot_id = bot_id(&ctx.http)
                     .await
@@ -143,7 +163,7 @@ impl Lotto {
 
                 let mut tx: sqlx::Transaction<'static, Postgres> = pool.begin().await?;
 
-                let mut rows = LottoManager::rows(&mut tx).await?;
+                let mut rows = LottoManager::rows(&mut tx, slot).await?;
 
                 let total_tickets: i64 = rows.iter().map(LottoRow::quantity).sum();
 
@@ -161,7 +181,7 @@ impl Lotto {
 
                 let winners = select_winners(rows, &prize_share, jackpot)?;
 
-                LottoManager::delete_tickets(&mut tx).await?;
+                LottoManager::delete_tickets(&mut tx, slot).await?;
 
                 let emojis = {
                     let data = ctx.data::<RwLock<RuntimeState>>();
@@ -176,7 +196,7 @@ impl Lotto {
                 let mut lines = Vec::with_capacity(expected_winners);
 
                 for (winner, payout) in winners {
-                    GamblingManager::add_coins(&mut tx, winner, payout).await?;
+                    GamblingManager::add_coins(&mut tx, slot, winner, payout).await?;
 
                     let display_name = winner
                         .to_user(&ctx)

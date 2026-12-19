@@ -11,6 +11,7 @@ use serenity::all::{
     ResolvedValue,
 };
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_core::parse_options;
 
 use crate::common::levels::{LeaderboardScope, create_embed};
@@ -22,6 +23,7 @@ impl Levels {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -35,7 +37,7 @@ impl Levels {
         };
         let guild_id = interaction.guild_id.unwrap_or_default();
 
-        let embed = create_embed(pool, guild_id, scope, 1).await?;
+        let embed = create_embed(pool, slot, guild_id, scope, 1).await?;
 
         interaction
             .edit_response(

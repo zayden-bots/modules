@@ -6,6 +6,7 @@ use serenity::all::UserId;
 use sqlx::postgres::PgQueryResult;
 use sqlx::postgres::types::PgInterval;
 use sqlx::{PgConnection, PgPool};
+use zayden_app::applications::Slot;
 use zayden_core::as_i64;
 
 use crate::models::effects::get_effect;
@@ -18,11 +19,13 @@ pub struct EffectsManager;
 impl EffectsManager {
     pub async fn get_effects(
         conn: &mut PgConnection,
+        slot: Slot,
         user_id: UserId,
     ) -> sqlx::Result<HashMap<String, i32>> {
         sqlx::query_as!(
             EffectsRow,
-            r#"SELECT DISTINCT ON (item_id) id, item_id, expiry as "expiry: jiff_sqlx::Timestamp" FROM gambling_effects WHERE user_id = $1"#,
+            r#"SELECT DISTINCT ON (item_id) id, item_id, expiry as "expiry: jiff_sqlx::Timestamp" FROM gambling_effects WHERE slot = $1 AND user_id = $2"#,
+            slot.as_str(),
             as_i64(user_id.get()),
         )
         .fetch(conn)
@@ -33,12 +36,14 @@ impl EffectsManager {
 
     pub async fn get_effect(
         conn: &mut PgConnection,
+        slot: Slot,
         user_id: UserId,
         effect: &str,
     ) -> sqlx::Result<Option<EffectsRow>> {
         sqlx::query_as!(
             EffectsRow,
-            r#"SELECT DISTINCT ON (item_id) id, item_id, expiry as "expiry: jiff_sqlx::Timestamp" FROM gambling_effects WHERE user_id = $1 AND item_id = $2"#,
+            r#"SELECT DISTINCT ON (item_id) id, item_id, expiry as "expiry: jiff_sqlx::Timestamp" FROM gambling_effects WHERE slot = $1 AND user_id = $2 AND item_id = $3"#,
+            slot.as_str(),
             as_i64(user_id.get()),
             effect
         )
@@ -48,6 +53,7 @@ impl EffectsManager {
 
     pub async fn add_effect(
         conn: &mut PgConnection,
+        slot: Slot,
         user_id: UserId,
         item: &ShopItem<'_>,
     ) -> sqlx::Result<PgQueryResult> {
@@ -60,11 +66,12 @@ impl EffectsManager {
             .transpose()?;
 
         sqlx::query!(
-            "INSERT INTO gambling_effects (user_id, item_id, expiry)
-            VALUES ($1, $2, NOW() + $3)
-            ON CONFLICT (user_id, item_id)
+            "INSERT INTO gambling_effects (slot, user_id, item_id, expiry)
+            VALUES ($1, $2, $3, NOW() + $4)
+            ON CONFLICT (slot, user_id, item_id)
             DO UPDATE SET
-                expiry = GREATEST(gambling_effects.expiry + $3, EXCLUDED.expiry)",
+                expiry = GREATEST(gambling_effects.expiry + $4, EXCLUDED.expiry)",
+            slot.as_str(),
             as_i64(user_id.get()),
             item.id,
             duration
@@ -87,14 +94,16 @@ impl EffectsManager {
 
     pub async fn active_effects(
         conn: &mut PgConnection,
+        slot: Slot,
         user_id: UserId,
     ) -> sqlx::Result<Vec<EffectsRow>> {
         sqlx::query_as!(
             EffectsRow,
             r#"SELECT DISTINCT ON (item_id) id, item_id, expiry as "expiry: jiff_sqlx::Timestamp"
             FROM gambling_effects
-            WHERE user_id = $1 AND (expiry IS NULL OR expiry > NOW())
+            WHERE slot = $1 AND user_id = $2 AND (expiry IS NULL OR expiry > NOW())
             ORDER BY item_id, expiry DESC NULLS LAST"#,
+            slot.as_str(),
             as_i64(user_id.get()),
         )
         .fetch_all(conn)
@@ -103,6 +112,7 @@ impl EffectsManager {
 
     pub async fn bet_limit(
         pool: &PgPool,
+        slot: Slot,
         user_id: UserId,
         bet: i64,
         coins: i64,
@@ -122,13 +132,13 @@ impl EffectsManager {
 
         let mut conn = pool.acquire().await?;
 
-        let max = GamblingManager::max_bet(&mut conn, user_id).await?;
+        let max = GamblingManager::max_bet(&mut conn, slot, user_id).await?;
 
         if bet > max {
             let all_in = bet == coins;
 
             let all_ins_active = all_in
-                && Self::get_effect(&mut conn, user_id, ALL_INS.id)
+                && Self::get_effect(&mut conn, slot, user_id, ALL_INS.id)
                     .await?
                     .and_then(|row| row.expiry)
                     .is_some_and(|expiry| expiry.to_jiff() > jiff::Timestamp::now());
@@ -143,6 +153,7 @@ impl EffectsManager {
 
     pub async fn payout(
         pool: &PgPool,
+        slot: Slot,
         user_id: UserId,
         game: &str,
         bet: i64,
@@ -157,7 +168,7 @@ impl EffectsManager {
 
         let result: sqlx::Result<PayoutResult> = (async {
             let mut tx = pool.begin().await?;
-            let effects = Self::get_effects(&mut tx, user_id).await?;
+            let effects = Self::get_effects(&mut tx, slot, user_id).await?;
 
             let mut contribution: i64 = 0;
             let mut applied: Vec<AppliedEffect> = Vec::new();

@@ -1,3 +1,4 @@
 DELETE FROM gambling_inventory
 WHERE
-    item_id = $1
+    slot = $1
+    AND item_id = $2

@@ -9,11 +9,13 @@ SELECT
 FROM
     gambling AS g
 LEFT JOIN
-    levels AS l
-    ON g.user_id = l.user_id
+    global_levels AS l
+    ON g.slot = l.slot
+        AND g.user_id = l.user_id
 LEFT JOIN
     gambling_mine AS m
-    ON g.user_id = m.user_id
+    ON g.slot = m.slot
+        AND g.user_id = m.user_id
 WHERE
-    g.user_id = $1;
-
+    g.slot = $1
+    AND g.user_id = $2;

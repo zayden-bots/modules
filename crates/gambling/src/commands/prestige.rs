@@ -15,6 +15,7 @@ use serenity::all::{
 use sqlx::postgres::PgQueryResult;
 use sqlx::{FromRow, PgPool};
 use tracing::debug;
+use zayden_app::applications::Slot;
 use zayden_core::{as_i64, message_metadata};
 
 use crate::commands::inventory::InventoryManager;
@@ -34,10 +35,15 @@ use crate::{
 pub struct PrestigeManager;
 
 impl PrestigeManager {
-    pub async fn miners(pool: &PgPool, id: UserId) -> sqlx::Result<Option<i64>> {
+    pub async fn miners(
+        pool: &PgPool,
+        slot: Slot,
+        id: UserId,
+    ) -> sqlx::Result<Option<i64>> {
         sqlx::query_scalar!(
-            "SELECT miners FROM gambling_mine WHERE user_id = $1;",
-            as_i64(id.get())
+            "SELECT miners FROM gambling_mine WHERE user_id = $1 AND slot = $2;",
+            as_i64(id.get()),
+            slot.as_str()
         )
         .fetch_optional(pool)
         .await
@@ -45,11 +51,13 @@ impl PrestigeManager {
 
     pub async fn row(
         pool: &PgPool,
+        slot: Slot,
         id: UserId,
     ) -> sqlx::Result<Option<PrestigeRow>> {
         sqlx::query_file_as!(
             PrestigeRow,
             "sql/PrestigeManager/row.sql",
+            slot.as_str(),
             as_i64(id.get())
         )
         .fetch_optional(pool)
@@ -58,11 +66,13 @@ impl PrestigeManager {
 
     pub async fn lotto(
         pool: &PgPool,
+        slot: Slot,
         tickets: i64,
         zayden_id: u64,
     ) -> sqlx::Result<PgQueryResult> {
         sqlx::query_file!(
             "sql/PrestigeManager/lotto.sql",
+            slot.as_str(),
             as_i64(zayden_id),
             LOTTO_TICKET.id,
             tickets,
@@ -73,6 +83,7 @@ impl PrestigeManager {
 
     pub async fn save(
         pool: &PgPool,
+        slot: Slot,
         row: PrestigeRow,
         expected_prestige: i64,
         gems_awarded: i64,
@@ -101,7 +112,7 @@ impl PrestigeManager {
                 tech = $19,
                 utility = $20,
                 production = $21
-            WHERE user_id = $1 AND prestige = $22;",
+            WHERE user_id = $1 AND prestige = $22 AND slot = $23;",
             row.user_id,
             row.miners,
             row.mines,
@@ -124,6 +135,7 @@ impl PrestigeManager {
             row.utility,
             row.production,
             expected_prestige,
+            slot.as_str(),
         )
         .execute(&mut *tx)
         .await?;
@@ -134,9 +146,10 @@ impl PrestigeManager {
         }
 
         sqlx::query!(
-            "INSERT INTO gambling (user_id) VALUES ($1)
-            ON CONFLICT (user_id) DO NOTHING;",
+            "INSERT INTO gambling (user_id, slot) VALUES ($1, $2)
+            ON CONFLICT (slot, user_id) DO NOTHING;",
             row.user_id,
+            slot.as_str(),
         )
         .execute(&mut *tx)
         .await?;
@@ -146,19 +159,21 @@ impl PrestigeManager {
                 coins = $2,
                 gems = gems + $3,
                 stamina = $4
-            WHERE user_id = $1;",
+            WHERE user_id = $1 AND slot = $5;",
             row.user_id,
             row.coins,
             gems_awarded,
             MAX_STAMINA,
+            slot.as_str(),
         )
         .execute(&mut *tx)
         .await?;
 
         sqlx::query!(
             "DELETE FROM gambling_inventory
-            WHERE user_id = $1;",
+            WHERE user_id = $1 AND slot = $2;",
             row.user_id,
+            slot.as_str(),
         )
         .execute(&mut *tx)
         .await?;
@@ -333,10 +348,11 @@ impl Commands {
         ctx: &Context,
         interaction: &CommandInteraction,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
-        let row = PrestigeManager::row(pool, interaction.user.id)
+        let row = PrestigeManager::row(pool, slot, interaction.user.id)
             .await?
             .unwrap_or_default();
 
@@ -382,6 +398,7 @@ impl Commands {
         ctx: &Context,
         interaction: &ComponentInteraction,
         pool: &PgPool,
+        slot: Slot,
         zayden_id: u64,
     ) -> Result<()> {
         let metadata = message_metadata(&interaction.message)?;
@@ -396,7 +413,7 @@ impl Commands {
         }
 
         let Some(mut prestige_row) =
-            PrestigeManager::row(pool, interaction.user.id).await?
+            PrestigeManager::row(pool, slot, interaction.user.id).await?
         else {
             return Err(GamblingError::internal("user has no prestige row"));
         };
@@ -408,7 +425,8 @@ impl Commands {
         }
 
         let inventory_row =
-            InventoryManager::inventory_items(pool, interaction.user.id).await?;
+            InventoryManager::inventory_items(pool, slot, interaction.user.id)
+                .await?;
 
         let lotto_tickets = inventory_row
             .0
@@ -422,6 +440,7 @@ impl Commands {
 
         let applied = PrestigeManager::save(
             pool,
+            slot,
             prestige_row,
             expected_prestige,
             gems_awarded,
@@ -433,7 +452,7 @@ impl Commands {
             ));
         }
 
-        PrestigeManager::lotto(pool, lotto_tickets, zayden_id).await?;
+        PrestigeManager::lotto(pool, slot, lotto_tickets, zayden_id).await?;
 
         interaction
             .create_response(

@@ -14,6 +14,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{RuntimeState, parse_options};
 
 use super::Commands;
@@ -26,10 +27,11 @@ impl Commands {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
-        let row = GameRow::get(pool, interaction.user.id)
+        let row = GameRow::get(pool, slot, interaction.user.id)
             .await?
             .unwrap_or_else(|| GameRow::new(interaction.user.id));
 
@@ -45,10 +47,10 @@ impl Commands {
             return Err(GamblingError::InvalidAmount);
         };
 
-        EffectsManager::bet_limit(pool, interaction.user.id, bet, row.coins())
+        EffectsManager::bet_limit(pool, slot, interaction.user.id, bet, row.coins())
             .await?;
 
-        GameRow::ensure(pool, interaction.user.id).await?;
+        GameRow::ensure(pool, slot, interaction.user.id).await?;
 
         let coin = data_lock.read().await.emojis().emoji("heads").map_err(|n| {
             GamblingError::Internal(format!("emoji '{n}' not in cache"))

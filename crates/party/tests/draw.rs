@@ -4,9 +4,10 @@ use party::draw::draw;
 use party::settings::PartySettings;
 use party::{PartyError, PartyState, PromptKind, Rating, deck};
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 
 const GUILD: i64 = 1;
-const APP: i64 = 2;
+const SLOT: Slot = Slot::Zayden;
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn draws_teen_rows_with_window(pool: PgPool) {
@@ -19,8 +20,8 @@ async fn draws_teen_rows_with_window(pool: PgPool) {
     .unwrap();
     let state = PartyState::new(Rating::Teen);
 
-    let first = draw(&state, &pool, GUILD, APP, PromptKind::Joke).await.unwrap();
-    let second = draw(&state, &pool, GUILD, APP, PromptKind::Joke).await.unwrap();
+    let first = draw(&state, &pool, GUILD, SLOT, PromptKind::Joke).await.unwrap();
+    let second = draw(&state, &pool, GUILD, SLOT, PromptKind::Joke).await.unwrap();
     assert_ne!(first.id, second.id);
     for prompt in [first, second] {
         assert_eq!(prompt.rating, Rating::Teen);
@@ -34,18 +35,18 @@ async fn disabled_kind_is_rejected(pool: PgPool) {
         .await
         .unwrap();
     let state = PartyState::new(Rating::Teen);
-    let mut settings = PartySettings::empty(GUILD, APP);
+    let mut settings = PartySettings::empty(GUILD, SLOT);
     settings.disabled_kinds = vec![PromptKind::Joke];
     state.settings.put(&pool, settings).await.unwrap();
 
-    let result = draw(&state, &pool, GUILD, APP, PromptKind::Joke).await;
+    let result = draw(&state, &pool, GUILD, SLOT, PromptKind::Joke).await;
     assert!(matches!(result, Err(PartyError::KindDisabled(PromptKind::Joke))));
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn empty_kind_is_reported(pool: PgPool) {
     let state = PartyState::new(Rating::Teen);
-    let result = draw(&state, &pool, GUILD, APP, PromptKind::Fortune).await;
+    let result = draw(&state, &pool, GUILD, SLOT, PromptKind::Fortune).await;
     assert!(matches!(result, Err(PartyError::EmptyDeck(PromptKind::Fortune))));
 }
 
@@ -55,7 +56,7 @@ async fn adult_state_skips_teen_rows(pool: PgPool) {
         .await
         .unwrap();
     let state = PartyState::new(Rating::Adult);
-    let result = draw(&state, &pool, GUILD, APP, PromptKind::Joke).await;
+    let result = draw(&state, &pool, GUILD, SLOT, PromptKind::Joke).await;
     assert!(matches!(result, Err(PartyError::EmptyDeck(PromptKind::Joke))));
 
     let added = deck::add(
@@ -68,6 +69,6 @@ async fn adult_state_skips_teen_rows(pool: PgPool) {
     )
     .await
     .unwrap();
-    let drawn = draw(&state, &pool, GUILD, APP, PromptKind::Joke).await.unwrap();
+    let drawn = draw(&state, &pool, GUILD, SLOT, PromptKind::Joke).await.unwrap();
     assert_eq!(drawn.id, added.id);
 }

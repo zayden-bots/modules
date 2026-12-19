@@ -5,6 +5,7 @@ use jiff::Timestamp;
 use moka::sync::Cache;
 use tokio::sync::Mutex;
 use tokio::sync::mpsc::Sender;
+use zayden_app::applications::Slot;
 
 use crate::automation_store::AutomationCache;
 use crate::filter::FilterCache;
@@ -28,7 +29,8 @@ pub struct CountingState {
     pub topic_edited: moka::future::Cache<i64, Timestamp>,
     pub topic_last: moka::future::Cache<i64, String>,
     pub(crate) sync_locks: Cache<i64, Arc<Mutex<()>>>,
-    pub global_pages: moka::future::Cache<(Board, Period, u32), Arc<GlobalPage>>,
+    pub global_pages:
+        moka::future::Cache<(Slot, Board, Period, u32), Arc<GlobalPage>>,
     pub names: moka::future::Cache<NameKey, Arc<str>>,
 }
 

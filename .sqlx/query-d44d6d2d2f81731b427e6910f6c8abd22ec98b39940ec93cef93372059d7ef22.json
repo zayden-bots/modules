@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gambling SET\n                coins = coins + $3,\n                gems = gems + $4\n            WHERE slot = $1\n                AND user_id = $2\n                AND ($3::bigint = 0 OR coins + $3 >= 0)\n                AND ($4::bigint = 0 OR gems + $4 >= 0)\n            RETURNING coins, gems;",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "coins",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling",
+            "name": "coins"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "gems",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling",
+            "name": "gems"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "d44d6d2d2f81731b427e6910f6c8abd22ec98b39940ec93cef93372059d7ef22"
+}

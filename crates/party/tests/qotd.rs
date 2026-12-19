@@ -3,9 +3,10 @@ use jiff::civil::date;
 use party::PromptKind;
 use party::qotd::{is_due, today};
 use party::settings::PartySettings;
+use zayden_app::applications::Slot;
 
 const fn configured(hour: i16) -> PartySettings {
-    let mut settings = PartySettings::empty(1, 2);
+    let mut settings = PartySettings::empty(1, Slot::Zayden);
     settings.qotd_channel_id = Some(55);
     settings.qotd_hour_utc = Some(hour);
     settings

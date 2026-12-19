@@ -1,3 +1,5 @@
+use async_trait::async_trait;
+use contracts::{ContractError, Reason, Wallet};
 use counting::automation::{Action, FREE_RULES, NotifyMode, PRO_RULES, Trigger};
 use counting::engine::{self, FailReason, SaveSource};
 use counting::error::{PatternError, RuleError};
@@ -26,7 +28,11 @@ use counting::store::{
 };
 use counting::system::NumberSystem;
 use counting::{CountingError, automation_store, filter, holders};
-use sqlx::PgPool;
+use serenity::all::UserId;
+use sqlx::{PgConnection, PgPool};
+use zayden_app::applications::Slot;
+
+const ZAYDEN: Slot = Slot::Zayden;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -35,7 +41,7 @@ async fn setup(
     guild: i64,
     channel: i64,
 ) -> Result<(), CountingError> {
-    settings::add_channel(pool, guild, channel, true).await?;
+    settings::add_channel(pool, ZAYDEN, guild, channel, true).await?;
     Ok(())
 }
 
@@ -53,6 +59,7 @@ async fn count(
         user_id: user,
         message_id: message,
         value,
+        alt: None,
         lenient: false,
         system,
         pro: false,
@@ -65,6 +72,7 @@ const fn decimal(user: i64, message: i64, value: i64) -> Submission {
         user_id: user,
         message_id: message,
         value,
+        alt: None,
         lenient: false,
         system: NumberSystem::Decimal,
         pro: false,
@@ -93,8 +101,8 @@ async fn give_user_quarters(
     quarters: i32,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "INSERT INTO counting_user_saves (user_id, quarters) VALUES ($1, $2)
-        ON CONFLICT (user_id) DO UPDATE SET quarters = EXCLUDED.quarters",
+        "INSERT INTO counting_user_saves (slot, user_id, quarters) VALUES ('zayden', $1, $2)
+        ON CONFLICT (slot, user_id) DO UPDATE SET quarters = EXCLUDED.quarters",
         user,
         quarters
     )
@@ -110,8 +118,8 @@ async fn give_guild_quarters(
     quarters: i32,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "INSERT INTO counting_guild_saves (guild_id, cap, quarters) VALUES ($1, $2, $3)
-        ON CONFLICT (guild_id) DO UPDATE SET cap = EXCLUDED.cap, quarters = EXCLUDED.quarters",
+        "INSERT INTO counting_guild_saves (slot, guild_id, cap, quarters) VALUES ('zayden', $1, $2, $3)
+        ON CONFLICT (slot, guild_id) DO UPDATE SET cap = EXCLUDED.cap, quarters = EXCLUDED.quarters",
         guild,
         cap,
         quarters
@@ -316,16 +324,22 @@ async fn daily_earn_stops_at_the_cap(pool: PgPool) -> TestResult {
 
     let applied = count(&pool, 10, 1, 100, 1).await?;
     assert!(!applied.earned_quarter);
-    assert_eq!(saves::user(&pool, 1).await?, 12);
+    assert_eq!(saves::user(&pool, ZAYDEN, 1).await?, 12);
     Ok(())
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn deleted_channels_free_their_slot(pool: PgPool) -> TestResult {
-    assert_eq!(settings::add_channel(&pool, 1, 10, false).await?, Added::New);
+    assert_eq!(
+        settings::add_channel(&pool, ZAYDEN, 1, 10, false).await?,
+        Added::New
+    );
     assert!(settings::disable_deleted(&pool, 10).await?);
     assert!(store::apply(&pool, 10, decimal(1, 100, 1)).await?.is_none());
-    assert_eq!(settings::add_channel(&pool, 1, 11, false).await?, Added::New);
+    assert_eq!(
+        settings::add_channel(&pool, ZAYDEN, 1, 11, false).await?,
+        Added::New
+    );
     Ok(())
 }
 
@@ -358,24 +372,33 @@ async fn disabled_channel_is_not_applied(pool: PgPool) -> TestResult {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn free_guilds_get_one_channel(pool: PgPool) -> TestResult {
-    assert_eq!(settings::add_channel(&pool, 1, 10, false).await?, Added::New);
+    assert_eq!(
+        settings::add_channel(&pool, ZAYDEN, 1, 10, false).await?,
+        Added::New
+    );
     assert!(matches!(
-        settings::add_channel(&pool, 1, 11, false).await,
+        settings::add_channel(&pool, ZAYDEN, 1, 11, false).await,
         Err(CountingError::ChannelLimitFree)
     ));
-    assert_eq!(settings::add_channel(&pool, 1, 10, false).await?, Added::AlreadyOn);
+    assert_eq!(
+        settings::add_channel(&pool, ZAYDEN, 1, 10, false).await?,
+        Added::AlreadyOn
+    );
     assert!(settings::remove_channel(&pool, 1, 10).await?);
-    assert_eq!(settings::add_channel(&pool, 1, 10, false).await?, Added::Reenabled);
+    assert_eq!(
+        settings::add_channel(&pool, ZAYDEN, 1, 10, false).await?,
+        Added::Reenabled
+    );
     Ok(())
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn pro_guilds_cap_at_five(pool: PgPool) -> TestResult {
     for channel in 10..15 {
-        settings::add_channel(&pool, 1, channel, true).await?;
+        settings::add_channel(&pool, ZAYDEN, 1, channel, true).await?;
     }
     assert!(matches!(
-        settings::add_channel(&pool, 1, 15, true).await,
+        settings::add_channel(&pool, ZAYDEN, 1, 15, true).await,
         Err(CountingError::ChannelLimit)
     ));
     Ok(())
@@ -385,22 +408,22 @@ async fn pro_guilds_cap_at_five(pool: PgPool) -> TestResult {
 async fn donating_moves_a_whole_save(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
     assert!(matches!(
-        saves::donate(&pool, 1, 7).await,
+        saves::donate(&pool, ZAYDEN, 1, 7).await,
         Err(CountingError::NotEnoughSaves)
     ));
 
     give_user_quarters(&pool, 7, 4).await?;
     give_guild_quarters(&pool, 1, 1, 4).await?;
     assert!(matches!(
-        saves::donate(&pool, 1, 7).await,
+        saves::donate(&pool, ZAYDEN, 1, 7).await,
         Err(CountingError::GuildSavesFull)
     ));
 
     give_guild_quarters(&pool, 1, 2, 0).await?;
-    let donated = saves::donate(&pool, 1, 7).await?;
+    let donated = saves::donate(&pool, ZAYDEN, 1, 7).await?;
     assert_eq!(donated.user_quarters, 0);
     assert_eq!(donated.guild, GuildSaves { quarters: 4, cap: 2 });
-    assert_eq!(saves::user(&pool, 7).await?, 0);
+    assert_eq!(saves::user(&pool, ZAYDEN, 7).await?, 0);
     Ok(())
 }
 
@@ -409,10 +432,10 @@ async fn lowering_the_cap_clamps_quarters(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
     give_guild_quarters(&pool, 1, 2, 8).await?;
 
-    let lowered = saves::set_cap(&pool, 1, 1).await?;
+    let lowered = saves::set_cap(&pool, ZAYDEN, 1, 1).await?;
     assert_eq!(lowered, GuildSaves { quarters: 4, cap: 1 });
     assert!(matches!(
-        saves::set_cap(&pool, 1, 6).await,
+        saves::set_cap(&pool, ZAYDEN, 1, 6).await,
         Err(CountingError::InvalidCap)
     ));
     Ok(())
@@ -659,6 +682,32 @@ async fn webhook_credentials(pool: PgPool) -> TestResult {
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn ambiguous_submission_counts_whichever_reading_is_next(
+    pool: PgPool,
+) -> TestResult {
+    setup(&pool, 1, 10).await?;
+    for (user, value) in (1..=5).enumerate() {
+        count(&pool, 10, i64::try_from(user)? + 1, 100 + value, value).await?;
+    }
+
+    let factorial = Submission { alt: Some(6), ..decimal(9, 106, 3) };
+    let applied =
+        store::apply(&pool, 10, factorial).await?.ok_or("missing channel")?;
+    assert!(matches!(applied.verdict, Verdict::Counted { value: 6, .. }));
+
+    let literal = Submission { alt: Some(5040), ..decimal(1, 107, 7) };
+    let applied =
+        store::apply(&pool, 10, literal).await?.ok_or("missing channel")?;
+    assert!(matches!(applied.verdict, Verdict::Counted { value: 7, .. }));
+
+    let neither = Submission { alt: Some(120), ..decimal(2, 108, 5) };
+    let applied =
+        store::apply(&pool, 10, neither).await?.ok_or("missing channel")?;
+    assert!(!matches!(applied.verdict, Verdict::Counted { .. }));
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn mismatched_or_lenient_submissions_write_nothing(
     pool: PgPool,
 ) -> TestResult {
@@ -801,7 +850,10 @@ async fn removing_a_channel_turns_reposts_off(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
     settings::enable_webhook(&pool, 1, 10, Some((5, "s3cr3t"))).await?;
     assert!(settings::remove_channel(&pool, 1, 10).await?);
-    assert_eq!(settings::add_channel(&pool, 1, 10, true).await?, Added::Reenabled);
+    assert_eq!(
+        settings::add_channel(&pool, ZAYDEN, 1, 10, true).await?,
+        Added::Reenabled
+    );
     let config = settings::load(&pool, 10).await?.ok_or("missing config")?;
     assert!(!config.webhook);
     assert!(settings::webhook_creds(&pool, 10).await?.is_none());
@@ -865,27 +917,33 @@ async fn timeout_role_fires_on_the_third_ruin(pool: PgPool) -> TestResult {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn refill_runs_once_per_month(pool: PgPool) -> TestResult {
-    assert!(!saves::refill_if_due(&pool, 1).await?);
+    assert!(!saves::refill_if_due(&pool, ZAYDEN, 1).await?);
     setup(&pool, 1, 10).await?;
-    assert!(saves::refill_if_due(&pool, 1).await?);
-    assert_eq!(saves::guild(&pool, 1).await?, GuildSaves { quarters: 8, cap: 2 });
-    assert!(!saves::refill_if_due(&pool, 1).await?);
+    assert!(saves::refill_if_due(&pool, ZAYDEN, 1).await?);
+    assert_eq!(saves::guild(&pool, ZAYDEN, 1).await?, GuildSaves {
+        quarters: 8,
+        cap: 2
+    });
+    assert!(!saves::refill_if_due(&pool, ZAYDEN, 1).await?);
 
     give_guild_quarters(&pool, 1, 3, 0).await?;
-    assert!(!saves::refill_if_due(&pool, 1).await?);
-    assert_eq!(saves::guild(&pool, 1).await?.quarters, 0);
+    assert!(!saves::refill_if_due(&pool, ZAYDEN, 1).await?);
+    assert_eq!(saves::guild(&pool, ZAYDEN, 1).await?.quarters, 0);
 
     sqlx::query!(
         "UPDATE counting_guild_saves
         SET refilled_at = date_trunc('month', now()) - interval '1 day'
-        WHERE guild_id = $1",
+        WHERE slot = 'zayden' AND guild_id = $1",
         1_i64
     )
     .execute(&pool)
     .await?;
-    assert!(saves::refill_if_due(&pool, 1).await?);
-    assert_eq!(saves::guild(&pool, 1).await?, GuildSaves { quarters: 12, cap: 3 });
-    assert!(!saves::refill_if_due(&pool, 1).await?);
+    assert!(saves::refill_if_due(&pool, ZAYDEN, 1).await?);
+    assert_eq!(saves::guild(&pool, ZAYDEN, 1).await?, GuildSaves {
+        quarters: 12,
+        cap: 3
+    });
+    assert!(!saves::refill_if_due(&pool, ZAYDEN, 1).await?);
     Ok(())
 }
 
@@ -1455,15 +1513,40 @@ const fn row(id: i64, guild_id: i64, value: i64, live: bool) -> GlobalRow {
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn global_boards_only_cover_the_requested_slot(pool: PgPool) -> TestResult {
+    seed_world(&pool).await?;
+    for board in [Board::Users, Board::Current, Board::High, Board::Total] {
+        let page =
+            global::global_page(&pool, Slot::Maria, board, Period::All, 1).await?;
+        assert_eq!(page.rows, Vec::new());
+    }
+    sqlx::query!(
+        "UPDATE counting_channels SET slot = 'maria' WHERE channel_id = 10"
+    )
+    .execute(&pool)
+    .await?;
+    let total =
+        global::global_page(&pool, ZAYDEN, Board::Total, Period::All, 1).await?;
+    assert!(total.rows.iter().all(|row| row.id != 10));
+    let maria =
+        global::global_page(&pool, Slot::Maria, Board::Total, Period::All, 1)
+            .await?;
+    assert_eq!(maria.rows.iter().map(|row| row.id).collect::<Vec<_>>(), vec![10]);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn global_users_board_sums_ranked_counts_only(pool: PgPool) -> TestResult {
     seed_world(&pool).await?;
-    let page = global::global_page(&pool, Board::Users, Period::All, 1).await?;
+    let page =
+        global::global_page(&pool, ZAYDEN, Board::Users, Period::All, 1).await?;
     assert!(!page.has_next);
     let rows: Vec<(i64, i64)> = page.rows.iter().map(|r| (r.id, r.value)).collect();
     assert_eq!(rows, vec![(3, 3), (1, 2), (4, 2), (2, 1), (6, 1), (7, 1)]);
     assert!(page.rows.iter().all(|r| r.guild_id == 0 && !r.live));
 
-    let month = global::global_page(&pool, Board::Users, Period::Month, 1).await?;
+    let month =
+        global::global_page(&pool, ZAYDEN, Board::Users, Period::Month, 1).await?;
     assert_eq!(month, page);
 
     sqlx::query!(
@@ -1471,7 +1554,8 @@ async fn global_users_board_sums_ranked_counts_only(pool: PgPool) -> TestResult 
     )
     .execute(&pool)
     .await?;
-    let month = global::global_page(&pool, Board::Users, Period::Month, 1).await?;
+    let month =
+        global::global_page(&pool, ZAYDEN, Board::Users, Period::Month, 1).await?;
     let ids: Vec<i64> = month.rows.iter().map(|r| r.id).collect();
     assert_eq!(ids, vec![1, 2, 6, 7]);
     Ok(())
@@ -1482,14 +1566,18 @@ async fn global_channel_boards_exclude_solo_no_fail_and_unlisted(
     pool: PgPool,
 ) -> TestResult {
     seed_world(&pool).await?;
-    let current = global::global_page(&pool, Board::Current, Period::All, 1).await?;
+    let current =
+        global::global_page(&pool, ZAYDEN, Board::Current, Period::All, 1).await?;
     assert_eq!(current.rows, vec![row(20, 2, 5, false), row(10, 1, 3, false)]);
-    let total = global::global_page(&pool, Board::Total, Period::All, 1).await?;
+    let total =
+        global::global_page(&pool, ZAYDEN, Board::Total, Period::All, 1).await?;
     assert_eq!(total.rows, vec![row(20, 2, 5, false), row(10, 1, 3, false)]);
-    let high = global::global_page(&pool, Board::High, Period::All, 1).await?;
+    let high =
+        global::global_page(&pool, ZAYDEN, Board::High, Period::All, 1).await?;
     assert_eq!(high.rows, vec![row(20, 2, 5, true), row(10, 1, 3, true)]);
 
-    let mut listed = global::listed_subset(&pool, &[10, 20, 30, 40, 50]).await?;
+    let mut listed =
+        global::listed_subset(&pool, ZAYDEN, &[10, 20, 30, 40, 50]).await?;
     listed.sort_unstable();
     assert_eq!(listed, vec![10, 20, 30, 50]);
     Ok(())
@@ -1504,13 +1592,16 @@ async fn global_high_board_prefers_the_live_run_when_higher(
     ruin(&pool, 10, 9).await?;
     fill(&pool, 10, 1, 4, 1, 2).await?;
 
-    let high = global::global_page(&pool, Board::High, Period::All, 1).await?;
+    let high =
+        global::global_page(&pool, ZAYDEN, Board::High, Period::All, 1).await?;
     assert_eq!(high.rows, vec![row(20, 2, 5, false), row(10, 1, 4, true)]);
-    let current = global::global_page(&pool, Board::Current, Period::All, 1).await?;
+    let current =
+        global::global_page(&pool, ZAYDEN, Board::Current, Period::All, 1).await?;
     assert_eq!(current.rows, vec![row(10, 1, 4, false)]);
 
     fill(&pool, 10, 5, 6, 1, 2).await?;
-    let high = global::global_page(&pool, Board::High, Period::All, 1).await?;
+    let high =
+        global::global_page(&pool, ZAYDEN, Board::High, Period::All, 1).await?;
     assert_eq!(high.rows, vec![row(10, 1, 6, true), row(20, 2, 5, false)]);
     Ok(())
 }
@@ -1519,7 +1610,8 @@ async fn global_high_board_prefers_the_live_run_when_higher(
 async fn global_boards_filter_by_month(pool: PgPool) -> TestResult {
     seed_world(&pool).await?;
     ruin(&pool, 20, 9).await?;
-    let high = global::global_page(&pool, Board::High, Period::Month, 1).await?;
+    let high =
+        global::global_page(&pool, ZAYDEN, Board::High, Period::Month, 1).await?;
     assert_eq!(high.rows, vec![row(20, 2, 5, false), row(10, 1, 3, true)]);
 
     sqlx::query!(
@@ -1527,9 +1619,11 @@ async fn global_boards_filter_by_month(pool: PgPool) -> TestResult {
     )
     .execute(&pool)
     .await?;
-    let high = global::global_page(&pool, Board::High, Period::Month, 1).await?;
+    let high =
+        global::global_page(&pool, ZAYDEN, Board::High, Period::Month, 1).await?;
     assert_eq!(high.rows, vec![row(10, 1, 3, true)]);
-    let all = global::global_page(&pool, Board::High, Period::All, 1).await?;
+    let all =
+        global::global_page(&pool, ZAYDEN, Board::High, Period::All, 1).await?;
     assert_eq!(all.rows, vec![row(20, 2, 5, false), row(10, 1, 3, true)]);
 
     sqlx::query!(
@@ -1537,9 +1631,11 @@ async fn global_boards_filter_by_month(pool: PgPool) -> TestResult {
     )
     .execute(&pool)
     .await?;
-    let total = global::global_page(&pool, Board::Total, Period::Month, 1).await?;
+    let total =
+        global::global_page(&pool, ZAYDEN, Board::Total, Period::Month, 1).await?;
     assert_eq!(total.rows, vec![row(10, 1, 3, false)]);
-    let total = global::global_page(&pool, Board::Total, Period::All, 1).await?;
+    let total =
+        global::global_page(&pool, ZAYDEN, Board::Total, Period::All, 1).await?;
     assert_eq!(total.rows, vec![row(20, 2, 5, false), row(10, 1, 3, false)]);
     Ok(())
 }
@@ -1556,8 +1652,8 @@ async fn give_coins(
         .execute(pool)
         .await?;
     sqlx::query!(
-        "INSERT INTO gambling (user_id, coins) VALUES ($1, $2)
-        ON CONFLICT (user_id) DO UPDATE SET coins = EXCLUDED.coins",
+        "INSERT INTO gambling (slot, user_id, coins) VALUES ('zayden', $1, $2)
+        ON CONFLICT (slot, user_id) DO UPDATE SET coins = EXCLUDED.coins",
         user,
         coins
     )
@@ -1567,25 +1663,158 @@ async fn give_coins(
 }
 
 async fn coins_of(pool: &PgPool, user: i64) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar!("SELECT coins FROM gambling WHERE user_id = $1", user)
-        .fetch_one(pool)
-        .await
+    sqlx::query_scalar!(
+        "SELECT coins FROM gambling WHERE slot = 'zayden' AND user_id = $1",
+        user
+    )
+    .fetch_one(pool)
+    .await
+}
+
+struct TestWallet;
+
+#[async_trait]
+impl Wallet for TestWallet {
+    async fn balance(
+        &self,
+        conn: &mut PgConnection,
+        slot: Slot,
+        user: UserId,
+    ) -> Result<i64, ContractError> {
+        let coins = sqlx::query_scalar!(
+            "SELECT coins FROM gambling WHERE slot = $1 AND user_id = $2",
+            slot.as_str(),
+            user.get().cast_signed()
+        )
+        .fetch_optional(conn)
+        .await?;
+        Ok(coins.unwrap_or(0))
+    }
+
+    async fn credit(
+        &self,
+        conn: &mut PgConnection,
+        slot: Slot,
+        user: UserId,
+        amount: i64,
+        _reason: Reason,
+    ) -> Result<(), ContractError> {
+        sqlx::query!(
+            "UPDATE gambling SET coins = coins + $3 WHERE slot = $1 AND user_id = $2",
+            slot.as_str(),
+            user.get().cast_signed(),
+            amount
+        )
+        .execute(conn)
+        .await?;
+        Ok(())
+    }
+
+    async fn debit(
+        &self,
+        conn: &mut PgConnection,
+        slot: Slot,
+        user: UserId,
+        amount: i64,
+        _reason: Reason,
+    ) -> Result<bool, ContractError> {
+        let done = sqlx::query!(
+            "UPDATE gambling SET coins = coins - $3
+            WHERE slot = $1 AND user_id = $2 AND coins >= $3",
+            slot.as_str(),
+            user.get().cast_signed(),
+            amount
+        )
+        .execute(conn)
+        .await?;
+        Ok(done.rows_affected() == 1)
+    }
+}
+
+struct BrokenWallet;
+
+#[async_trait]
+impl Wallet for BrokenWallet {
+    async fn balance(
+        &self,
+        _conn: &mut PgConnection,
+        _slot: Slot,
+        _user: UserId,
+    ) -> Result<i64, ContractError> {
+        Err(ContractError::InvalidAmount(0))
+    }
+
+    async fn credit(
+        &self,
+        _conn: &mut PgConnection,
+        _slot: Slot,
+        _user: UserId,
+        amount: i64,
+        _reason: Reason,
+    ) -> Result<(), ContractError> {
+        Err(ContractError::InvalidAmount(amount))
+    }
+
+    async fn debit(
+        &self,
+        _conn: &mut PgConnection,
+        _slot: Slot,
+        _user: UserId,
+        amount: i64,
+        _reason: Reason,
+    ) -> Result<bool, ContractError> {
+        Err(ContractError::InvalidAmount(amount))
+    }
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_wallet_error_aborts_the_purchase(pool: PgPool) -> TestResult {
+    assert!(matches!(
+        saves::buy(&pool, ZAYDEN, 7, &BrokenWallet).await,
+        Err(CountingError::Contract(ContractError::InvalidAmount(5_000)))
+    ));
+    assert_eq!(saves::user(&pool, ZAYDEN, 7).await?, 0);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn saves_and_purchases_are_isolated_by_slot(pool: PgPool) -> TestResult {
+    give_coins(&pool, 7, 12_000).await?;
+    sqlx::query!(
+        "INSERT INTO gambling (slot, user_id, coins) VALUES ('maria', 7, 1_000)"
+    )
+    .execute(&pool)
+    .await?;
+
+    saves::buy(&pool, ZAYDEN, 7, &TestWallet).await?;
+    assert_eq!(saves::user(&pool, ZAYDEN, 7).await?, 4);
+    assert_eq!(saves::user(&pool, Slot::Maria, 7).await?, 0);
+    assert!(matches!(
+        saves::buy(&pool, Slot::Maria, 7, &TestWallet).await,
+        Err(CountingError::NotEnoughCoins(5_000))
+    ));
+    assert_eq!(coins_of(&pool, 7).await?, 7_000);
+
+    saves::set_cap(&pool, ZAYDEN, 1, 4).await?;
+    assert_eq!(saves::guild(&pool, ZAYDEN, 1).await?.cap, 4);
+    assert_eq!(saves::guild(&pool, Slot::Maria, 1).await?.cap, 2);
+    Ok(())
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn buying_a_save_debits_coins_and_credits_a_save(pool: PgPool) -> TestResult {
     give_coins(&pool, 7, 12_000).await?;
-    let bought = saves::buy(&pool, 7).await?;
+    let bought = saves::buy(&pool, ZAYDEN, 7, &TestWallet).await?;
     assert_eq!(bought, saves::Bought { user_quarters: 4, price: 5_000 });
     assert_eq!(coins_of(&pool, 7).await?, 7_000);
-    assert_eq!(saves::user(&pool, 7).await?, 4);
+    assert_eq!(saves::user(&pool, ZAYDEN, 7).await?, 4);
 
     assert!(matches!(
-        saves::buy(&pool, 7).await,
+        saves::buy(&pool, ZAYDEN, 7, &TestWallet).await,
         Err(CountingError::SaveBoughtToday)
     ));
     assert_eq!(coins_of(&pool, 7).await?, 7_000);
-    assert_eq!(saves::user(&pool, 7).await?, 4);
+    assert_eq!(saves::user(&pool, ZAYDEN, 7).await?, 4);
     Ok(())
 }
 
@@ -1594,35 +1823,35 @@ async fn buying_refuses_a_full_stack_without_charging(pool: PgPool) -> TestResul
     give_coins(&pool, 7, 12_000).await?;
     give_user_quarters(&pool, 7, 9).await?;
     assert!(matches!(
-        saves::buy(&pool, 7).await,
+        saves::buy(&pool, ZAYDEN, 7, &TestWallet).await,
         Err(CountingError::PersonalSavesFull)
     ));
     assert_eq!(coins_of(&pool, 7).await?, 12_000);
-    assert_eq!(saves::user(&pool, 7).await?, 9);
+    assert_eq!(saves::user(&pool, ZAYDEN, 7).await?, 9);
 
     give_user_quarters(&pool, 7, 8).await?;
-    assert_eq!(saves::buy(&pool, 7).await?.user_quarters, 12);
+    assert_eq!(saves::buy(&pool, ZAYDEN, 7, &TestWallet).await?.user_quarters, 12);
     Ok(())
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn buying_without_enough_coins_changes_nothing(pool: PgPool) -> TestResult {
     assert!(matches!(
-        saves::buy(&pool, 7).await,
+        saves::buy(&pool, ZAYDEN, 7, &TestWallet).await,
         Err(CountingError::NotEnoughCoins(5_000))
     ));
-    assert_eq!(saves::user(&pool, 7).await?, 0);
+    assert_eq!(saves::user(&pool, ZAYDEN, 7).await?, 0);
 
     give_coins(&pool, 7, 4_999).await?;
     assert!(matches!(
-        saves::buy(&pool, 7).await,
+        saves::buy(&pool, ZAYDEN, 7, &TestWallet).await,
         Err(CountingError::NotEnoughCoins(5_000))
     ));
     assert_eq!(coins_of(&pool, 7).await?, 4_999);
-    assert_eq!(saves::user(&pool, 7).await?, 0);
+    assert_eq!(saves::user(&pool, ZAYDEN, 7).await?, 0);
 
     give_coins(&pool, 7, 5_000).await?;
-    saves::buy(&pool, 7).await?;
+    saves::buy(&pool, ZAYDEN, 7, &TestWallet).await?;
     assert_eq!(coins_of(&pool, 7).await?, 0);
     Ok(())
 }

@@ -17,6 +17,7 @@ use serenity::all::{
 use sqlx::PgPool;
 use sqlx::prelude::FromRow;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{FormatNum, RuntimeState, as_i64};
 
 use crate::events::{Dispatch, Event, SendEvent};
@@ -41,6 +42,7 @@ pub struct GiftManager;
 impl GiftManager {
     pub async fn sender(
         pool: &PgPool,
+        slot: Slot,
         id: UserId,
     ) -> sqlx::Result<Option<SenderRow>> {
         sqlx::query_as!(
@@ -56,9 +58,10 @@ impl GiftManager {
                 m.prestige
 
                 FROM gambling g
-                LEFT JOIN levels l ON g.user_id = l.user_id
-                LEFT JOIN gambling_mine m on g.user_id = m.user_id
-                WHERE g.user_id = $1;"#,
+                LEFT JOIN global_levels l ON l.slot = g.slot AND l.user_id = g.user_id
+                LEFT JOIN gambling_mine m on m.slot = g.slot AND m.user_id = g.user_id
+                WHERE g.slot = $1 AND g.user_id = $2;"#,
+            slot.as_str(),
             as_i64(id.get())
         )
         .fetch_optional(pool)
@@ -67,6 +70,7 @@ impl GiftManager {
 
     pub async fn claim(
         pool: &PgPool,
+        slot: Slot,
         sender: UserId,
         recipient: UserId,
         amount: i64,
@@ -74,11 +78,12 @@ impl GiftManager {
         let mut tx = pool.begin().await?;
 
         let claim = sqlx::query!(
-            "INSERT INTO gambling (user_id, gift)
-            VALUES ($1, (now() AT TIME ZONE 'UTC')::date)
-            ON CONFLICT (user_id) DO UPDATE
+            "INSERT INTO gambling (slot, user_id, gift)
+            VALUES ($1, $2, (now() AT TIME ZONE 'UTC')::date)
+            ON CONFLICT (slot, user_id) DO UPDATE
             SET gift = (now() AT TIME ZONE 'UTC')::date
             WHERE gambling.gift < (now() AT TIME ZONE 'UTC')::date",
+            slot.as_str(),
             as_i64(sender.get())
         )
         .execute(&mut *tx)
@@ -91,6 +96,7 @@ impl GiftManager {
 
         sqlx::query_file!(
             "sql/GamblingManager/add_coins.sql",
+            slot.as_str(),
             as_i64(recipient.get()),
             amount
         )
@@ -188,6 +194,7 @@ impl Commands {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -202,7 +209,7 @@ impl Commands {
             return Err(GamblingError::SelfGift);
         }
 
-        let mut user_row = GiftManager::sender(pool, interaction.user.id)
+        let mut user_row = GiftManager::sender(pool, slot, interaction.user.id)
             .await?
             .unwrap_or_else(|| SenderRow::new(interaction.user.id));
 
@@ -216,7 +223,7 @@ impl Commands {
 
         let amount = GIFT_AMOUNT * (user_row.prestige() + 1);
 
-        if !GiftManager::claim(pool, interaction.user.id, recipient.id, amount)
+        if !GiftManager::claim(pool, slot, interaction.user.id, recipient.id, amount)
             .await?
         {
             return Err(GamblingError::GiftUsed(tomorrow(Some(now.timestamp()))?));
@@ -231,7 +238,7 @@ impl Commands {
         let coins_before = user_row.coins();
         let gems_before = user_row.gems();
 
-        Dispatch::new(&ctx.http, pool, &emojis)
+        Dispatch::new(&ctx.http, pool, slot, &emojis)
             .fire(
                 interaction.channel_id,
                 &mut user_row,
@@ -246,14 +253,20 @@ impl Commands {
             if coin_reward != 0 {
                 GamblingManager::add_coins(
                     &mut tx,
+                    slot,
                     interaction.user.id,
                     coin_reward,
                 )
                 .await?;
             }
             if gem_reward != 0 {
-                GamblingManager::add_gems(&mut tx, interaction.user.id, gem_reward)
-                    .await?;
+                GamblingManager::add_gems(
+                    &mut tx,
+                    slot,
+                    interaction.user.id,
+                    gem_reward,
+                )
+                .await?;
             }
             tx.commit().await?;
         }

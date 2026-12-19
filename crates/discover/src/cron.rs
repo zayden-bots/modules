@@ -12,6 +12,7 @@ use serenity::all::{
 };
 use serenity::http::Http;
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_app::state::AppState;
 use zayden_core::{CronJob, CronResult, Identity, as_u64};
 
@@ -50,8 +51,9 @@ pub(crate) fn freegames_job(state: Arc<DiscoverState>, me: Identity) -> CronResu
     })
 }
 
-async fn enabled(app: &AppState, guild: i64, application: i64) -> bool {
-    match app.modules.states(guild, application).await {
+async fn enabled(app: &AppState, guild: i64, _application: i64) -> bool {
+    // Discover runs only in the Zayden binary.
+    match app.modules.states(guild, Slot::Zayden).await {
         Ok(states) => states.get("discover") != Some(&false),
         Err(error) => {
             tracing::warn!(

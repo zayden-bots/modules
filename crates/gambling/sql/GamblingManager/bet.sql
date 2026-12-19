@@ -1,8 +1,8 @@
 UPDATE
     gambling
 SET
-    coins = coins - $2
+    coins = coins - $3
 WHERE
-    user_id = $1
-    AND coins >= $2;
-
+    slot = $1
+    AND user_id = $2
+    AND coins >= $3;

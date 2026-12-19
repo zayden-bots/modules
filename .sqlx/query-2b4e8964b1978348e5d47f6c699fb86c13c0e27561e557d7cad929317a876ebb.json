@@ -1,0 +1,56 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gambling (slot, user_id, coins, gems, stamina)\n            VALUES ($1, $2, $3, $4, $5)\n            ON CONFLICT (slot, user_id) DO UPDATE SET\n                coins = gambling.coins + $3,\n                gems = gambling.gems + $4,\n                stamina = gambling.stamina - 1\n            WHERE gambling.stamina > 0\n            RETURNING coins, gems, stamina;",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "coins",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling",
+            "name": "coins"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "gems",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling",
+            "name": "gems"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "stamina",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "gambling",
+            "name": "stamina"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "2b4e8964b1978348e5d47f6c699fb86c13c0e27561e557d7cad929317a876ebb"
+}

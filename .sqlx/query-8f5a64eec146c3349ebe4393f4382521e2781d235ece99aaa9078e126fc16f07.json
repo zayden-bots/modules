@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gambling\n            SET coins = coins - $3, stamina = GREATEST(stamina - 1, 0)\n            WHERE slot = $1 AND user_id = $2 AND coins >= $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8f5a64eec146c3349ebe4393f4382521e2781d235ece99aaa9078e126fc16f07"
+}

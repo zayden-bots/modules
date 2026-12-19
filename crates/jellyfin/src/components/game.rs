@@ -68,8 +68,16 @@ async fn settle(
     };
 
     let correct = answer.eq_ignore_ascii_case(picked.trim());
-    ScoreRow::record(&cx.app.db, guild_id, user_id, username, &round.game, correct)
-        .await?;
+    ScoreRow::record(
+        &cx.app.db,
+        cx.me.slot,
+        guild_id,
+        user_id,
+        username,
+        &round.game,
+        correct,
+    )
+    .await?;
 
     if correct {
         cx.interaction
@@ -139,8 +147,16 @@ pub async fn guess_submit(cx: &ModalCtx<'_>, suffix: &str) -> Result<()> {
     };
 
     let correct = answer::matches(&answer, &guess);
-    ScoreRow::record(&cx.app.db, guild_id, user_id, username, &round.game, correct)
-        .await?;
+    ScoreRow::record(
+        &cx.app.db,
+        cx.me.slot,
+        guild_id,
+        user_id,
+        username,
+        &round.game,
+        correct,
+    )
+    .await?;
 
     if !correct {
         RoundRow::release(&cx.app.db, round_id).await?;

@@ -13,6 +13,7 @@ use jellyfin::games::{RoundRow, ScoreRow};
 use jiff::{Span, Timestamp};
 use serenity::all::{GenericChannelId, GuildId, UserId};
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 
 const GUILD: GuildId = GuildId::new(1_089_479_616_209_539_112);
 const CHANNEL: GenericChannelId = GenericChannelId::new(1_089_479_616_209_539_113);
@@ -88,7 +89,7 @@ async fn a_solved_round_is_swept_without_touching_its_score(pool: PgPool) {
         .expect("inserting the stale round failed");
 
     RoundRow::claim(&pool, stale, STARTER, "starter").await.expect("claim failed");
-    ScoreRow::record(&pool, GUILD, STARTER, "starter", "guess", true)
+    ScoreRow::record(&pool, Slot::Zayden, GUILD, STARTER, "starter", "guess", true)
         .await
         .expect("recording the score failed");
 
@@ -139,4 +140,28 @@ async fn a_round_inside_the_grace_window_survives(pool: PgPool) {
 
     assert_eq!(removed, 0, "the grace window did not hold");
     assert!(kept, "the recent round was swept early");
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn scores_are_isolated_by_slot(pool: PgPool) {
+    seed(&pool).await.expect("seeding failed");
+    ScoreRow::record(&pool, Slot::Zayden, GUILD, STARTER, "starter", "guess", true)
+        .await
+        .expect("recording the score failed");
+    ScoreRow::record(&pool, Slot::Maria, GUILD, STARTER, "starter", "guess", false)
+        .await
+        .expect("recording the score failed");
+
+    let zayden =
+        ScoreRow::leaderboard(&pool, Slot::Zayden, GUILD, Some("guess"), 10)
+            .await
+            .expect("leaderboard failed");
+    let maria = ScoreRow::leaderboard(&pool, Slot::Maria, GUILD, Some("guess"), 10)
+        .await
+        .expect("leaderboard failed");
+
+    assert_eq!(zayden.iter().map(|row| row.points).collect::<Vec<_>>(), [
+        POINTS_CORRECT
+    ]);
+    assert_eq!(maria.iter().map(|row| row.points).collect::<Vec<_>>(), [0]);
 }

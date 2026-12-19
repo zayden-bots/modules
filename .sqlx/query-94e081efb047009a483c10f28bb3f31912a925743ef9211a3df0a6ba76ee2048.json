@@ -1,0 +1,67 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            g.coins,\n            g.gems,\n\n            l.total_xp,\n            COALESCE(l.level, 0) AS level,\n\n            COALESCE(m.prestige, 0) as prestige\n            \n            FROM gambling g\n            LEFT JOIN global_levels l ON l.slot = g.slot AND l.user_id = g.user_id\n            LEFT JOIN gambling_mine m on m.slot = g.slot AND m.user_id = g.user_id\n            WHERE g.slot = $1 AND g.user_id = $2;",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "coins",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling",
+            "name": "coins"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "gems",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling",
+            "name": "gems"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "total_xp",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "global_levels",
+            "name": "total_xp"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "level",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "prestige",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "94e081efb047009a483c10f28bb3f31912a925743ef9211a3df0a6ba76ee2048"
+}

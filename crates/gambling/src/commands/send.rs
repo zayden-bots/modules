@@ -13,6 +13,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
+use zayden_app::applications::Slot;
 use zayden_core::{FormatNum, RuntimeState, as_i64, parse_options};
 
 use crate::events::{Dispatch, Event, SendEvent};
@@ -96,7 +97,11 @@ impl Prestige for SendRow {
 pub struct SendManager;
 
 impl SendManager {
-    pub async fn row(pool: &PgPool, id: UserId) -> sqlx::Result<Option<SendRow>> {
+    pub async fn row(
+        pool: &PgPool,
+        slot: Slot,
+        id: UserId,
+    ) -> sqlx::Result<Option<SendRow>> {
         sqlx::query_as!(
             SendRow,
             r#"SELECT
@@ -107,9 +112,10 @@ impl SendManager {
                 COALESCE(l.level, 0) AS "level!: i32",
                 COALESCE(m.prestige, 0) AS "prestige!: i64"
                 FROM gambling g
-                LEFT JOIN levels l ON g.user_id = l.user_id
-                LEFT JOIN gambling_mine m on g.user_id = m.user_id
-                WHERE g.user_id = $1"#,
+                LEFT JOIN global_levels l ON l.slot = g.slot AND l.user_id = g.user_id
+                LEFT JOIN gambling_mine m on m.slot = g.slot AND m.user_id = g.user_id
+                WHERE g.slot = $1 AND g.user_id = $2"#,
+            slot.as_str(),
             as_i64(id.get())
         )
         .fetch_optional(pool)
@@ -118,6 +124,7 @@ impl SendManager {
 
     pub async fn transfer(
         pool: &PgPool,
+        slot: Slot,
         sender: UserId,
         recipient: UserId,
         amount: i64,
@@ -126,8 +133,9 @@ impl SendManager {
 
         let debit = sqlx::query!(
             "UPDATE gambling
-            SET coins = coins - $2, stamina = GREATEST(stamina - 1, 0)
-            WHERE user_id = $1 AND coins >= $2",
+            SET coins = coins - $3, stamina = GREATEST(stamina - 1, 0)
+            WHERE slot = $1 AND user_id = $2 AND coins >= $3",
+            slot.as_str(),
             as_i64(sender.get()),
             amount
         )
@@ -141,6 +149,7 @@ impl SendManager {
 
         sqlx::query_file!(
             "sql/GamblingManager/add_coins.sql",
+            slot.as_str(),
             as_i64(recipient.get()),
             amount
         )
@@ -159,6 +168,7 @@ impl Commands {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -181,7 +191,7 @@ impl Commands {
             return Err(GamblingError::NegativeAmount);
         }
 
-        let mut row = SendManager::row(pool, interaction.user.id)
+        let mut row = SendManager::row(pool, slot, interaction.user.id)
             .await?
             .unwrap_or_else(|| SendRow::new(interaction.user.id));
 
@@ -199,8 +209,14 @@ impl Commands {
             return Err(GamblingError::MaximumSendAmount(max_send));
         }
 
-        if !SendManager::transfer(pool, interaction.user.id, recipient.id, amount)
-            .await?
+        if !SendManager::transfer(
+            pool,
+            slot,
+            interaction.user.id,
+            recipient.id,
+            amount,
+        )
+        .await?
         {
             return Err(GamblingError::InsufficientFunds {
                 required: amount,
@@ -222,7 +238,7 @@ impl Commands {
         let coins_before = row.coins();
         let gems_before = row.gems();
 
-        Dispatch::new(&ctx.http, pool, &emojis)
+        Dispatch::new(&ctx.http, pool, slot, &emojis)
             .fire(
                 interaction.channel_id,
                 &mut row,
@@ -237,14 +253,20 @@ impl Commands {
             if coin_reward != 0 {
                 GamblingManager::add_coins(
                     &mut tx,
+                    slot,
                     interaction.user.id,
                     coin_reward,
                 )
                 .await?;
             }
             if gem_reward != 0 {
-                GamblingManager::add_gems(&mut tx, interaction.user.id, gem_reward)
-                    .await?;
+                GamblingManager::add_gems(
+                    &mut tx,
+                    slot,
+                    interaction.user.id,
+                    gem_reward,
+                )
+                .await?;
             }
             tx.commit().await?;
         }

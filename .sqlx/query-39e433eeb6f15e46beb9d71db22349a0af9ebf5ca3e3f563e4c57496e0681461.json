@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.user_id AS \"id!\", 0::bigint AS \"guild_id!\", SUM(s.ranked)::bigint AS \"value!\"\n            FROM counting_user_stats s\n            JOIN counting_channels c ON c.channel_id = s.channel_id\n            WHERE c.slot = $3\n            GROUP BY s.user_id HAVING SUM(s.ranked) > 0\n            ORDER BY 3 DESC, 1 LIMIT $1 OFFSET $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_user_stats",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "guild_id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "39e433eeb6f15e46beb9d71db22349a0af9ebf5ca3e3f563e4c57496e0681461"
+}

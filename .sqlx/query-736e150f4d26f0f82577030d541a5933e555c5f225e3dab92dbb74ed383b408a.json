@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO counting_guild_saves (slot, guild_id, cap, quarters) VALUES ('zayden', $1, $2, $3)\n        ON CONFLICT (slot, guild_id) DO UPDATE SET cap = EXCLUDED.cap, quarters = EXCLUDED.quarters",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int2",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "736e150f4d26f0f82577030d541a5933e555c5f225e3dab92dbb74ed383b408a"
+}

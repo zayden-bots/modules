@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE party_settings SET qotd_last_posted = $3::text::date\n        WHERE guild_id = $1 AND slot = $2\n            AND (qotd_last_posted IS NULL OR qotd_last_posted < $3::text::date)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "613ff9b42d7261d8341a888c26e997e7c4c51e6083a3e7966ad80e4476e52bc4"
+}

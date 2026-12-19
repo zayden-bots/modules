@@ -134,8 +134,15 @@ async fn catch_pie(
     update::<ArcadeError>(http, cx.interaction, embed, Vec::new()).await?;
 
     let guild = guild_id(cx.interaction.guild_id)?;
-    scores::award(&cx.app.db, guild, as_i64(user.get()), Game::Pie, kind.points())
-        .await?;
+    scores::award(
+        &cx.app.db,
+        cx.me.slot,
+        guild,
+        as_i64(user.get()),
+        Game::Pie,
+        kind.points(),
+    )
+    .await?;
     if let Err(error) = tasks::cancel(
         &cx.app.db,
         cx.me.application_i64(),

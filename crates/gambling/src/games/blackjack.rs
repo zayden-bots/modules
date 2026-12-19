@@ -34,6 +34,7 @@ use serenity::all::{
 };
 use serenity::small_fixed_array::FixedString;
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_core::{EmojiCache, FormatNum};
 
 use crate::components::{BlackjackCustomId, HandState};
@@ -680,6 +681,7 @@ struct GameOutcome {
 async fn game_end_common(
     ctx: &Context,
     pool: &PgPool,
+    slot: Slot,
     emojis: &EmojiCache,
     user_id: UserId,
     channel_id: GenericChannelId,
@@ -687,12 +689,13 @@ async fn game_end_common(
 ) -> Result<(i64, i64, Vec<AppliedEffect>)> {
     let GameOutcome { bet, mut payout, win } = outcome;
 
-    let mut row =
-        GameRow::get(pool, user_id).await?.unwrap_or_else(|| GameRow::new(user_id));
+    let mut row = GameRow::get(pool, slot, user_id)
+        .await?
+        .unwrap_or_else(|| GameRow::new(user_id));
 
     let before = row.clone();
 
-    let dispatch = Dispatch::new(&ctx.http, pool, emojis);
+    let dispatch = Dispatch::new(&ctx.http, pool, slot, emojis);
 
     dispatch
         .fire(
@@ -709,14 +712,15 @@ async fn game_end_common(
         .await?;
 
     let payout_result =
-        EffectsManager::payout(pool, user_id, "blackjack", bet, payout, win).await;
+        EffectsManager::payout(pool, slot, user_id, "blackjack", bet, payout, win)
+            .await;
     payout = payout_result.payout;
 
     row.add_coins(payout);
 
     let delta = GameDelta::between(&before, &row);
 
-    let coins = GameRow::commit(pool, user_id, &delta)
+    let coins = GameRow::commit(pool, slot, user_id, &delta)
         .await?
         .ok_or(GamblingError::TransactionConflict)?
         .coins;
@@ -739,25 +743,34 @@ fn build_hand_str(
     Ok(s)
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct Player {
+    pub user_id: UserId,
+    pub channel_id: GenericChannelId,
+}
+
 pub async fn game_end_draw<'a>(
     ctx: &Context,
     pool: &PgPool,
+    slot: Slot,
     emojis: &EmojiCache,
-    user_id: UserId,
-    channel_id: GenericChannelId,
+    player: Player,
     game: GameDetails,
     dealer_hand: &[EmojiId],
 ) -> Result<EditInteractionResponse<'a>> {
     let bet = game.bet();
     let dealer_value = sum_cards(emojis, dealer_hand)?;
 
-    let (_, coins, _) =
-        game_end_common(ctx, pool, emojis, user_id, channel_id, GameOutcome {
-            bet,
-            payout: bet,
-            win: None,
-        })
-        .await?;
+    let (_, coins, _) = game_end_common(
+        ctx,
+        pool,
+        slot,
+        emojis,
+        player.user_id,
+        player.channel_id,
+        GameOutcome { bet, payout: bet, win: None },
+    )
+    .await?;
 
     let card_to_num = get_card_values(emojis)?;
     let coin = emojis
@@ -785,22 +798,25 @@ pub async fn game_end_draw<'a>(
 pub async fn game_end_blackjack<'a>(
     ctx: &Context,
     pool: &PgPool,
+    slot: Slot,
     emojis: &EmojiCache,
-    user_id: UserId,
-    channel_id: GenericChannelId,
+    player: Player,
     game: GameDetails,
     dealer_hand: &[EmojiId],
 ) -> Result<EditInteractionResponse<'a>> {
     let bet = game.bet();
     let dealer_value = sum_cards(emojis, dealer_hand)?;
 
-    let (payout, coins, effects) =
-        game_end_common(ctx, pool, emojis, user_id, channel_id, GameOutcome {
-            bet,
-            payout: bet + (3 * bet) / 2,
-            win: Some(true),
-        })
-        .await?;
+    let (payout, coins, effects) = game_end_common(
+        ctx,
+        pool,
+        slot,
+        emojis,
+        player.user_id,
+        player.channel_id,
+        GameOutcome { bet, payout: bet + (3 * bet) / 2, win: Some(true) },
+    )
+    .await?;
 
     let card_to_num = get_card_values(emojis)?;
     let coin = emojis

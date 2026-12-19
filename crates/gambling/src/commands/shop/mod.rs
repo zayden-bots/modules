@@ -15,6 +15,7 @@ pub mod sell;
 pub use buy::buy;
 pub use list::list;
 pub use sell::sell;
+use zayden_app::applications::Slot;
 use zayden_core::parse_subcommand;
 
 use super::Commands;
@@ -26,6 +27,7 @@ impl Commands {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
+        slot: Slot,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -33,13 +35,13 @@ impl Commands {
 
         match name {
             "list" => {
-                list(ctx, interaction, pool, &options).await?;
+                list(ctx, interaction, pool, slot, &options).await?;
             },
             "buy" => {
-                buy(ctx, interaction, pool, &options).await?;
+                buy(ctx, interaction, pool, slot, &options).await?;
             },
             "sell" => {
-                sell(ctx, interaction, pool, &options).await?;
+                sell(ctx, interaction, pool, slot, &options).await?;
             },
             _ => return Err(GamblingError::InvalidAmount),
         }

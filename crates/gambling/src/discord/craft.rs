@@ -24,7 +24,8 @@ impl ModuleCommand for Craft {
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.interaction.data.options();
-        Commands::craft(cx.ctx, cx.interaction, options, &cx.app.db).await?;
+        Commands::craft(cx.ctx, cx.interaction, options, &cx.app.db, cx.me.slot)
+            .await?;
         Ok(())
     }
 }

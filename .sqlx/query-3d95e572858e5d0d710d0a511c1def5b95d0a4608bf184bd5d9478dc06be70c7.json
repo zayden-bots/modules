@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO party_trivia_tiers (guild_id, slot, points, role_id)\n        VALUES ($1, $2, $3, $4)\n        ON CONFLICT (guild_id, slot, points)\n        DO UPDATE SET role_id = EXCLUDED.role_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3d95e572858e5d0d710d0a511c1def5b95d0a4608bf184bd5d9478dc06be70c7"
+}

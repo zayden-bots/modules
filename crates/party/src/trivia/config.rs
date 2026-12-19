@@ -1,4 +1,5 @@
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_app::parents::ensure_guild;
 
 use super::validate_reveal_secs;
@@ -40,7 +41,7 @@ async fn lock_guild(tx: &mut sqlx::PgConnection, guild_id: i64) -> Result<()> {
 pub async fn save(
     pool: &PgPool,
     guild_id: i64,
-    application_id: i64,
+    slot: Slot,
     settings: &TriviaSettings,
 ) -> Result<()> {
     validate_reveal_secs(settings.reveal_secs)?;
@@ -61,9 +62,9 @@ pub async fn save(
 
     let tier_roles = sqlx::query_scalar!(
         "SELECT role_id FROM party_trivia_tiers
-        WHERE guild_id = $1 AND application_id = $2",
+        WHERE guild_id = $1 AND slot = $2",
         guild_id,
-        application_id
+        slot.as_str()
     )
     .fetch_all(&mut *tx)
     .await?;
@@ -77,17 +78,17 @@ pub async fn save(
 
     sqlx::query!(
         "INSERT INTO party_settings
-            (guild_id, application_id, trivia_reveal_secs, trivia_review_channel_id,
+            (guild_id, slot, trivia_reveal_secs, trivia_review_channel_id,
             trivia_review_correct, trivia_weekly_role_id, trivia_monthly_role_id)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
-        ON CONFLICT (guild_id, application_id) DO UPDATE SET
+        ON CONFLICT (guild_id, slot) DO UPDATE SET
             trivia_reveal_secs = EXCLUDED.trivia_reveal_secs,
             trivia_review_channel_id = EXCLUDED.trivia_review_channel_id,
             trivia_review_correct = EXCLUDED.trivia_review_correct,
             trivia_weekly_role_id = EXCLUDED.trivia_weekly_role_id,
             trivia_monthly_role_id = EXCLUDED.trivia_monthly_role_id",
         guild_id,
-        application_id,
+        slot.as_str(),
         settings.reveal_secs,
         settings.review_channel_id,
         settings.review_correct,
@@ -101,17 +102,13 @@ pub async fn save(
     Ok(())
 }
 
-pub async fn tiers(
-    pool: &PgPool,
-    guild_id: i64,
-    application_id: i64,
-) -> Result<Vec<Tier>> {
+pub async fn tiers(pool: &PgPool, guild_id: i64, slot: Slot) -> Result<Vec<Tier>> {
     let rows = sqlx::query!(
         "SELECT points, role_id FROM party_trivia_tiers
-        WHERE guild_id = $1 AND application_id = $2
+        WHERE guild_id = $1 AND slot = $2
         ORDER BY points",
         guild_id,
-        application_id
+        slot.as_str()
     )
     .fetch_all(pool)
     .await?;
@@ -125,7 +122,7 @@ pub async fn tiers(
 pub async fn add_tier(
     pool: &PgPool,
     guild_id: i64,
-    application_id: i64,
+    slot: Slot,
     tier: Tier,
 ) -> Result<()> {
     if tier.points <= 0 {
@@ -143,9 +140,9 @@ pub async fn add_tier(
 
     let period_roles = sqlx::query!(
         "SELECT trivia_weekly_role_id, trivia_monthly_role_id FROM party_settings
-        WHERE guild_id = $1 AND application_id = $2",
+        WHERE guild_id = $1 AND slot = $2",
         guild_id,
-        application_id
+        slot.as_str()
     )
     .fetch_optional(&mut *tx)
     .await?;
@@ -160,9 +157,9 @@ pub async fn add_tier(
         r#"SELECT count(*) AS "count!",
             COALESCE(bool_or(points = $3), FALSE) AS "has_points!"
         FROM party_trivia_tiers
-        WHERE guild_id = $1 AND application_id = $2"#,
+        WHERE guild_id = $1 AND slot = $2"#,
         guild_id,
-        application_id,
+        slot.as_str(),
         tier.points
     )
     .fetch_one(&mut *tx)
@@ -172,12 +169,12 @@ pub async fn add_tier(
     }
 
     sqlx::query!(
-        "INSERT INTO party_trivia_tiers (guild_id, application_id, points, role_id)
+        "INSERT INTO party_trivia_tiers (guild_id, slot, points, role_id)
         VALUES ($1, $2, $3, $4)
-        ON CONFLICT (guild_id, application_id, points)
+        ON CONFLICT (guild_id, slot, points)
         DO UPDATE SET role_id = EXCLUDED.role_id",
         guild_id,
-        application_id,
+        slot.as_str(),
         tier.points,
         tier.role_id
     )
@@ -201,14 +198,14 @@ pub async fn add_tier(
 pub async fn remove_tier(
     pool: &PgPool,
     guild_id: i64,
-    application_id: i64,
+    slot: Slot,
     points: i32,
 ) -> Result<bool> {
     let result = sqlx::query!(
         "DELETE FROM party_trivia_tiers
-        WHERE guild_id = $1 AND application_id = $2 AND points = $3",
+        WHERE guild_id = $1 AND slot = $2 AND points = $3",
         guild_id,
-        application_id,
+        slot.as_str(),
         points
     )
     .execute(pool)
@@ -218,15 +215,23 @@ pub async fn remove_tier(
 
 pub async fn period_role_guilds(
     pool: &PgPool,
+    slot: Slot,
     application_id: i64,
 ) -> Result<Vec<PeriodRoles>> {
     let rows = sqlx::query!(
-        "SELECT guild_id, trivia_weekly_role_id, trivia_monthly_role_id
-        FROM party_settings
-        WHERE application_id = $1
+        "SELECT p.guild_id, p.trivia_weekly_role_id, p.trivia_monthly_role_id
+        FROM party_settings p
+        WHERE p.slot = $1
             AND (trivia_weekly_role_id IS NOT NULL
                 OR trivia_monthly_role_id IS NOT NULL)
-        ORDER BY guild_id",
+            AND serving_application(p.guild_id, $1) = $2
+            AND NOT EXISTS (
+                SELECT 1 FROM guild_slot_modules m
+                WHERE m.guild_id = p.guild_id AND m.slot = $1
+                    AND m.module = 'party' AND NOT m.enabled
+            )
+        ORDER BY p.guild_id",
+        slot.as_str(),
         application_id
     )
     .fetch_all(pool)

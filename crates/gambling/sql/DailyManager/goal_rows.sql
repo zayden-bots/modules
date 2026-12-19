@@ -7,4 +7,5 @@ SELECT
 FROM
     gambling_goals
 WHERE
-    user_id = $1
+    slot = $1
+    AND user_id = $2

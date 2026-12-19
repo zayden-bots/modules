@@ -1,11 +1,10 @@
+use contracts::levels::{level_for_total, level_up_xp};
 use jiff_sqlx::Timestamp;
 use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
 use sqlx::prelude::FromRow;
-use zayden_app::parents::{ensure_guild, ensure_user};
+use zayden_app::applications::Slot;
 use zayden_core::{as_i64, as_u64};
-
-use crate::level_up_xp;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MessageXp(i32);
@@ -73,12 +72,14 @@ pub struct LeaderboardRow {
     pub user_id: i64,
     pub xp: i32,
     pub level: i32,
+    pub total_xp: i64,
     pub message_count: i64,
 }
 
 impl LeaderboardRow {
     pub async fn guild_leaderboard(
         pool: &PgPool,
+        slot: Slot,
         guild_id: GuildId,
         page: i64,
     ) -> sqlx::Result<Vec<Self>> {
@@ -86,7 +87,11 @@ impl LeaderboardRow {
 
         sqlx::query_as!(
             Self,
-            "SELECT user_id, xp, level, message_count FROM guild_levels WHERE guild_id = $1 ORDER BY level DESC, xp DESC LIMIT 10 OFFSET $2",
+            "SELECT user_id, xp, level, total_xp, message_count FROM guild_levels
+            WHERE slot = $1 AND guild_id = $2
+            ORDER BY level DESC, xp DESC, user_id
+            LIMIT 10 OFFSET $3",
+            slot.as_str(),
             as_i64(guild_id.get()),
             offset
         )
@@ -96,17 +101,36 @@ impl LeaderboardRow {
 
     pub async fn global_leaderboard(
         pool: &PgPool,
+        slot: Slot,
         page: i64,
     ) -> sqlx::Result<Vec<Self>> {
         let offset = (page - 1) * 10;
 
-        sqlx::query_as!(
-            Self,
-            "SELECT user_id, xp, level, message_count FROM levels ORDER BY level DESC, xp DESC LIMIT 10 OFFSET $1",
+        let rows = sqlx::query!(
+            r#"SELECT user_id AS "user_id!", total_xp AS "total_xp!", message_count AS "message_count!"
+            FROM global_levels
+            WHERE slot = $1
+            ORDER BY total_xp DESC, user_id
+            LIMIT 10 OFFSET $2"#,
+            slot.as_str(),
             offset
         )
         .fetch_all(pool)
-        .await
+        .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let (level, xp) = global_progress(row.total_xp);
+                Self {
+                    user_id: row.user_id,
+                    xp,
+                    level,
+                    total_xp: row.total_xp,
+                    message_count: row.message_count,
+                }
+            })
+            .collect())
     }
 }
 
@@ -124,7 +148,7 @@ impl LevelsRow for LeaderboardRow {
     }
 
     fn total_xp(&self) -> i64 {
-        0
+        self.total_xp
     }
 
     fn message_count(&self) -> i64 {
@@ -136,6 +160,26 @@ impl LevelsRow for LeaderboardRow {
     }
 }
 
+/// Global level and the XP earned into it, from lifetime XP.
+fn global_progress(total_xp: i64) -> (i32, i32) {
+    let (level, xp) = level_for_total(total_xp);
+    (level, i32::try_from(xp).unwrap_or(i32::MAX))
+}
+
+async fn global_total(
+    pool: &PgPool,
+    slot: Slot,
+    id: UserId,
+) -> sqlx::Result<Option<i64>> {
+    sqlx::query_scalar!(
+        r#"SELECT total_xp AS "total_xp!" FROM global_levels WHERE slot = $1 AND user_id = $2"#,
+        slot.as_str(),
+        as_i64(id.get())
+    )
+    .fetch_optional(pool)
+    .await
+}
+
 #[derive(FromRow)]
 pub struct RankRow {
     pub xp: i32,
@@ -143,40 +187,48 @@ pub struct RankRow {
 }
 
 impl RankRow {
-    pub async fn get(pool: &PgPool, id: UserId) -> sqlx::Result<Option<Self>> {
-        sqlx::query_as!(
-            Self,
-            "SELECT xp, level FROM levels WHERE user_id = $1",
-            as_i64(id.get())
+    pub async fn get(
+        pool: &PgPool,
+        slot: Slot,
+        id: UserId,
+    ) -> sqlx::Result<Option<Self>> {
+        let total = global_total(pool, slot, id).await?;
+
+        Ok(total.map(|total| {
+            let (level, xp) = global_progress(total);
+            Self { xp, level }
+        }))
+    }
+
+    pub async fn user_rank(
+        pool: &PgPool,
+        slot: Slot,
+        user_id: UserId,
+    ) -> sqlx::Result<Option<i64>> {
+        sqlx::query_scalar!(
+            r#"SELECT rank AS "rank!" FROM (
+                SELECT user_id, ROW_NUMBER() OVER (ORDER BY total_xp DESC, user_id) AS rank
+                FROM global_levels
+                WHERE slot = $1
+            ) AS ranked
+            WHERE user_id = $2"#,
+            slot.as_str(),
+            as_i64(user_id.get())
         )
         .fetch_optional(pool)
         .await
     }
 
-    pub async fn user_rank(
-        pool: &PgPool,
-        user_id: UserId,
-    ) -> sqlx::Result<Option<i64>> {
-        let id = as_i64(user_id.get());
-
-        let rank = sqlx::query_scalar!(
-    "SELECT row_number FROM (SELECT user_id, ROW_NUMBER() OVER (ORDER BY level DESC, xp DESC) FROM levels) AS ranked WHERE user_id = $1",
-    id
-)
-        .fetch_optional(pool)
-        .await?;
-
-        Ok(rank.flatten())
-    }
-
     pub async fn guild_get(
         pool: &PgPool,
+        slot: Slot,
         guild_id: GuildId,
         id: UserId,
     ) -> sqlx::Result<Option<Self>> {
         sqlx::query_as!(
             Self,
-            "SELECT xp, level FROM guild_levels WHERE guild_id = $1 AND user_id = $2",
+            "SELECT xp, level FROM guild_levels WHERE slot = $1 AND guild_id = $2 AND user_id = $3",
+            slot.as_str(),
             as_i64(guild_id.get()),
             as_i64(id.get())
         )
@@ -186,18 +238,23 @@ impl RankRow {
 
     pub async fn guild_user_rank(
         pool: &PgPool,
+        slot: Slot,
         guild_id: GuildId,
         user_id: UserId,
     ) -> sqlx::Result<Option<i64>> {
-        let rank = sqlx::query_scalar!(
-    "SELECT row_number FROM (SELECT user_id, ROW_NUMBER() OVER (ORDER BY level DESC, xp DESC) FROM guild_levels WHERE guild_id = $1) AS ranked WHERE user_id = $2",
-    as_i64(guild_id.get()),
-    as_i64(user_id.get())
-)
+        sqlx::query_scalar!(
+            r#"SELECT rank AS "rank!" FROM (
+                SELECT user_id, ROW_NUMBER() OVER (ORDER BY level DESC, xp DESC, user_id) AS rank
+                FROM guild_levels
+                WHERE slot = $1 AND guild_id = $2
+            ) AS ranked
+            WHERE user_id = $3"#,
+            slot.as_str(),
+            as_i64(guild_id.get()),
+            as_i64(user_id.get())
+        )
         .fetch_optional(pool)
-        .await?;
-
-        Ok(rank.flatten())
+        .await
     }
 }
 
@@ -241,24 +298,29 @@ pub struct XpRow {
 }
 
 impl XpRow {
-    pub async fn get(pool: &PgPool, id: UserId) -> sqlx::Result<Option<Self>> {
-        sqlx::query_as!(
-            Self,
-            "SELECT xp, level, total_xp FROM levels WHERE user_id = $1",
-            as_i64(id.get())
-        )
-        .fetch_optional(pool)
-        .await
+    pub async fn get(
+        pool: &PgPool,
+        slot: Slot,
+        id: UserId,
+    ) -> sqlx::Result<Option<Self>> {
+        let total = global_total(pool, slot, id).await?;
+
+        Ok(total.map(|total_xp| {
+            let (level, xp) = global_progress(total_xp);
+            Self { xp, level, total_xp }
+        }))
     }
 
     pub async fn guild_get(
         pool: &PgPool,
+        slot: Slot,
         guild_id: GuildId,
         id: UserId,
     ) -> sqlx::Result<Option<Self>> {
         sqlx::query_as!(
             Self,
-            "SELECT xp, level, total_xp FROM guild_levels WHERE guild_id = $1 AND user_id = $2",
+            "SELECT xp, level, total_xp FROM guild_levels WHERE slot = $1 AND guild_id = $2 AND user_id = $3",
+            slot.as_str(),
             as_i64(guild_id.get()),
             as_i64(id.get())
         )
@@ -300,108 +362,6 @@ impl LevelsRow for XpRow {
 }
 
 #[derive(FromRow)]
-pub struct FullLevelRow {
-    pub user_id: i64,
-    pub xp: i32,
-    pub level: i32,
-    pub total_xp: i64,
-    pub message_count: i64,
-    pub last_xp: Timestamp,
-}
-
-impl FullLevelRow {
-    pub async fn accrue_message(
-        pool: &PgPool,
-        id: UserId,
-        xp: MessageXp,
-    ) -> sqlx::Result<Option<i32>> {
-        let user_id = as_i64(id.get());
-
-        let mut tx = pool.begin().await?;
-
-        ensure_user(&mut *tx, user_id, "PLACEHOLDER").await?;
-
-        let accrued = sqlx::query!(
-            "INSERT INTO levels (user_id, xp, total_xp, level, message_count, last_xp)
-            VALUES ($1, $2, $2, 0, 1, now())
-            ON CONFLICT (user_id) DO UPDATE
-            SET xp = levels.xp + $2,
-                total_xp = levels.total_xp + $2,
-                message_count = levels.message_count + 1,
-                last_xp = now()
-            WHERE levels.last_xp <= now() - interval '1 minute'
-            RETURNING xp, level;",
-            user_id,
-            xp.amount(),
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
-
-        let Some(accrued) = accrued else {
-            tx.rollback().await?;
-            return Ok(None);
-        };
-
-        let Some(level_up) = LevelUp::check(accrued.xp, accrued.level) else {
-            tx.commit().await?;
-            return Ok(None);
-        };
-
-        let new_level = sqlx::query_scalar!(
-            "UPDATE levels
-            SET xp = xp - $2, level = level + 1
-            WHERE user_id = $1 AND level = $3 AND xp >= $2
-            RETURNING level;",
-            user_id,
-            level_up.threshold,
-            level_up.from_level,
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
-
-        tx.commit().await?;
-
-        Ok(new_level)
-    }
-
-    pub async fn get(pool: &PgPool, id: UserId) -> sqlx::Result<Option<Self>> {
-        sqlx::query_as!(
-            Self,
-            r#"SELECT user_id, xp, level, total_xp, message_count, last_xp as "last_xp: jiff_sqlx::Timestamp" FROM levels WHERE user_id = $1"#,
-            as_i64(id.get())
-        )
-        .fetch_optional(pool)
-        .await
-    }
-}
-
-impl LevelsRow for FullLevelRow {
-    fn user_id(&self) -> UserId {
-        UserId::new(as_u64(self.user_id))
-    }
-
-    fn xp(&self) -> i32 {
-        self.xp
-    }
-
-    fn level(&self) -> i32 {
-        self.level
-    }
-
-    fn total_xp(&self) -> i64 {
-        self.total_xp
-    }
-
-    fn message_count(&self) -> i64 {
-        self.message_count
-    }
-
-    fn last_xp(&self) -> jiff::Timestamp {
-        self.last_xp.to_jiff()
-    }
-}
-
-#[derive(FromRow)]
 pub struct GuildLevelRow {
     pub guild_id: i64,
     pub user_id: i64,
@@ -413,74 +373,16 @@ pub struct GuildLevelRow {
 }
 
 impl GuildLevelRow {
-    pub async fn accrue_message(
-        pool: &PgPool,
-        guild_id: GuildId,
-        id: UserId,
-        xp: MessageXp,
-    ) -> sqlx::Result<Option<i32>> {
-        let guild_id = as_i64(guild_id.get());
-        let user_id = as_i64(id.get());
-
-        let mut tx = pool.begin().await?;
-
-        ensure_guild(&mut *tx, guild_id).await?;
-
-        ensure_user(&mut *tx, user_id, "PLACEHOLDER").await?;
-
-        let accrued = sqlx::query!(
-            "INSERT INTO guild_levels (guild_id, user_id, xp, total_xp, level, message_count, last_xp)
-            VALUES ($1, $2, $3::int, $3::int, 0, 1, now())
-            ON CONFLICT (guild_id, user_id) DO UPDATE
-            SET xp = guild_levels.xp + $3::int,
-                total_xp = guild_levels.total_xp + $3::int,
-                message_count = guild_levels.message_count + 1,
-                last_xp = now()
-            WHERE guild_levels.last_xp <= now() - interval '1 minute'
-            RETURNING xp, level;",
-            guild_id,
-            user_id,
-            xp.amount(),
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
-
-        let Some(accrued) = accrued else {
-            tx.rollback().await?;
-            return Ok(None);
-        };
-
-        let Some(level_up) = LevelUp::check(accrued.xp, accrued.level) else {
-            tx.commit().await?;
-            return Ok(None);
-        };
-
-        let new_level = sqlx::query_scalar!(
-            "UPDATE guild_levels
-            SET xp = xp - $3, level = level + 1
-            WHERE guild_id = $1 AND user_id = $2 AND level = $4 AND xp >= $3
-            RETURNING level;",
-            guild_id,
-            user_id,
-            level_up.threshold,
-            level_up.from_level,
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
-
-        tx.commit().await?;
-
-        Ok(new_level)
-    }
-
     pub async fn get(
         pool: &PgPool,
+        slot: Slot,
         guild_id: GuildId,
         id: UserId,
     ) -> sqlx::Result<Option<Self>> {
         sqlx::query_as!(
             Self,
-            r#"SELECT guild_id, user_id, xp, level, total_xp, message_count, last_xp as "last_xp: jiff_sqlx::Timestamp" FROM guild_levels WHERE guild_id = $1 AND user_id = $2"#,
+            r#"SELECT guild_id, user_id, xp, level, total_xp, message_count, last_xp as "last_xp: jiff_sqlx::Timestamp" FROM guild_levels WHERE slot = $1 AND guild_id = $2 AND user_id = $3"#,
+            slot.as_str(),
             as_i64(guild_id.get()),
             as_i64(id.get())
         )

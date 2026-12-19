@@ -1,6 +1,7 @@
 use jiff_sqlx::{Timestamp, ToSqlx};
 use serenity::all::UserId;
 use sqlx::{FromRow, PgPool};
+use zayden_app::applications::Slot;
 use zayden_app::parents::ensure_user;
 
 use crate::GoldStarError;
@@ -27,6 +28,7 @@ impl GoldStarRow {
 
     pub async fn get_row(
         pool: &PgPool,
+        slot: Slot,
         user_id: impl Into<i64> + Send,
     ) -> sqlx::Result<Option<Self>> {
         let user_id = user_id.into();
@@ -39,7 +41,8 @@ impl GoldStarRow {
                 received_stars,
                 last_free_star AS "last_free_star: Timestamp"
                FROM gold_stars
-               WHERE id = $1"#,
+               WHERE slot = $1 AND id = $2"#,
+            slot.as_str(),
             user_id
         )
         .fetch_optional(pool)
@@ -48,6 +51,7 @@ impl GoldStarRow {
 
     pub async fn give_star(
         pool: &PgPool,
+        slot: Slot,
         author_id: UserId,
         author_name: &str,
         target_id: UserId,
@@ -61,8 +65,9 @@ impl GoldStarRow {
         ensure_user(&mut *tx, author_id, author_name).await?;
 
         sqlx::query!(
-            "INSERT INTO gold_stars (id, last_free_star) VALUES ($1, to_timestamp(0)) \
-             ON CONFLICT (id) DO NOTHING",
+            "INSERT INTO gold_stars (slot, id, last_free_star) VALUES ($1, $2, to_timestamp(0)) \
+             ON CONFLICT (slot, id) DO NOTHING",
+            slot.as_str(),
             author_id
         )
         .execute(&mut *tx)
@@ -74,8 +79,9 @@ impl GoldStarRow {
                 (last_free_star + INTERVAL '24 hours') <= now() AS "free_star!",
                 EXTRACT(EPOCH FROM last_free_star + INTERVAL '24 hours')::bigint AS "next_free_star!"
                FROM gold_stars
-               WHERE id = $1
+               WHERE slot = $1 AND id = $2
                FOR UPDATE"#,
+            slot.as_str(),
             author_id
         )
         .fetch_one(&mut *tx)
@@ -88,7 +94,8 @@ impl GoldStarRow {
         if author.free_star {
             sqlx::query!(
                 "UPDATE gold_stars SET given_stars = given_stars + 1, last_free_star = now() \
-                 WHERE id = $1",
+                 WHERE slot = $1 AND id = $2",
+                slot.as_str(),
                 author_id
             )
             .execute(&mut *tx)
@@ -96,7 +103,8 @@ impl GoldStarRow {
         } else {
             let debit = sqlx::query!(
                 "UPDATE gold_stars SET number_of_stars = number_of_stars - 1, given_stars = given_stars + 1 \
-                 WHERE id = $1 AND number_of_stars >= 1",
+                 WHERE slot = $1 AND id = $2 AND number_of_stars >= 1",
+                slot.as_str(),
                 author_id
             )
             .execute(&mut *tx)
@@ -110,12 +118,13 @@ impl GoldStarRow {
         ensure_user(&mut *tx, target_id, target_name).await?;
 
         let target = sqlx::query!(
-            r#"INSERT INTO gold_stars (id, number_of_stars, received_stars, last_free_star)
-               VALUES ($1, 1, 1, to_timestamp(0))
-               ON CONFLICT (id) DO UPDATE SET
+            r#"INSERT INTO gold_stars (slot, id, number_of_stars, received_stars, last_free_star)
+               VALUES ($1, $2, 1, 1, to_timestamp(0))
+               ON CONFLICT (slot, id) DO UPDATE SET
                    number_of_stars = gold_stars.number_of_stars + 1,
                    received_stars = gold_stars.received_stars + 1
                RETURNING number_of_stars"#,
+            slot.as_str(),
             target_id
         )
         .fetch_one(&mut *tx)
