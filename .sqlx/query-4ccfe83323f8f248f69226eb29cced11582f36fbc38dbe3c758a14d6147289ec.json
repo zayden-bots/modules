@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO punishments\n            (slot, guild_id, user_id, issuer_id, kind, reason, due_at)\n        VALUES ($1, $2, $3, $4, 'lines', $5, $6)\n        ON CONFLICT (slot, guild_id, user_id) WHERE status = 'active' DO NOTHING\n        RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "punishments",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4ccfe83323f8f248f69226eb29cced11582f36fbc38dbe3c758a14d6147289ec"
+}

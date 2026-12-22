@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO punishment_settings AS s (guild_id, slot, channel_id, role_id)\n        VALUES ($1, $2, $3, $4)\n        ON CONFLICT (guild_id, slot) DO UPDATE SET\n            channel_id = COALESCE(EXCLUDED.channel_id, s.channel_id),\n            role_id = COALESCE(EXCLUDED.role_id, s.role_id)\n        RETURNING channel_id, role_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "punishment_settings",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "punishment_settings",
+            "name": "role_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "154af499191ed6d481bff290787a5269283d2c185c3939ffa03e916c25d2d0f5"
+}

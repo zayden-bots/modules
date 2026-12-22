@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE punishments SET\n            status = 'cancelled',\n            ended_at = now(),\n            report_at = CASE WHEN $2::boolean THEN now() END\n        WHERE id = $1 AND status = 'active'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "03bbe3dacd727667f7d9cf1a49453aa0d17e9a2c764eca368b9e4f252d8fcdd0"
+}

@@ -1,0 +1,138 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            p.id,\n            p.user_id,\n            p.issuer_id,\n            p.reason,\n            p.thread_id,\n            p.card_message_id,\n            p.due_at AS \"due_at: jiff_sqlx::Timestamp\",\n            l.line,\n            l.target,\n            l.done\n        FROM punishments p\n        JOIN punishment_lines l ON l.punishment_id = p.id\n        WHERE p.guild_id = $1 AND p.slot = $2 AND p.user_id = $3\n            AND p.status = 'active'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "punishments",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "punishments",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "issuer_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "punishments",
+            "name": "issuer_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "punishments",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "thread_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "punishments",
+            "name": "thread_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "card_message_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "punishments",
+            "name": "card_message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "due_at: jiff_sqlx::Timestamp",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "punishments",
+            "name": "due_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "line",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "punishment_lines",
+            "name": "line"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "target",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "punishment_lines",
+            "name": "target"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "done",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "punishment_lines",
+            "name": "done"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e5e41d8c333fa46f5bdc39ec4e1605d9ceec975f18974edc6db4df1bb6e682f6"
+}

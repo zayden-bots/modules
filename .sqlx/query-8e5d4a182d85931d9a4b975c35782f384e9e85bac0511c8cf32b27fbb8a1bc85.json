@@ -1,0 +1,139 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH claimed AS (\n            UPDATE punishments SET report_at = now() + interval '5 minutes'\n            WHERE id IN (\n                SELECT p.id FROM punishments p\n                WHERE p.report_at <= now()\n                    AND p.slot = $1\n                    AND serving_application(p.guild_id, $1) = $2\n                    AND ($3::bigint IS NULL OR p.id = $3)\n                ORDER BY p.report_at\n                LIMIT $4\n                FOR UPDATE SKIP LOCKED\n            )\n            RETURNING id, guild_id, user_id, issuer_id, thread_id, status, ended_at\n        )\n        SELECT\n            c.id AS \"id!\",\n            c.guild_id AS \"guild_id!\",\n            c.user_id AS \"user_id!\",\n            c.issuer_id AS \"issuer_id!\",\n            c.thread_id,\n            c.status AS \"status!\",\n            c.ended_at AS \"ended_at!: jiff_sqlx::Timestamp\",\n            l.target,\n            l.done,\n            l.pasted\n        FROM claimed c\n        JOIN punishment_lines l ON l.punishment_id = c.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "punishments",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "guild_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "punishments",
+            "name": "guild_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "punishments",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "issuer_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "punishments",
+            "name": "issuer_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "thread_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "punishments",
+            "name": "thread_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "status!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "punishments",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "ended_at!: jiff_sqlx::Timestamp",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "punishments",
+            "name": "ended_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "target",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "punishment_lines",
+            "name": "target"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "done",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "punishment_lines",
+            "name": "done"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "pasted",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "punishment_lines",
+            "name": "pasted"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "8e5d4a182d85931d9a4b975c35782f384e9e85bac0511c8cf32b27fbb8a1bc85"
+}

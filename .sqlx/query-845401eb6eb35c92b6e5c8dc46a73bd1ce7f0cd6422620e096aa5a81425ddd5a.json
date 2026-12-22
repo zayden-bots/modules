@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE punishments SET\n            status = 'cancelled',\n            ended_at = now(),\n            report_at = now(),\n            thread_id = NULL\n        WHERE thread_id = $1 AND status = 'active'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "845401eb6eb35c92b6e5c8dc46a73bd1ce7f0cd6422620e096aa5a81425ddd5a"
+}

@@ -21,8 +21,8 @@ Crates: `accounts`, `ai`, `arcade`, `contracts`, `counting`, `deadlock`,
 `destiny2`, `discover`, `family`, `gambling`, `gold-star`, `greetings`,
 `honeypot`, `hosting`, `jellyfin`, `leaderboard`, `levels`, `lfg`, `llamad2`,
 `marathon`, `misc`, `moderation`, `music`, `palworld`, `party`, `patreon`,
-`reaction-roles`, `suggestions`, `temp-voice`, `ticket`, `verify`, `watch`,
-`youtube`.
+`punishment`, `reaction-roles`, `suggestions`, `temp-voice`, `ticket`, `verify`,
+`watch`, `youtube`.
 
 `contracts` holds what modules share: umbrella commands, leaderboards, level-ups
 and the wallet. Any crate may depend on it. The other module-to-module

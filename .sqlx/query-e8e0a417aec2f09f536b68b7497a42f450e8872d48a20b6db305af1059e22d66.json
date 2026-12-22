@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE punishments p SET\n            status = 'missed', ended_at = now(), report_at = now()\n        WHERE p.status = 'active'\n            AND p.due_at <= now()\n            AND p.slot = $1\n            AND serving_application(p.guild_id, $1) = $2\n            AND NOT EXISTS (\n                SELECT 1 FROM guild_slot_modules m\n                WHERE m.guild_id = p.guild_id AND m.slot = $1\n                    AND m.module = 'punishment' AND NOT m.enabled\n            )\n        RETURNING p.guild_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guild_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "punishments",
+            "name": "guild_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e8e0a417aec2f09f536b68b7497a42f450e8872d48a20b6db305af1059e22d66"
+}

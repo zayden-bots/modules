@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE punishment_lines SET\n                    done = done + 1,\n                    pasted = pasted + $2,\n                    last_message_id = $3\n                WHERE punishment_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4a4e38fdf2bd867fdc5180024d2568b51c39e54dc693f79e026fc1ebff4c9564"
+}

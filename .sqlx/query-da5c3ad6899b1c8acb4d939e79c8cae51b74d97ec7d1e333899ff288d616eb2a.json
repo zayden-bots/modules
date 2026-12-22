@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE punishments SET\n                status = 'completed', ended_at = now(), report_at = now()\n            WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "da5c3ad6899b1c8acb4d939e79c8cae51b74d97ec7d1e333899ff288d616eb2a"
+}
