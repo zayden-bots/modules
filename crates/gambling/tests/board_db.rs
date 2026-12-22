@@ -52,7 +52,7 @@ async fn insert_wallets(
     pool: &PgPool,
     slot: Slot,
     users: &[i64],
-    value: impl Fn(&str, i64) -> i64,
+    value: fn(&str, i64) -> i64,
 ) -> sqlx::Result<()> {
     let column = |choice| users.iter().map(|user| value(choice, *user)).collect();
     let coins: Vec<i64> = column("coins");

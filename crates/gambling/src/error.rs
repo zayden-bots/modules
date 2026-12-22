@@ -1,8 +1,8 @@
 use std::borrow::Cow;
 
 use jiff::Timestamp;
+use zayden_core::FormatNum;
 use zayden_core::error::{HandlerError, Respond};
-use zayden_core::{CoreError as ZaydenError, FormatNum};
 
 use crate::ShopCurrency;
 
@@ -10,11 +10,8 @@ pub type Result<T> = std::result::Result<T, GamblingError>;
 
 #[derive(Debug)]
 pub enum GamblingError {
-    Overflow(i64),
-    MessageConflict,
     Internal(String),
 
-    PremiumRequired,
     InsufficientFunds { required: i64, currency: ShopCurrency },
     MinimumBetAmount(i64),
     MaximumBetAmount(i64),
@@ -48,14 +45,7 @@ impl GamblingError {
 impl std::fmt::Display for GamblingError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Overflow(max) => {
-                write!(f, "Overflow Error: Please enter a maximum of `{max}`")
-            },
-            Self::MessageConflict => ZaydenError::MessageConflict.fmt(f),
             Self::Internal(msg) => write!(f, "Internal error: {msg}"),
-            Self::PremiumRequired => {
-                write!(f, "Sorry, only supporters can use this option")
-            },
             Self::InsufficientFunds { required, currency } => write!(
                 f,
                 "You do not have enough to make this.\nYou need the following resource: {} {currency:?}",
@@ -125,10 +115,7 @@ impl std::error::Error for GamblingError {
         match self {
             Self::Serenity(e) => Some(e),
             Self::Sqlx(e) => Some(e),
-            Self::Overflow(_)
-            | Self::Internal(_)
-            | Self::MessageConflict
-            | Self::PremiumRequired
+            Self::Internal(_)
             | Self::InsufficientFunds { .. }
             | Self::MinimumBetAmount(_)
             | Self::MaximumBetAmount(_)
@@ -156,10 +143,7 @@ impl Respond for GamblingError {
     fn user_message(&self) -> Option<Cow<'_, str>> {
         match self {
             Self::Serenity(_) | Self::Sqlx(_) | Self::Internal(_) => None,
-            Self::Overflow(_)
-            | Self::MessageConflict
-            | Self::PremiumRequired
-            | Self::InsufficientFunds { .. }
+            Self::InsufficientFunds { .. }
             | Self::MinimumBetAmount(_)
             | Self::MaximumBetAmount(_)
             | Self::MaximumSendAmount(_)
@@ -211,10 +195,7 @@ impl From<GamblingError> for HandlerError {
         match e {
             GamblingError::Sqlx(e) => Self::Database(e),
             GamblingError::Serenity(e) => Self::Discord(e),
-            e @ (GamblingError::Overflow(_)
-            | GamblingError::MessageConflict
-            | GamblingError::Internal(_)
-            | GamblingError::PremiumRequired
+            e @ (GamblingError::Internal(_)
             | GamblingError::InsufficientFunds { .. }
             | GamblingError::MinimumBetAmount(_)
             | GamblingError::MaximumBetAmount(_)

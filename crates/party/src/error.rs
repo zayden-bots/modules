@@ -32,8 +32,6 @@ pub enum RoundError {
     AlreadyPaid,
     #[error("That isn't a valid choice.")]
     InvalidChoice,
-    #[error("Reveal the answer first.")]
-    NotRevealed,
     #[error("You wrote this question, so you can't answer it.")]
     HostCannotAnswer,
 }
