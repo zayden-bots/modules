@@ -16,8 +16,6 @@ zayden-core = { workspace = true }
 contracts = { workspace = true }
 
 async-trait = { workspace = true }
-jiff = { workspace = true, features = ["std"] }
-jiff-sqlx = { workspace = true }
 moka = { workspace = true, features = ["future"] }
 rand = { workspace = true, features = ["thread_rng"] }
 serenity = { workspace = true, features = ["collector"] }

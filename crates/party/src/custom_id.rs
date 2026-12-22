@@ -2,7 +2,6 @@ use std::fmt;
 use std::str::FromStr;
 
 use crate::error::PartyError;
-use crate::trivia::Period;
 
 pub const PREFIX: &str = "party:";
 
@@ -46,7 +45,6 @@ pub enum PartyId {
     TriviaReveal { round: i64 },
     TriviaNext { round: i64 },
     TriviaMark { round: i64, user: i64, correct: bool },
-    TriviaBoard { period: Period, page: u32 },
     TriviaAnswerModal { round: i64 },
     TriviaAddModal,
     SpinAgain,
@@ -100,9 +98,6 @@ impl fmt::Display for PartyId {
                     user.cast_unsigned()
                 )
             },
-            Self::TriviaBoard { period, page } => {
-                write!(f, "party:triviaboard:{}:{page}", period.as_str())
-            },
             Self::TriviaAnswerModal { round } => {
                 write!(f, "party:trivia:{:016x}:answer", round.cast_unsigned())
             },
@@ -118,13 +113,6 @@ fn parse_round(s: &str) -> Option<u64> {
     let valid =
         s.len() == 16 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     if valid { u64::from_str_radix(s, 16).ok() } else { None }
-}
-
-fn parse_decimal<T: FromStr>(s: &str) -> Option<T> {
-    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    s.parse().ok()
 }
 
 fn parse_parts(parts: &[&str]) -> Option<PartyId> {
@@ -175,10 +163,6 @@ fn parse_parts(parts: &[&str]) -> Option<PartyId> {
                 choice: choice.parse().ok()?,
             })
         },
-        ["party", "triviaboard", period, page] => Some(PartyId::TriviaBoard {
-            period: period.parse().ok()?,
-            page: parse_decimal(page)?,
-        }),
         ["party", "triviaadd"] => Some(PartyId::TriviaAddModal),
         ["party", "spin", "again"] => Some(PartyId::SpinAgain),
         ["party", "f", round] => {

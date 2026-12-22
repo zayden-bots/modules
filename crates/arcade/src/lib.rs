@@ -5,7 +5,6 @@ mod discord;
 pub mod error;
 pub mod game;
 pub mod hangman;
-pub mod leaderboard;
 pub mod pie;
 pub mod scores;
 pub mod scramble;

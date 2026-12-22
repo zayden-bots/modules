@@ -1,24 +1,12 @@
 use std::sync::Arc;
 
-use serenity::all::{
-    Colour,
-    CreateComponent,
-    CreateEmbed,
-    CreateEmbedFooter,
-    GuildId,
-    Http,
-    UserId,
-};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
-use zayden_core::paginate::{Nav, PAGE_SIZE, Window, nav_row};
+use zayden_core::paginate::{PAGE_SIZE, Window};
 
-use crate::custom_id::{CountingId, LbNav};
 use crate::error::Result;
 use crate::leaderboard::{Board, MAX_PAGE, Period};
 use crate::state::CountingState;
-
-const NAME_CHARS: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlobalStatus {
@@ -65,12 +53,6 @@ pub struct GlobalRow {
 pub struct GlobalPage {
     pub rows: Vec<GlobalRow>,
     pub has_next: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum NameKey {
-    Guild(i64),
-    User(i64),
 }
 
 pub async fn global_page(
@@ -289,133 +271,6 @@ pub async fn listed_subset(
     Ok(listed)
 }
 
-#[must_use]
-pub fn display_safe(raw: &str) -> String {
-    let cleaned: String = raw.chars().filter(|c| !c.is_control()).collect();
-    let trimmed = cleaned.trim();
-    if trimmed.is_empty() {
-        return "Unknown".to_owned();
-    }
-    let mut chars = trimmed.chars();
-    let mut text: String = chars.by_ref().take(NAME_CHARS).collect();
-    if chars.next().is_some() {
-        text.push('…');
-    }
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '\\' | '*' | '_' | '~' | '`' | '|' | '>' | '<' | '#' | '[' | ']'
-            | '(' | ')' | '-' => {
-                out.push('\\');
-                out.push(c);
-            },
-            '@' => out.push_str("@\u{200B}"),
-            c => out.push(c),
-        }
-    }
-    out
-}
-
-async fn fetch_name(http: &Http, key: NameKey) -> Option<String> {
-    match key {
-        NameKey::Guild(id) => {
-            let id = u64::try_from(id).ok().filter(|id| *id != 0)?;
-            match http.get_guild(GuildId::new(id)).await {
-                Ok(guild) => Some(guild.name.to_string()),
-                Err(error) => {
-                    tracing::debug!(?error, id, "global board guild lookup failed");
-                    None
-                },
-            }
-        },
-        NameKey::User(id) => {
-            let id = u64::try_from(id).ok().filter(|id| *id != 0)?;
-            match http.get_user(UserId::new(id)).await {
-                Ok(user) => Some(
-                    user.global_name
-                        .as_ref()
-                        .map_or_else(|| user.name.to_string(), ToString::to_string),
-                ),
-                Err(error) => {
-                    tracing::debug!(?error, id, "global board user lookup failed");
-                    None
-                },
-            }
-        },
-    }
-}
-
-pub(crate) async fn label(
-    state: &CountingState,
-    http: &Http,
-    key: NameKey,
-) -> Arc<str> {
-    if let Some(name) = state.names.get(&key).await {
-        return name;
-    }
-    let name = fetch_name(http, key).await.map_or_else(
-        || match key {
-            NameKey::Guild(_) => "Unknown server".to_owned(),
-            NameKey::User(_) => "Unknown user".to_owned(),
-        },
-        |raw| display_safe(&raw),
-    );
-    let name: Arc<str> = Arc::from(name);
-    state.names.insert(key, Arc::clone(&name)).await;
-    name
-}
-
-pub fn render_global(
-    board: Board,
-    period: Period,
-    page_no: u32,
-    lines: &[(String, i64, bool)],
-    has_next: bool,
-) -> (CreateEmbed<'static>, Vec<CreateComponent<'static>>) {
-    let suffix = match period {
-        Period::All => "",
-        Period::Month => " · This month",
-    };
-    let first = u64::from(page_no.saturating_sub(1)) * u64::from(PAGE_SIZE);
-    let body = lines
-        .iter()
-        .zip(first + 1..)
-        .map(|((label, value, live), position)| {
-            let place = match position {
-                1 => "🥇".to_owned(),
-                2 => "🥈".to_owned(),
-                3 => "🥉".to_owned(),
-                n => format!("#{n}"),
-            };
-            let live = if board == Board::High && *live { " (live)" } else { "" };
-            format!("{place} {label} — {value}{live}")
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    let description =
-        if body.is_empty() { "No ranked counts yet.".to_owned() } else { body };
-
-    let embed = CreateEmbed::new()
-        .title(format!("🌍 {} · Global{suffix}", board.label()))
-        .description(description)
-        .footer(CreateEmbedFooter::new(format!(
-            "Page {page_no} · Solo and no-fail runs are not ranked"
-        )))
-        .colour(Colour::TEAL);
-
-    let id = |page, nav| CountingId::GlobalLeaderboard { board, period, page, nav };
-    let prev = id(page_no.saturating_sub(1).max(1), LbNav::Prev);
-    let next = id(page_no.saturating_add(1).min(MAX_PAGE), LbNav::Next);
-    let nav = Nav {
-        prev: prev.to_string(),
-        me: None,
-        next: next.to_string(),
-        page: page_no,
-        has_next,
-    };
-    (embed, vec![CreateComponent::ActionRow(nav_row(nav))])
-}
-
 async fn cached_page(
     state: &CountingState,
     pool: &PgPool,
@@ -454,28 +309,4 @@ pub(crate) async fn listed_page(
         page.rows.retain(|row| listed.contains(&row.id));
     }
     Ok(page)
-}
-
-pub(crate) async fn view(
-    state: &CountingState,
-    http: &Http,
-    pool: &PgPool,
-    slot: Slot,
-    board: Board,
-    period: Period,
-    page: u32,
-) -> Result<(CreateEmbed<'static>, Vec<CreateComponent<'static>>)> {
-    let page = page.clamp(1, MAX_PAGE);
-    let data = listed_page(state, pool, slot, board, period, page).await?;
-    let mut lines = Vec::with_capacity(data.rows.len());
-    for row in &data.rows {
-        let key = if board == Board::Users {
-            NameKey::User(row.id)
-        } else {
-            NameKey::Guild(row.guild_id)
-        };
-        let name = label(state, http, key).await;
-        lines.push((name.to_string(), row.value, row.live));
-    }
-    Ok(render_global(board, period, page, &lines, data.has_next))
 }

@@ -240,9 +240,6 @@ pub(crate) async fn run_component(
         PartyId::TriviaMark { round, user, correct } => {
             trivia::reveal::mark(state, cx, round, user, correct).await
         },
-        PartyId::TriviaBoard { period, page } => {
-            trivia::board::page(state, cx, period, page).await
-        },
         PartyId::SpinAgain => spin::again(state, cx).await,
         PartyId::PressF { round } => press_f::pay(state, cx, round).await,
         PartyId::EmoteReport => emote::report_button(state, cx).await,
@@ -274,7 +271,6 @@ pub(crate) async fn run_modal(state: &PartyState, cx: &ModalCtx<'_>) -> Result<(
         | PartyId::TriviaReveal { .. }
         | PartyId::TriviaNext { .. }
         | PartyId::TriviaMark { .. }
-        | PartyId::TriviaBoard { .. }
         | PartyId::SpinAgain
         | PartyId::PressF { .. }
         | PartyId::EmoteReport => Err(PartyError::InvalidCustomId(

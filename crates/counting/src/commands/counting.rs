@@ -14,7 +14,6 @@ use serenity::all::{
 use zayden_app::entitlement::{Feature, Tier};
 use zayden_core::capability::Scope as CapScope;
 use zayden_core::{
-    ComponentCtx,
     InvocationCtx,
     SubCommandOptions,
     as_i64,
@@ -23,7 +22,6 @@ use zayden_core::{
     optional_option,
     parse_options,
     reply,
-    update,
 };
 
 use super::{guild_id, subcommand};
@@ -36,8 +34,7 @@ use crate::engine::{
     format_saves,
 };
 use crate::error::{CountingError, Result};
-use crate::global::{self, GlobalStatus};
-use crate::leaderboard::{self, Board, Period, Scope};
+use crate::global::GlobalStatus;
 use crate::state::CountingState;
 use crate::store::{self, ChannelRow};
 use crate::{automation_store, saves, stats};
@@ -497,41 +494,4 @@ pub(super) async fn run(
         _ => return Err(CountingError::MissingOption("subcommand")),
     };
     reply(&cx.ctx.http, cx.interaction, embed, Vec::new()).await
-}
-
-pub(super) async fn leaderboard_component(
-    cx: &ComponentCtx<'_>,
-    board: Board,
-    period: Period,
-    channel_id: u64,
-    page: u32,
-) -> Result<()> {
-    let guild = guild_id(cx.interaction.guild_id)?;
-    let scope = Scope {
-        guild_id: guild,
-        channel_id: (channel_id != 0).then(|| as_i64(channel_id)),
-    };
-    let data = leaderboard::page(&cx.app.db, board, scope, period, page).await?;
-    let (embed, components) = leaderboard::render(board, scope, period, page, &data);
-    update(&cx.ctx.http, cx.interaction, embed, components).await
-}
-
-pub(super) async fn global_leaderboard_component(
-    state: &CountingState,
-    cx: &ComponentCtx<'_>,
-    board: Board,
-    period: Period,
-    page: u32,
-) -> Result<()> {
-    let (embed, components) = global::view(
-        state,
-        &cx.ctx.http,
-        &cx.app.db,
-        cx.me.slot,
-        board,
-        period,
-        page,
-    )
-    .await?;
-    update(&cx.ctx.http, cx.interaction, embed, components).await
 }

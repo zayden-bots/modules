@@ -12,7 +12,7 @@ use sqlx::PgPool;
 use zayden_app::applications::Slot;
 use zayden_core::parse_options;
 
-use crate::{LevelsRow, Result, XpRow};
+use crate::{Result, XpRow};
 
 pub struct Xp;
 
@@ -55,9 +55,7 @@ impl Xp {
             .title(format!("{scope_label} XP"))
             .description(format!(
                 "Current XP: {}\nLevel: {}\nTotal XP: {}",
-                row.xp(),
-                row.level(),
-                row.total_xp()
+                row.xp, row.level, row.total_xp
             ));
 
         interaction

@@ -32,7 +32,6 @@ mod gift;
 mod goals;
 mod higher_lower;
 mod inventory;
-mod leaderboard;
 mod lotto;
 mod mine;
 mod prestige;
@@ -53,7 +52,6 @@ use gift::Gift;
 use goals::Goals;
 use higher_lower::HigherLower;
 use inventory::Inventory;
-use leaderboard::Leaderboard;
 use lotto::Lotto;
 use mine::Mine;
 use prestige::Prestige;
@@ -135,7 +133,6 @@ impl Module for GamblingModule {
             .add_command(Shop)
             .add_component(Blackjack)?
             .add_component(HigherLower)?
-            .add_component(Leaderboard)?
             .add_component(Prestige)?
             .add_component(Shop)?
             .add_component(TicTacToe)?;

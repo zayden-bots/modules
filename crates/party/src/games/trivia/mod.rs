@@ -1,6 +1,5 @@
 pub(crate) mod answer;
 pub(crate) mod backfill;
-pub(crate) mod board;
 pub(crate) mod config;
 mod modal;
 pub(crate) mod play;

@@ -1,13 +1,9 @@
 use std::fmt;
 use std::str::FromStr;
 
-use zayden_core::paginate;
-
 use crate::error::ArcadeError;
-use crate::game::Game;
 use crate::hangman::ALL_LETTERS;
 use crate::pie::PieKind;
-use crate::scores::MAX_PAGE;
 
 pub const PREFIX: &str = "arcade:";
 
@@ -36,27 +32,9 @@ pub struct HangmanGame {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LbNav {
-    Prev,
-    Next,
-    Me,
-}
-
-impl LbNav {
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::Prev => "p",
-            Self::Next => "n",
-            Self::Me => "m",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArcadeId {
     Pie { kind: PieKind, spawned: i64 },
     Hangman { game: HangmanGame, action: HangmanAction },
-    Leaderboard { game: Game, global: bool, page: u32, nav: LbNav },
 }
 
 impl fmt::Display for ArcadeId {
@@ -72,13 +50,6 @@ impl fmt::Display for ArcadeId {
                 game.word,
                 game.guessed,
                 action.as_str()
-            ),
-            Self::Leaderboard { game, global, page, nav } => write!(
-                f,
-                "arcade:lb:{}:{}:{page}:{}",
-                game.as_str(),
-                if global { "w" } else { "g" },
-                nav.as_str()
             ),
         }
     }
@@ -118,26 +89,6 @@ fn parse_parts(parts: &[&str]) -> Option<ArcadeId> {
                     guessed,
                 },
                 action,
-            })
-        },
-        [
-            "arcade",
-            "lb",
-            game,
-            scope @ ("g" | "w"),
-            page,
-            nav @ ("p" | "n" | "m"),
-        ] => {
-            let nav = match *nav {
-                "p" => LbNav::Prev,
-                "n" => LbNav::Next,
-                _ => LbNav::Me,
-            };
-            Some(ArcadeId::Leaderboard {
-                game: Game::parse(game)?,
-                global: *scope == "w",
-                page: paginate::parse_page(page, MAX_PAGE)?,
-                nav,
             })
         },
         _ => None,

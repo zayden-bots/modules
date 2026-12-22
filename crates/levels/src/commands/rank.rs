@@ -12,7 +12,7 @@ use sqlx::PgPool;
 use zayden_app::applications::Slot;
 use zayden_core::parse_options;
 
-use crate::{LevelsRow, RankRow, Result, level_up_xp};
+use crate::{RankRow, Result, level_up_xp};
 
 pub struct Rank;
 
@@ -58,13 +58,13 @@ impl Rank {
             },
         };
 
-        let level = row.level();
+        let level = row.level;
         let xp_for_next_level = level_up_xp(level);
 
         let user_rank =
             user_rank.map_or_else(|| String::from("N/A"), |rank| format!("{rank}"));
 
-        let xp = row.xp();
+        let xp = row.xp;
 
         let embed = CreateEmbed::new()
             .title(format!("{scope_label} XP stats for {}", user.name))

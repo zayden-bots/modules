@@ -1,5 +1,4 @@
-use arcade::Game;
-use arcade::custom_id::{ArcadeId, HangmanAction, HangmanGame, LbNav};
+use arcade::custom_id::{ArcadeId, HangmanAction, HangmanGame};
 use arcade::hangman::ALL_LETTERS;
 use arcade::pie::PieKind;
 
@@ -37,19 +36,6 @@ fn hangman_round_trips() {
 }
 
 #[test]
-fn leaderboard_round_trips() {
-    for game in Game::ALL {
-        for global in [false, true] {
-            for nav in [LbNav::Prev, LbNav::Next, LbNav::Me] {
-                for page in [1, 2, 10_000] {
-                    round_trip(ArcadeId::Leaderboard { game, global, page, nav });
-                }
-            }
-        }
-    }
-}
-
-#[test]
 fn rejects_malformed_ids() {
     rejects("");
     rejects("party:pie:a:0000000000000001");
@@ -69,15 +55,6 @@ fn rejects_malformed_ids() {
     rejects(&format!("arcade:hm:{player}:000A:0000000:a"));
     rejects(&format!("arcade:hm:{player}:0001:4000000:a"));
     rejects(&format!("arcade:hm:{player}:0001:7ffffff:a"));
-
-    rejects("arcade:lb:pie:g:0:n");
-    rejects("arcade:lb:pie:g:10001:n");
-    rejects("arcade:lb:pie:g:01:n");
-    rejects("arcade:lb:pie:g:1x:n");
-    rejects("arcade:lb:chess:g:1:n");
-    rejects("arcade:lb:pie:x:1:n");
-    rejects("arcade:lb:pie:g:1:x");
-    rejects("arcade:lb:pie:g:1");
 }
 
 #[test]
@@ -86,5 +63,10 @@ fn valid_edge_ids_parse() {
     assert!(
         format!("arcade:hm:{player}:0001:3ffffff:q").parse::<ArcadeId>().is_ok()
     );
-    assert!("arcade:lb:scramble:w:10000:m".parse::<ArcadeId>().is_ok());
+}
+
+#[test]
+fn old_leaderboard_buttons_are_gone() {
+    rejects("arcade:lb:pie:g:1:n");
+    rejects("arcade:lb:scramble:w:10000:m");
 }

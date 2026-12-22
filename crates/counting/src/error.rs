@@ -56,8 +56,6 @@ pub enum CountingError {
     NotManager,
     #[error("missing command option {0}")]
     MissingOption(&'static str),
-    #[error("invalid component id {0:?}")]
-    InvalidCustomId(String),
     #[error("That channel isn't a counting channel.")]
     NotCountingChannel,
     #[error(
@@ -183,8 +181,7 @@ impl Respond for CountingError {
             | Self::Contract(_)
             | Self::MathRender(_)
             | Self::Graphics(_)
-            | Self::MissingOption(_)
-            | Self::InvalidCustomId(_) => None,
+            | Self::MissingOption(_) => None,
             Self::GuildOnly
             | Self::NotManager
             | Self::NotCountingChannel

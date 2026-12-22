@@ -1,7 +1,7 @@
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
 use zayden_app::parents::ensure_guild;
-use zayden_core::paginate::{self, PAGE_SIZE, Window};
+use zayden_core::paginate::{PAGE_SIZE, Window};
 
 use crate::error::Result;
 use crate::game::Game;
@@ -103,9 +103,4 @@ pub async fn rank(
     .fetch_optional(pool)
     .await?;
     Ok(position)
-}
-
-#[must_use]
-pub fn page_of_rank(rank: i64) -> u32 {
-    paginate::page_of_rank(rank.max(1).unsigned_abs(), PAGE_SIZE).clamp(1, MAX_PAGE)
 }

@@ -63,3 +63,11 @@ fn assembled_command_fits_discords_limits() {
     assert_eq!(commands.len(), 1);
     assert_eq!(check_limits(&commands), Ok(()));
 }
+
+#[test]
+fn old_leaderboard_buttons_are_gone() {
+    let parts = parts().unwrap();
+    for id in ["levels_previous", "levels_user", "levels_next"] {
+        assert!(parts.components.lookup(id).is_none(), "{id}");
+    }
+}

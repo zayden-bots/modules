@@ -1,7 +1,5 @@
-pub mod leaderboard;
 pub mod shop;
 
-pub use leaderboard::{LeaderboardManager, LeaderboardRow};
 pub use shop::{
     MineCommit,
     PurchaseCommit,

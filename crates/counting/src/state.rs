@@ -9,7 +9,7 @@ use zayden_app::applications::Slot;
 
 use crate::automation_store::AutomationCache;
 use crate::filter::FilterCache;
-use crate::global::{GlobalPage, NameKey};
+use crate::global::GlobalPage;
 use crate::leaderboard::{Board, Period};
 use crate::settings::ConfigCache;
 use crate::tasks::{SYNC_DELAY_SECS, TOPIC_DELAY_SECS};
@@ -31,7 +31,6 @@ pub struct CountingState {
     pub(crate) sync_locks: Cache<i64, Arc<Mutex<()>>>,
     pub global_pages:
         moka::future::Cache<(Slot, Board, Period, u32), Arc<GlobalPage>>,
-    pub names: moka::future::Cache<NameKey, Arc<str>>,
 }
 
 const fn secs(value: i64) -> Duration {
@@ -88,10 +87,6 @@ impl CountingState {
             global_pages: moka::future::Cache::builder()
                 .max_capacity(512)
                 .time_to_live(Duration::from_mins(5))
-                .build(),
-            names: moka::future::Cache::builder()
-                .max_capacity(20_000)
-                .time_to_live(Duration::from_mins(60))
                 .build(),
         }
     }

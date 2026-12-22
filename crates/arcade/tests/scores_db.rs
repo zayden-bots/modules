@@ -1,5 +1,5 @@
 use arcade::Game;
-use arcade::scores::{self, ScoreRow, page_of_rank};
+use arcade::scores::{self, ScoreRow};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
 
@@ -99,16 +99,6 @@ async fn rank_and_unranked(pool: PgPool) {
         scores::rank(&pool, Slot::Zayden, Game::Pie, Some(1), 1).await.unwrap(),
         None
     );
-}
-
-#[test]
-fn page_of_rank_clamps() {
-    assert_eq!(page_of_rank(-5), 1);
-    assert_eq!(page_of_rank(1), 1);
-    assert_eq!(page_of_rank(10), 1);
-    assert_eq!(page_of_rank(11), 2);
-    assert_eq!(page_of_rank(25), 3);
-    assert_eq!(page_of_rank(i64::MAX), 10_000);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]

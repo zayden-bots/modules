@@ -8,15 +8,12 @@ use zayden_app::tasks::Task;
 use zayden_core::{
     CapabilityBuilder,
     CommandMetadata,
-    ComponentCtx,
     EventCtx,
     EventKind,
     HandlerError,
-    IdMatch,
     InvocationCtx,
     Module,
     ModuleCommand,
-    ModuleComponent,
     OverlapError,
     RegistryBuilder,
     Screen,
@@ -29,7 +26,7 @@ use crate::commands::{self, Command};
 use crate::error::Result;
 use crate::state::CountingState;
 use crate::tasks::{self, FAIL_ROLE_EXPIRE, FailRolePayload, SYNC, TOPIC};
-use crate::{custom_id, events, screen, settings, sync, topic};
+use crate::{events, screen, settings, sync, topic};
 
 pub struct CountingModule {
     state: Arc<CountingState>,
@@ -98,7 +95,6 @@ impl Module for CountingModule {
                 state: Arc::clone(&self.state),
             });
         }
-        b.add_component(CountingComponent { state: Arc::clone(&self.state) })?;
         Ok(())
     }
 
@@ -214,24 +210,5 @@ impl ModuleCommand for CountingCommand {
         commands::run_command(self.command, &self.state, cx)
             .await
             .map_err(HandlerError::from)
-    }
-}
-
-struct CountingComponent {
-    state: Arc<CountingState>,
-}
-
-#[async_trait]
-impl ModuleComponent for CountingComponent {
-    fn id_match(&self) -> IdMatch {
-        IdMatch::Prefix(Cow::Borrowed(custom_id::PREFIX))
-    }
-
-    fn module(&self) -> Option<&'static str> {
-        Some("counting")
-    }
-
-    async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
-        commands::run_component(&self.state, cx).await.map_err(HandlerError::from)
     }
 }

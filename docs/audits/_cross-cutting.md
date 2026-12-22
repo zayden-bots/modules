@@ -444,10 +444,10 @@ commands and data-dense displays would be better served by the website.
     the owner's ruling — the client's emoji picker beats a web text field. The
     reaction event handler stays in-bot. See
     [reaction-roles.md #3](reaction-roles.md).
-  - `gambling` — `leaderboard`, `profile`/stats → dashboard read views. Keep all
-    games/economy actions in-bot.
-  - `levels` — `leaderboard`, `rank` → dashboard read views. Keep the message-XP
-    accrual in-bot.
+  - `gambling` — `leaderboard` **done**; `profile`/stats → dashboard read views.
+    Keep all games/economy actions in-bot.
+  - `levels` — `leaderboard` **done**; `rank` → dashboard read views. Keep the
+    message-XP accrual in-bot.
   - `destiny2` — tier-list + loadout **browsing** → dashboard read views (loadout
     *editing* already moved). Keep autocomplete/`refresh` in-bot.
   - `palworld` — breed-plan / Paldex **display** → dashboard read views. Keep

@@ -1,5 +1,4 @@
-use levels::{LeaderboardScope, LevelsCustomId, LevelsError, level_up_xp};
-use zayden_core::Respond;
+use levels::level_up_xp;
 
 #[test]
 fn level_up_xp_matches_curve() {
@@ -19,58 +18,4 @@ fn level_up_xp_is_strictly_increasing() {
             "curve must be strictly increasing at level {level}"
         );
     }
-}
-
-#[test]
-fn custom_id_round_trips() {
-    for id in [LevelsCustomId::Previous, LevelsCustomId::User, LevelsCustomId::Next]
-    {
-        assert_eq!(id.as_str().parse::<LevelsCustomId>().unwrap(), id);
-    }
-}
-
-#[test]
-fn custom_id_as_str_is_namespaced() {
-    assert_eq!(LevelsCustomId::Previous.as_str(), "levels_previous");
-    assert_eq!(LevelsCustomId::User.as_str(), "levels_user");
-    assert_eq!(LevelsCustomId::Next.as_str(), "levels_next");
-}
-
-#[test]
-fn custom_id_rejects_unknown() {
-    let err = "levels_bogus".parse::<LevelsCustomId>().unwrap_err();
-    let LevelsError::Internal(msg) = err else {
-        panic!("expected Internal error, got {err:?}");
-    };
-    assert!(msg.contains("levels_bogus"), "message was: {msg}");
-}
-
-#[test]
-fn leaderboard_scope_footer_tag_round_trips() {
-    for scope in [LeaderboardScope::Guild, LeaderboardScope::Global] {
-        assert_eq!(
-            LeaderboardScope::from_footer_tag(scope.footer_tag()),
-            scope,
-            "footer tag must round-trip so the pager recovers the right scope"
-        );
-    }
-}
-
-#[test]
-fn leaderboard_scope_unknown_footer_defaults_to_guild() {
-    // Legacy leaderboards (pre-scope) carried a footer without a scope tag; the
-    // pager must treat those as the server board, never silently as global.
-    assert_eq!(
-        LeaderboardScope::from_footer_tag("nonsense"),
-        LeaderboardScope::Guild
-    );
-}
-
-#[test]
-fn only_an_unranked_user_gets_a_message() {
-    assert_eq!(
-        LevelsError::NotRanked.user_message().as_deref(),
-        Some("You're not on this board yet.")
-    );
-    assert_eq!(LevelsError::Internal("x".to_owned()).user_message(), None);
 }

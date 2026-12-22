@@ -1,5 +1,4 @@
 use party::custom_id::{PartyId, TodPick};
-use party::trivia::Period;
 
 fn all(round: u64) -> Vec<PartyId> {
     vec![
@@ -32,9 +31,6 @@ fn trivia(round: i64) -> Vec<PartyId> {
         PartyId::TriviaNext { round },
         PartyId::TriviaMark { round, user: round, correct: true },
         PartyId::TriviaMark { round, user: i64::MAX, correct: false },
-        PartyId::TriviaBoard { period: Period::All, page: 0 },
-        PartyId::TriviaBoard { period: Period::Week, page: 7 },
-        PartyId::TriviaBoard { period: Period::Month, page: 1000 },
         PartyId::TriviaAnswerModal { round },
         PartyId::TriviaAddModal,
     ]
@@ -81,10 +77,6 @@ fn exact_strings() {
         "party:trivia:000000001234abcd:mark:0000000000000001:i"
     );
     assert_eq!(
-        PartyId::TriviaBoard { period: Period::Week, page: 2 }.to_string(),
-        "party:triviaboard:week:2"
-    );
-    assert_eq!(
         PartyId::TriviaAnswerModal { round: r }.to_string(),
         "party:trivia:000000001234abcd:answer"
     );
@@ -108,9 +100,6 @@ fn rejects_malformed() {
         format!("party:trivia:{r}:mark:{r}:x"),
         format!("party:trivia:{r}:mark:{r}"),
         format!("party:trivia:{r}:mark:0000:c"),
-        "party:triviaboard:year:0".to_owned(),
-        "party:triviaboard:all:-1".to_owned(),
-        "party:triviaboard:all:".to_owned(),
         "party:triviacustom:+30".to_owned(),
         "party:triviacustom:x".to_owned(),
         "party:triviaadd:1".to_owned(),
@@ -121,6 +110,13 @@ fn rejects_malformed() {
         "party:unknown:next".to_owned(),
     ];
     for input in bad {
+        assert!(input.parse::<PartyId>().is_err(), "{input}");
+    }
+}
+
+#[test]
+fn old_leaderboard_buttons_are_gone() {
+    for input in ["party:triviaboard:week:2", "party:triviaboard:all:0"] {
         assert!(input.parse::<PartyId>().is_err(), "{input}");
     }
 }

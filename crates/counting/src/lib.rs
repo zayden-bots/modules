@@ -3,7 +3,6 @@ pub mod automation;
 pub mod automation_store;
 mod board;
 mod commands;
-pub mod custom_id;
 mod discord;
 mod effects;
 pub mod engine;

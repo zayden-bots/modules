@@ -1,4 +1,3 @@
-mod arcade;
 mod config;
 mod hangman;
 mod scramble;
@@ -108,9 +107,6 @@ pub(crate) async fn run_component(
         ArcadeId::Pie { kind, spawned } => catch_pie(state, cx, kind, spawned).await,
         ArcadeId::Hangman { game, action } => {
             hangman::component(state, cx, game, action).await
-        },
-        ArcadeId::Leaderboard { game, global, page, nav } => {
-            arcade::leaderboard_component(cx, game, global, page, nav).await
         },
     }
 }

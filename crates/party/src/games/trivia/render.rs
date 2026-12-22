@@ -1,13 +1,11 @@
-use serenity::all::{ButtonStyle, CreateComponent, CreateEmbed, CreateEmbedFooter};
-use zayden_core::paginate::{Nav, nav_row};
+use serenity::all::{ButtonStyle, CreateComponent, CreateEmbed};
 use zayden_core::{as_u64, button, button_row, escape_markdown, mentions};
 
 use crate::custom_id::PartyId;
 use crate::games::base_embed;
 use crate::prompt::Trivia;
 use crate::state::PartyState;
-use crate::trivia::leaderboard::Page;
-use crate::trivia::{Answer, Period, Round, Verdict};
+use crate::trivia::{Answer, Round, Verdict};
 
 pub(crate) type Rendered = (CreateEmbed<'static>, Vec<CreateComponent<'static>>);
 
@@ -166,39 +164,6 @@ fn accepted_text(round: &Round, accepted: &[String]) -> String {
         .map(|answer| shown(round, answer))
         .collect::<Vec<_>>()
         .join(" / ")
-}
-
-pub(crate) fn render_board(
-    state: &PartyState,
-    period: Period,
-    page_no: u32,
-    page: &Page,
-) -> Rendered {
-    let lines = page
-        .entries
-        .iter()
-        .map(|entry| {
-            format!("**#{}** <@{}> — {}", entry.rank, entry.user_id, entry.points)
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    let lines = if lines.is_empty() { "No points yet.".to_owned() } else { lines };
-
-    let embed = base_embed(
-        state,
-        &format!("{} · {}", state.voice.trivia_title, period.label()),
-    )
-    .description(description(&lines))
-    .footer(CreateEmbedFooter::new(format!("Page {}", page_no + 1)));
-    let nav = nav_row(Nav {
-        prev: PartyId::TriviaBoard { period, page: page_no.saturating_sub(1) }
-            .to_string(),
-        me: None,
-        next: PartyId::TriviaBoard { period, page: page_no + 1 }.to_string(),
-        page: page_no + 1,
-        has_next: page.has_next,
-    });
-    (embed, vec![CreateComponent::ActionRow(nav)])
 }
 
 fn review_embed(round: &Round, sample: &str) -> CreateEmbed<'static> {

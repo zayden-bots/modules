@@ -1,10 +1,9 @@
 use contracts::levels::{level_for_total, level_up_xp};
-use jiff_sqlx::Timestamp;
 use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
 use sqlx::prelude::FromRow;
 use zayden_app::applications::Slot;
-use zayden_core::{as_i64, as_u64};
+use zayden_core::as_i64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MessageXp(i32);
@@ -51,20 +50,6 @@ impl LevelUp {
     pub const fn new_level(self) -> i32 {
         self.from_level + 1
     }
-}
-
-pub trait LevelsRow {
-    fn user_id(&self) -> UserId;
-
-    fn xp(&self) -> i32;
-
-    fn level(&self) -> i32;
-
-    fn total_xp(&self) -> i64;
-
-    fn message_count(&self) -> i64;
-
-    fn last_xp(&self) -> jiff::Timestamp;
 }
 
 #[derive(FromRow)]
@@ -135,32 +120,6 @@ impl LeaderboardRow {
                 }
             })
             .collect())
-    }
-}
-
-impl LevelsRow for LeaderboardRow {
-    fn user_id(&self) -> UserId {
-        UserId::new(as_u64(self.user_id))
-    }
-
-    fn xp(&self) -> i32 {
-        self.xp
-    }
-
-    fn level(&self) -> i32 {
-        self.level
-    }
-
-    fn total_xp(&self) -> i64 {
-        self.total_xp
-    }
-
-    fn message_count(&self) -> i64 {
-        self.message_count
-    }
-
-    fn last_xp(&self) -> jiff::Timestamp {
-        jiff::Timestamp::UNIX_EPOCH
     }
 }
 
@@ -268,32 +227,6 @@ impl Default for RankRow {
     }
 }
 
-impl LevelsRow for RankRow {
-    fn user_id(&self) -> UserId {
-        UserId::default()
-    }
-
-    fn xp(&self) -> i32 {
-        self.xp
-    }
-
-    fn level(&self) -> i32 {
-        self.level
-    }
-
-    fn total_xp(&self) -> i64 {
-        0
-    }
-
-    fn message_count(&self) -> i64 {
-        0
-    }
-
-    fn last_xp(&self) -> jiff::Timestamp {
-        jiff::Timestamp::UNIX_EPOCH
-    }
-}
-
 #[derive(FromRow)]
 pub struct XpRow {
     pub xp: i32,
@@ -336,87 +269,5 @@ impl XpRow {
 impl Default for XpRow {
     fn default() -> Self {
         Self { xp: 0, level: 1, total_xp: 0 }
-    }
-}
-
-impl LevelsRow for XpRow {
-    fn user_id(&self) -> UserId {
-        UserId::default()
-    }
-
-    fn xp(&self) -> i32 {
-        self.xp
-    }
-
-    fn level(&self) -> i32 {
-        self.level
-    }
-
-    fn total_xp(&self) -> i64 {
-        self.total_xp
-    }
-
-    fn message_count(&self) -> i64 {
-        0
-    }
-
-    fn last_xp(&self) -> jiff::Timestamp {
-        jiff::Timestamp::UNIX_EPOCH
-    }
-}
-
-#[derive(FromRow)]
-pub struct GuildLevelRow {
-    pub guild_id: i64,
-    pub user_id: i64,
-    pub xp: i32,
-    pub level: i32,
-    pub total_xp: i64,
-    pub message_count: i64,
-    pub last_xp: Timestamp,
-}
-
-impl GuildLevelRow {
-    pub async fn get(
-        pool: &PgPool,
-        slot: Slot,
-        guild_id: GuildId,
-        id: UserId,
-    ) -> sqlx::Result<Option<Self>> {
-        sqlx::query_as!(
-            Self,
-            r#"SELECT guild_id, user_id, xp, level, total_xp, message_count, last_xp as "last_xp: jiff_sqlx::Timestamp" FROM guild_levels WHERE slot = $1 AND guild_id = $2 AND user_id = $3"#,
-            slot.as_str(),
-            as_i64(guild_id.get()),
-            as_i64(id.get())
-        )
-        .fetch_optional(pool)
-        .await
-    }
-}
-
-impl LevelsRow for GuildLevelRow {
-    fn user_id(&self) -> UserId {
-        UserId::new(as_u64(self.user_id))
-    }
-
-    fn xp(&self) -> i32 {
-        self.xp
-    }
-
-    fn level(&self) -> i32 {
-        self.level
-    }
-
-    fn total_xp(&self) -> i64 {
-        self.total_xp
-    }
-
-    fn message_count(&self) -> i64 {
-        self.message_count
-    }
-
-    fn last_xp(&self) -> jiff::Timestamp {
-        self.last_xp.to_jiff()
     }
 }

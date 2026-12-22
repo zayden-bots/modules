@@ -3169,8 +3169,6 @@ version = "1.0.0"
 dependencies = [
  "async-trait",
  "contracts",
- "jiff 1.1.1",
- "jiff-sqlx",
  "moka",
  "rand 0.10.5",
  "schema",

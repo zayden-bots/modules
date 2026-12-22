@@ -156,11 +156,10 @@ fn assembled_commands_fit_discords_limits() {
 }
 
 #[test]
-fn old_leaderboard_buttons_still_resolve() {
+fn old_leaderboard_buttons_are_gone() {
     let parts = parts().unwrap();
     for id in ["leaderboard_previous", "leaderboard_user", "leaderboard_next"] {
-        let component = parts.components.lookup(id).unwrap();
-        assert_eq!(component.module(), Some("gambling"), "{id}");
+        assert!(parts.components.lookup(id).is_none(), "{id}");
     }
 }
 

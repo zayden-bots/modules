@@ -63,15 +63,14 @@ one reserved shop-item const, and the dashboard read-view direction.
   `cast_sign_loss` on stamina points at a domain-type opportunity (an unsigned
   stamina type) rather than a cast suppression.
 
-### 6. Leaderboard / profile are better as dashboard read-views  ·  #8  ·  low
-- **Status:** `open`
-- **Where:** `src/commands/leaderboard.rs`, `src/commands/profile.rs` (+ their
-  `components/*` pagers).
-- **What:** Data-dense, paged displays that a Discord embed renders poorly
-  (button pagination, field limits).
-- **Why it matters:** A web leaderboard/profile page is a strictly better view and
-  offloads the pager-component complexity.
-- **Suggested fix:** Add read-only dashboard views; **keep all games/economy
+### 6. Profile is better as a dashboard read-view  ·  #8  ·  low
+- **Status:** `open` (the leaderboard half is done: `/top` and the dashboard
+  Leaderboards page replaced it)
+- **Where:** `src/commands/profile.rs`.
+- **What:** A data-dense display that a Discord embed renders poorly (field
+  limits).
+- **Why it matters:** A web profile page is a strictly better view.
+- **Suggested fix:** Add a read-only dashboard view; **keep all games/economy
   actions in-bot** (they are live interactions). Lower priority than
   de-duplicating config writes. See [CC-8](_cross-cutting.md#cc-8).
 

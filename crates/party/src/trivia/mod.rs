@@ -183,15 +183,6 @@ impl Period {
     }
 
     #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::All => "All time",
-            Self::Week => "This week",
-            Self::Month => "This month",
-        }
-    }
-
-    #[must_use]
     pub fn current_start(self, now: Timestamp) -> Option<Timestamp> {
         let today = utc_date(now);
         match self {

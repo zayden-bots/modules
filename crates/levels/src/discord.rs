@@ -1,4 +1,3 @@
-use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,14 +13,11 @@ use zayden_app::config::GuildSettings;
 use zayden_core::{
     CapabilityBuilder,
     CommandFragment,
-    ComponentCtx,
     EventCtx,
     EventKind,
     HandlerError,
-    IdMatch,
     InvocationCtx,
     Module,
-    ModuleComponent,
     OverlapError,
     RegistryBuilder,
     Umbrella,
@@ -134,7 +130,7 @@ impl Module for LevelsModule {
     }
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
-        b.add_component(Levels)?.add_fragment(Rank)?.add_fragment(Xp)?;
+        b.add_fragment(Rank)?.add_fragment(Xp)?;
         Ok(())
     }
 
@@ -161,30 +157,6 @@ impl Module for LevelsModule {
             return Ok(());
         }
         crate::message_create(new_message, &cx.app.db, &cx.caps, cx.me.slot).await?;
-        Ok(())
-    }
-}
-
-struct Levels;
-
-#[async_trait]
-impl ModuleComponent for Levels {
-    fn id_match(&self) -> IdMatch {
-        IdMatch::Prefix(Cow::Borrowed("levels"))
-    }
-
-    fn module(&self) -> Option<&'static str> {
-        Some("levels")
-    }
-
-    async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
-        crate::Levels::run_components(
-            cx.ctx,
-            cx.interaction,
-            &cx.app.db,
-            cx.me.slot,
-        )
-        .await?;
         Ok(())
     }
 }

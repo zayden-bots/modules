@@ -1,8 +1,6 @@
-use serenity::all::{Colour, CreateComponent, CreateEmbed, CreateEmbedFooter};
 use sqlx::PgPool;
-use zayden_core::paginate::{Nav, PAGE_SIZE, Window, nav_row};
+use zayden_core::paginate::{PAGE_SIZE, Window};
 
-use crate::custom_id::{CountingId, LbNav};
 use crate::error::Result;
 
 pub const MAX_PAGE: u32 = contracts::board::MAX_PAGE;
@@ -44,27 +42,6 @@ impl Board {
     pub const ALL: [Self; 4] = [Self::Users, Self::Current, Self::High, Self::Total];
 
     #[must_use]
-    pub const fn code(self) -> char {
-        match self {
-            Self::Users => 'u',
-            Self::Current => 'c',
-            Self::High => 'h',
-            Self::Total => 't',
-        }
-    }
-
-    #[must_use]
-    pub const fn from_code(c: char) -> Option<Self> {
-        match c {
-            'u' => Some(Self::Users),
-            'c' => Some(Self::Current),
-            'h' => Some(Self::High),
-            't' => Some(Self::Total),
-            _ => None,
-        }
-    }
-
-    #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
             Self::Users => "Top counters",
@@ -87,25 +64,6 @@ impl Board {
     #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|board| board.as_str() == s)
-    }
-}
-
-impl Period {
-    #[must_use]
-    pub const fn code(self) -> char {
-        match self {
-            Self::All => 'a',
-            Self::Month => 'm',
-        }
-    }
-
-    #[must_use]
-    pub const fn from_code(c: char) -> Option<Self> {
-        match c {
-            'a' => Some(Self::All),
-            'm' => Some(Self::Month),
-            _ => None,
-        }
     }
 }
 
@@ -293,49 +251,4 @@ pub(crate) fn line(board: Board, position: u64, row: &Row) -> String {
     };
     let live = if board == Board::High && row.live { " (live)" } else { "" };
     format!("{place} {subject} — {}{live}", row.value)
-}
-
-pub fn render(
-    board: Board,
-    scope: Scope,
-    period: Period,
-    page_no: u32,
-    page: &Page,
-) -> (CreateEmbed<'static>, Vec<CreateComponent<'static>>) {
-    let place =
-        if scope.channel_id.is_some() { "This channel" } else { "This server" };
-    let suffix = match period {
-        Period::All => "",
-        Period::Month => " · This month",
-    };
-    let first = u64::from(page_no.saturating_sub(1)) * u64::from(PAGE_SIZE);
-    let lines = page
-        .rows
-        .iter()
-        .zip(first + 1..)
-        .map(|(row, position)| line(board, position, row))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let description =
-        if lines.is_empty() { "No counts yet.".to_owned() } else { lines };
-
-    let embed = CreateEmbed::new()
-        .title(format!("🔢 {} · {place}{suffix}", board.label()))
-        .description(description)
-        .footer(CreateEmbedFooter::new(format!("Page {page_no}")))
-        .colour(Colour::TEAL);
-
-    let channel_id = scope.channel_id.map_or(0, |id| u64::try_from(id).unwrap_or(0));
-    let id =
-        |page, nav| CountingId::Leaderboard { board, period, channel_id, page, nav };
-    let prev = id(page_no.saturating_sub(1).max(1), LbNav::Prev);
-    let next = id(page_no.saturating_add(1).min(MAX_PAGE), LbNav::Next);
-    let nav = Nav {
-        prev: prev.to_string(),
-        me: None,
-        next: next.to_string(),
-        page: page_no,
-        has_next: page.has_next,
-    };
-    (embed, vec![CreateComponent::ActionRow(nav_row(nav))])
 }

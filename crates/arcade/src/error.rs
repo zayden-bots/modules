@@ -41,8 +41,6 @@ pub enum ArcadeError {
     TooManyPieChannels,
     #[error("Pie chance must be a whole number from 0 to 100.")]
     InvalidRate,
-    #[error("You're not on this leaderboard yet.")]
-    NotRanked,
 }
 
 impl Respond for ArcadeError {
@@ -59,8 +57,7 @@ impl Respond for ArcadeError {
             | Self::ScrambleRunning
             | Self::PieTaken
             | Self::TooManyPieChannels
-            | Self::InvalidRate
-            | Self::NotRanked => Some(Cow::Owned(self.to_string())),
+            | Self::InvalidRate => Some(Cow::Owned(self.to_string())),
             Self::Database(_)
             | Self::Discord(_)
             | Self::Json(_)

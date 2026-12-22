@@ -168,5 +168,3 @@ pub fn tomorrow(now: Option<Timestamp>) -> Result<i64> {
 
     Ok(ts)
 }
-
-pub struct Leaderboard;

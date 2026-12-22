@@ -6,7 +6,6 @@ use std::time::Duration;
 use serenity::all::{CreateCommand, GuildId, ResolvedOption, ResolvedValue};
 use zayden_core::{
     CommandMetadata,
-    ComponentCtx,
     Cooldown,
     CooldownScope,
     InvocationCtx,
@@ -14,7 +13,6 @@ use zayden_core::{
     as_i64,
 };
 
-use crate::custom_id::CountingId;
 use crate::error::{CountingError, Result};
 use crate::state::CountingState;
 
@@ -63,23 +61,6 @@ pub(crate) async fn run_command(
     match cmd {
         Command::Counting => counting::run(state, cx).await,
         Command::Config => config::run(state, cx).await,
-    }
-}
-
-pub(crate) async fn run_component(
-    state: &CountingState,
-    cx: &ComponentCtx<'_>,
-) -> Result<()> {
-    let id: CountingId = cx.interaction.data.custom_id.parse()?;
-    match id {
-        CountingId::GlobalLeaderboard { board, period, page, .. } => {
-            counting::global_leaderboard_component(state, cx, board, period, page)
-                .await
-        },
-        CountingId::Leaderboard { board, period, channel_id, page, .. } => {
-            counting::leaderboard_component(cx, board, period, channel_id, page)
-                .await
-        },
     }
 }
 

@@ -1,7 +1,6 @@
 pub mod blackjack;
 pub mod custom_id;
 pub mod higherlower;
-pub mod leaderboard;
 pub mod shop;
 pub mod tictactoe;
 

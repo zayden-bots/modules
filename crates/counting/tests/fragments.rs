@@ -55,3 +55,11 @@ fn counting_keeps_every_subcommand_but_the_leaderboard() {
         Some(Cooldown::new(Duration::from_secs(3), CooldownScope::GuildUser))
     );
 }
+
+#[test]
+fn old_leaderboard_buttons_are_gone() {
+    let parts = parts().unwrap();
+    for id in ["counting:lb:u:a:0000000000000000:1:n", "counting:glb:u:a:1:n"] {
+        assert!(parts.components.lookup(id).is_none(), "{id}");
+    }
+}
