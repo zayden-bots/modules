@@ -1,7 +1,7 @@
 use jiff::{SignedDuration, Timestamp};
 use rand::RngExt;
-use serenity::all::{Colour, CreateCommand, CreateEmbed};
-use zayden_core::{InvocationCtx, after_now, guild_command, reply};
+use serenity::all::{Colour, CommandOptionType, CreateCommandOption, CreateEmbed};
+use zayden_core::{InvocationCtx, after_now, reply};
 
 use crate::error::{ArcadeError, Result};
 use crate::scramble::{ROUND_SECS, scramble_with, spaced};
@@ -9,8 +9,12 @@ use crate::state::{ArcadeState, ScrambleRound};
 use crate::tasks::{self, SCRAMBLE_CLOSE, ScramblePayload};
 use crate::words;
 
-pub(super) fn definition() -> CreateCommand<'static> {
-    guild_command("scramble", "Start a word scramble in this channel.")
+pub(super) fn definition() -> CreateCommandOption<'static> {
+    CreateCommandOption::new(
+        CommandOptionType::SubCommand,
+        "scramble",
+        "Start a word scramble in this channel.",
+    )
 }
 
 fn pick() -> Option<(String, String)> {

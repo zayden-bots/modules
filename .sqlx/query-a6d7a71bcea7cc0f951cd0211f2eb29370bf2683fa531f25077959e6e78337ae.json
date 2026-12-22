@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rank AS \"rank!\" FROM (\n                SELECT user_id, ROW_NUMBER() OVER (ORDER BY total_xp DESC, user_id) AS rank\n                FROM global_levels\n                WHERE slot = $1 AND total_xp > 0\n            ) AS ranked\n            WHERE user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rank!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a6d7a71bcea7cc0f951cd0211f2eb29370bf2683fa531f25077959e6e78337ae"
+}

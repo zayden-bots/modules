@@ -1,0 +1,350 @@
+use contracts::board::MAX_PAGE;
+use contracts::{
+    BoardDef,
+    BoardPeriod,
+    BoardProvider,
+    BoardQuery,
+    ContractError,
+    Entry,
+    Place,
+    ScopeKind,
+    Subject,
+    Unit,
+};
+use gambling::shop::{EGGPLANT, LOTTO_TICKET};
+use gambling::{GamblingBoards, members};
+use serenity::all::{GenericChannelId, GuildId, UserId};
+use sqlx::PgPool;
+use zayden_app::applications::Slot;
+
+const HOME: GuildId = GuildId::new(1);
+const AWAY: GuildId = GuildId::new(2);
+const EMPTY: GuildId = GuildId::new(3);
+const USERS: i64 = 60;
+
+const fn query(board: &'static BoardDef, place: Place, page: u32) -> BoardQuery {
+    BoardQuery { slot: Slot::Zayden, board, place, period: BoardPeriod::All, page }
+}
+
+/// Small moduli give every board ties and users at zero.
+fn seeded(choice: &str, user: i64) -> i64 {
+    match choice {
+        "coins" => user % 7 * 100,
+        "gems" => user % 5,
+        "eggplants" => user % 4,
+        "lottotickets" => user % 6,
+        "higherlower" => user % 9,
+        "weekly_higherlower" => user % 3,
+        _ => 0,
+    }
+}
+
+fn belongs(place: Place, user: i64) -> bool {
+    match place {
+        Place::Server(HOME) => user % 2 == 0,
+        Place::Server(AWAY) => user % 5 == 1,
+        Place::Global => true,
+        Place::Server(_) | Place::Channel { .. } => false,
+    }
+}
+
+async fn insert_wallets(
+    pool: &PgPool,
+    slot: Slot,
+    users: &[i64],
+    value: impl Fn(&str, i64) -> i64,
+) -> sqlx::Result<()> {
+    let column = |choice| users.iter().map(|user| value(choice, *user)).collect();
+    let coins: Vec<i64> = column("coins");
+    let gems: Vec<i64> = column("gems");
+    let eggplants: Vec<i64> = column("eggplants");
+    let tickets: Vec<i64> = column("lottotickets");
+    let best: Vec<i64> = column("higherlower");
+    let weekly: Vec<i64> = column("weekly_higherlower");
+
+    sqlx::query!(
+        "INSERT INTO users (id, username) SELECT id, 'tester' FROM UNNEST($1::bigint[]) id
+        ON CONFLICT DO NOTHING",
+        users
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO gambling (slot, user_id, coins, gems)
+        SELECT $1, * FROM UNNEST($2::bigint[], $3::bigint[], $4::bigint[])",
+        slot.as_str(),
+        users,
+        &coins,
+        &gems
+    )
+    .execute(pool)
+    .await?;
+    for (item, quantities) in [(EGGPLANT.id, eggplants), (LOTTO_TICKET.id, tickets)]
+    {
+        sqlx::query!(
+            "INSERT INTO gambling_inventory (slot, item_id, user_id, quantity)
+            SELECT $1, $2, * FROM UNNEST($3::bigint[], $4::bigint[])",
+            slot.as_str(),
+            item,
+            users,
+            &quantities
+        )
+        .execute(pool)
+        .await?;
+    }
+    sqlx::query!(
+        "INSERT INTO gambling_stats
+            (slot, user_id, higher_or_lower_score, weekly_higher_or_lower_score)
+        SELECT $1, * FROM UNNEST($2::bigint[], $3::bigint[], $4::bigint[])",
+        slot.as_str(),
+        users,
+        &best,
+        &weekly
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Inserted in reverse, so only the tie-break can put lower ids first.
+async fn seed(pool: &PgPool) -> sqlx::Result<()> {
+    let users: Vec<i64> = (1..=USERS).rev().collect();
+    insert_wallets(pool, Slot::Zayden, &users, seeded).await?;
+    insert_wallets(pool, Slot::Maria, &[1, 2, 900], |_, user| 5_000 + user).await?;
+
+    let mut conn = pool.acquire().await?;
+    for guild in [HOME, AWAY] {
+        let ids: Vec<i64> = users
+            .iter()
+            .copied()
+            .filter(|user| belongs(Place::Server(guild), *user))
+            .collect();
+        members::seen(&mut conn, Slot::Zayden, guild, &ids).await?;
+    }
+    members::seen(&mut conn, Slot::Maria, HOME, &[1, 2, 900]).await
+}
+
+fn expected(choice: &str, place: Place) -> Vec<(u64, i64)> {
+    let mut rows: Vec<_> = (1..=USERS)
+        .filter(|user| belongs(place, *user))
+        .map(|user| (user.unsigned_abs(), seeded(choice, user)))
+        .filter(|(_, value)| *value > 0)
+        .collect();
+    rows.sort_by_key(|(user, value)| (-value, *user));
+    rows
+}
+
+async fn entries(
+    pool: &PgPool,
+    mut q: BoardQuery,
+) -> Result<Vec<Entry>, ContractError> {
+    let mut entries = Vec::new();
+    loop {
+        let page = GamblingBoards.page(pool, &q).await?;
+        entries.extend(page.entries);
+        if !page.has_next {
+            return Ok(entries);
+        }
+        q.page += 1;
+    }
+}
+
+#[test]
+fn boards_follow_the_contract() {
+    let boards: Vec<_> = GamblingBoards
+        .boards()
+        .iter()
+        .map(|b| (b.key, b.choice, b.label, b.emoji, b.value_label, b.unit))
+        .collect();
+
+    assert_eq!(boards, [
+        ("gambling.coins", "coins", "Coins", "🪙", "Coins", Unit::None),
+        ("gambling.gems", "gems", "Gems", "💎", "Gems", Unit::Emoji("💎")),
+        (
+            "gambling.eggplants",
+            "eggplants",
+            "Eggplant",
+            "🍆",
+            "Eggplants",
+            Unit::Emoji("🍆")
+        ),
+        (
+            "gambling.lottotickets",
+            "lottotickets",
+            "Lottery Ticket",
+            "🎟️",
+            "Tickets",
+            Unit::Emoji("🎟️")
+        ),
+        (
+            "gambling.higherlower",
+            "higherlower",
+            "Higher or Lower",
+            "🃏",
+            "Best score",
+            Unit::None
+        ),
+        (
+            "gambling.weekly_higherlower",
+            "weekly_higherlower",
+            "Weekly Higher or Lower",
+            "📅",
+            "Best score",
+            Unit::None
+        ),
+    ]);
+    for board in GamblingBoards.boards() {
+        assert_eq!(board.scopes, [ScopeKind::Server, ScopeKind::Global]);
+        assert_eq!(board.periods, [BoardPeriod::All]);
+        assert_eq!(board.empty, "Nobody is on this board yet.");
+        assert_eq!(board.extra, [""; 0]);
+        assert!(board.ranks_users);
+    }
+    let group = GamblingBoards.group();
+    assert_eq!(
+        (group.name, group.description, group.option),
+        ("gambling", "Coins, items and game scores.", "board")
+    );
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn every_board_is_ordered_and_scoped(pool: PgPool) {
+    seed(&pool).await.unwrap();
+
+    for board in GamblingBoards.boards() {
+        for place in [Place::Server(HOME), Place::Server(AWAY), Place::Global] {
+            let rows = entries(&pool, query(board, place, 1)).await.unwrap();
+            let expected: Vec<_> = expected(board.choice, place)
+                .into_iter()
+                .map(|(user, value)| Entry {
+                    subject: Subject::User(UserId::new(user)),
+                    value,
+                    extra: Vec::new(),
+                    live: false,
+                })
+                .collect();
+
+            assert!(!expected.is_empty(), "{} {place:?}", board.key);
+            assert_eq!(rows, expected, "{} {place:?}", board.key);
+        }
+
+        let empty = query(board, Place::Server(EMPTY), 1);
+        assert_eq!(entries(&pool, empty).await.unwrap(), []);
+    }
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn rank_equals_the_position_on_the_page(pool: PgPool) {
+    seed(&pool).await.unwrap();
+
+    for board in GamblingBoards.boards() {
+        for place in [Place::Server(HOME), Place::Server(AWAY), Place::Global] {
+            let q = query(board, place, 1);
+            let order = expected(board.choice, place);
+            for user in (1..=USERS.unsigned_abs()).chain([900, 999]) {
+                let position = order
+                    .iter()
+                    .zip(1_u64..)
+                    .find_map(|((id, _), rank)| (*id == user).then_some(rank));
+                let rank =
+                    GamblingBoards.rank_of(&pool, &q, UserId::new(user)).await;
+
+                assert_eq!(
+                    rank.unwrap(),
+                    position,
+                    "{} {place:?} {user}",
+                    board.key
+                );
+            }
+        }
+    }
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn slots_have_their_own_boards(pool: PgPool) {
+    seed(&pool).await.unwrap();
+
+    for board in GamblingBoards.boards() {
+        for place in [Place::Server(HOME), Place::Global] {
+            let q = BoardQuery { slot: Slot::Maria, ..query(board, place, 1) };
+            let rows: Vec<_> = entries(&pool, q)
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|entry| (entry.subject, entry.value))
+                .collect();
+
+            assert_eq!(rows, [
+                (Subject::User(UserId::new(900)), 5_900),
+                (Subject::User(UserId::new(2)), 5_002),
+                (Subject::User(UserId::new(1)), 5_001),
+            ]);
+        }
+    }
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn looks_one_row_ahead(pool: PgPool) {
+    let users: Vec<i64> = (1..=10).collect();
+    insert_wallets(&pool, Slot::Zayden, &users, |_, _| 1).await.unwrap();
+
+    for board in GamblingBoards.boards() {
+        let page = GamblingBoards
+            .page(&pool, &query(board, Place::Global, 1))
+            .await
+            .unwrap();
+        assert_eq!((page.entries.len(), page.has_next), (10, false));
+    }
+
+    insert_wallets(&pool, Slot::Zayden, &[11], |_, _| 1).await.unwrap();
+    for board in GamblingBoards.boards() {
+        let page = GamblingBoards
+            .page(&pool, &query(board, Place::Global, 1))
+            .await
+            .unwrap();
+        assert_eq!((page.entries.len(), page.has_next), (10, true));
+
+        let second = query(board, Place::Global, 2);
+        let page = GamblingBoards.page(&pool, &second).await.unwrap();
+        assert_eq!((page.entries.len(), page.has_next), (1, false));
+
+        let last = query(board, Place::Global, MAX_PAGE);
+        let page = GamblingBoards.page(&pool, &last).await.unwrap();
+        assert_eq!((page.entries.len(), page.has_next), (0, false));
+    }
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn other_queries_are_not_supported(pool: PgPool) {
+    static FOREIGN: BoardDef = BoardDef {
+        key: "arcade.pie",
+        choice: "coins",
+        label: "Pie",
+        emoji: "🥧",
+        value_label: "Points",
+        prefix: "",
+        unit: Unit::None,
+        extra: &[],
+        scopes: &[ScopeKind::Server],
+        periods: &[BoardPeriod::All],
+        note: None,
+        empty: "",
+        ranks_users: true,
+    };
+    let coins = GamblingBoards.boards().first().unwrap();
+    let channel = Place::Channel { guild: HOME, channel: GenericChannelId::new(3) };
+    let weekly =
+        BoardQuery { period: BoardPeriod::Week, ..query(coins, Place::Global, 1) };
+
+    for (q, key) in [
+        (query(coins, channel, 1), "gambling.coins"),
+        (weekly, "gambling.coins"),
+        (query(&FOREIGN, Place::Global, 1), "arcade.pie"),
+    ] {
+        let page = GamblingBoards.page(&pool, &q).await;
+        let rank = GamblingBoards.rank_of(&pool, &q, UserId::new(1)).await;
+
+        assert!(matches!(page, Err(ContractError::UnsupportedQuery(k)) if k == key));
+        assert!(matches!(rank, Err(ContractError::UnsupportedQuery(k)) if k == key));
+    }
+}

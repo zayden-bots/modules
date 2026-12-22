@@ -7,6 +7,7 @@ use serenity::all::{
     CreateActionRow,
     CreateAttachment,
     CreateButton,
+    CreateCommandOption,
     CreateComponent,
     CreateEmbed,
     EditInteractionResponse,
@@ -14,9 +15,11 @@ use serenity::all::{
 };
 use zayden_core::{InvocationCtx, optional_option, required_option};
 
+use super::{string, sub};
 use crate::components::GUESS_OPEN_PREFIX;
 use crate::embeds::COLOUR;
 use crate::error::{JellyfinError, Result};
+use crate::games::GUESS;
 use crate::games::question::poster::{self, Difficulty};
 use crate::games::question::redact;
 use crate::games::round::{NewRound, RoundRow};
@@ -24,7 +27,21 @@ use crate::index::LibraryItemRow;
 use crate::runtime::JellyfinRuntime;
 use crate::transport::jellyseerr::model::MovieDetails;
 
-pub const GAME: &str = "guess";
+pub fn definition() -> CreateCommandOption<'static> {
+    sub("guess", "Guess the film from a poster or a redacted plot")
+        .add_sub_option(
+            string("mode", "How to play")
+                .required(true)
+                .add_string_choice("Visual", "visual")
+                .add_string_choice("Text", "text"),
+        )
+        .add_sub_option(
+            string("difficulty", "How hard to make it")
+                .add_string_choice("Easy", "easy")
+                .add_string_choice("Medium", "medium")
+                .add_string_choice("Hard", "hard"),
+        )
+}
 
 pub async fn run<S: BuildHasher>(
     cx: &InvocationCtx<'_>,
@@ -65,7 +82,7 @@ pub async fn run<S: BuildHasher>(
         channel_id: cx.interaction.channel_id,
         started_by: cx.interaction.user.id,
         started_by_name: &cx.interaction.user.name,
-        game: GAME,
+        game: GUESS,
         kind: mode,
         answer: &candidate.name,
         choices: None,

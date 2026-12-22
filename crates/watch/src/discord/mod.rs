@@ -27,7 +27,7 @@ use zayden_core::{
     TaskCtx,
 };
 
-use self::watch::{Watch, apply};
+use self::watch::{Trivia, Watch, apply};
 use crate::components::{
     PARTY_CANCEL_PREFIX,
     PARTY_JOIN_PREFIX,
@@ -209,6 +209,7 @@ impl Module for WatchModule {
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
         b.add_command(Watch { runtime: self.runtime.clone() })
             .add_autocomplete(Watch { runtime: self.runtime.clone() })
+            .add_fragment(Trivia { runtime: self.runtime.clone() })?
             .add_component(PartyJoin { runtime: self.runtime.clone() })?
             .add_component(PartyLeave { runtime: self.runtime.clone() })?
             .add_component(PartyCancel { runtime: self.runtime.clone() })?

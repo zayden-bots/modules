@@ -40,7 +40,7 @@ use crate::global::{self, GlobalStatus};
 use crate::leaderboard::{self, Board, Period, Scope};
 use crate::state::CountingState;
 use crate::store::{self, ChannelRow};
-use crate::{automation_store, saves, settings, stats};
+use crate::{automation_store, saves, stats};
 
 const NOTIFY_LIST_CHARS: usize = 2000;
 
@@ -202,36 +202,8 @@ async fn notify(
     reply_ephemeral(cx, content).await
 }
 
-fn leaderboard_option() -> CreateCommandOption<'static> {
-    let mut board =
-        CreateCommandOption::new(CommandOptionType::String, "board", "Which board");
-    for kind in Board::ALL {
-        board = board.add_string_choice(kind.label(), kind.as_str());
-    }
-    let scope =
-        CreateCommandOption::new(CommandOptionType::String, "scope", "Which scope")
-            .add_string_choice("This server", "server")
-            .add_string_choice("This channel", "channel")
-            .add_string_choice("Global (all servers)", "global");
-    let period = CreateCommandOption::new(
-        CommandOptionType::String,
-        "period",
-        "Which period",
-    )
-    .add_string_choice("All time", "all")
-    .add_string_choice("This month", "month");
-    CreateCommandOption::new(
-        CommandOptionType::SubCommand,
-        "leaderboard",
-        "Show a counting leaderboard.",
-    )
-    .add_sub_option(board)
-    .add_sub_option(scope)
-    .add_sub_option(period)
-}
-
 pub(super) fn definition() -> CreateCommand<'static> {
-    guild_command("counting", "Counting stats, leaderboards and saves.")
+    guild_command("counting", "Counting stats and saves.")
         .add_option(
             CreateCommandOption::new(
                 CommandOptionType::SubCommand,
@@ -249,7 +221,6 @@ pub(super) fn definition() -> CreateCommand<'static> {
             "server",
             "Show this server's counting channels.",
         ))
-        .add_option(leaderboard_option())
         .add_option(
             CreateCommandOption::new(
                 CommandOptionType::SubCommand,
@@ -350,7 +321,7 @@ pub(super) async fn run(
     let pool = &cx.app.db;
     let invoker = cx.interaction.user.id;
 
-    let (embed, components) = match name {
+    let embed = match name {
         "stats" => {
             let mut options = parse_options(sub);
             let target: Option<&serenity::all::User> =
@@ -367,7 +338,7 @@ pub(super) async fn run(
             let last = summary
                 .last_count_secs
                 .map_or_else(|| "-".to_owned(), |secs| format!("<t:{secs}:R>"));
-            let embed = CreateEmbed::new()
+            CreateEmbed::new()
                 .title("🔢 Counting stats")
                 .colour(Colour::TEAL)
                 .description(format!("<@{user}>"))
@@ -386,8 +357,7 @@ pub(super) async fn run(
                         PERSONAL_CAP_QUARTERS / QUARTERS_PER_SAVE
                     ),
                     true,
-                );
-            (embed, Vec::new())
+                )
         },
         "server" => {
             let rows = store::guild_channels(pool, guild).await?;
@@ -407,7 +377,7 @@ pub(super) async fn run(
                 .collect::<Vec<_>>()
                 .join("\n");
             let guild_saves = saves::guild(pool, cx.me.slot, guild).await?;
-            let embed = CreateEmbed::new()
+            CreateEmbed::new()
                 .title("🔢 Counting channels")
                 .colour(Colour::TEAL)
                 .description(lines)
@@ -419,45 +389,7 @@ pub(super) async fn run(
                         guild_saves.cap
                     ),
                     false,
-                );
-            (embed, Vec::new())
-        },
-        "leaderboard" => {
-            let mut options = parse_options(sub);
-            let board = optional_option::<&str, _>(&mut options, "board")
-                .map_or(Some(Board::Users), Board::parse)
-                .ok_or(CountingError::MissingOption("board"))?;
-            let period = optional_option::<&str, _>(&mut options, "period")
-                .map_or(Some(Period::All), Period::parse)
-                .ok_or(CountingError::MissingOption("period"))?;
-            let scope_name = optional_option::<&str, _>(&mut options, "scope");
-            if scope_name == Some("global") {
-                let (embed, components) = global::view(
-                    state,
-                    &cx.ctx.http,
-                    pool,
-                    cx.me.slot,
-                    board,
-                    period,
-                    1,
                 )
-                .await?;
-                return reply(&cx.ctx.http, cx.interaction, embed, components).await;
-            }
-            let channel_scope = scope_name == Some("channel");
-            let channel_id = if channel_scope {
-                let here = as_i64(cx.interaction.channel_id.get());
-                settings::load(pool, here)
-                    .await?
-                    .filter(|config| config.guild_id == guild)
-                    .ok_or(CountingError::NotCountingChannel)?;
-                Some(here)
-            } else {
-                None
-            };
-            let scope = Scope { guild_id: guild, channel_id };
-            let data = leaderboard::page(pool, board, scope, period, 1).await?;
-            leaderboard::render(board, scope, period, 1, &data)
         },
         "next" => {
             let mut options = parse_options(sub);
@@ -481,7 +413,7 @@ pub(super) async fn run(
                 .is_none_or(|config| config.global_listed);
             let global =
                 GlobalStatus::of(row.run_solo, row.run_no_fail, listed).label();
-            let embed = CreateEmbed::new()
+            CreateEmbed::new()
                 .title("🔢 Counting")
                 .colour(Colour::TEAL)
                 .field("Channel", format!("<#{}>", row.channel_id), true)
@@ -498,8 +430,7 @@ pub(super) async fn run(
                 .field("Best", row.state.best.to_string(), true)
                 .field("Fails", row.state.fails.to_string(), true)
                 .field("Last counter", last, true)
-                .field("Global", global, false);
-            (embed, Vec::new())
+                .field("Global", global, false)
         },
         "saves" => {
             let (inner, _) = subcommand(sub)?;
@@ -522,12 +453,12 @@ pub(super) async fn run(
                     }
                     let personal = saves::user(pool, cx.me.slot, user_id).await?;
                     let guild_saves = saves::guild(pool, cx.me.slot, guild).await?;
-                    (saves_embed(personal, guild_saves), Vec::new())
+                    saves_embed(personal, guild_saves)
                 },
                 "donate" => {
                     let donated =
                         saves::donate(pool, cx.me.slot, guild, user_id).await?;
-                    let embed = CreateEmbed::new()
+                    CreateEmbed::new()
                         .title("🔢 Counting saves")
                         .colour(Colour::TEAL)
                         .description(format!(
@@ -535,8 +466,7 @@ pub(super) async fn run(
                             format_saves(donated.user_quarters),
                             format_saves(donated.guild.quarters),
                             donated.guild.cap
-                        ));
-                    (embed, Vec::new())
+                        ))
                 },
                 "buy" => {
                     let guild_id =
@@ -551,7 +481,7 @@ pub(super) async fn run(
                     let bought =
                         saves::buy(pool, cx.me.slot, user_id, wallet.as_ref())
                             .await?;
-                    let embed = CreateEmbed::new()
+                    CreateEmbed::new()
                         .title("🔢 Counting saves")
                         .colour(Colour::TEAL)
                         .description(format!(
@@ -559,15 +489,14 @@ pub(super) async fn run(
                             engine::coins_text(bought.price),
                             format_saves(bought.user_quarters),
                             PERSONAL_CAP_QUARTERS / QUARTERS_PER_SAVE
-                        ));
-                    (embed, Vec::new())
+                        ))
                 },
                 _ => return Err(CountingError::MissingOption("subcommand")),
             }
         },
         _ => return Err(CountingError::MissingOption("subcommand")),
     };
-    reply(&cx.ctx.http, cx.interaction, embed, components).await
+    reply(&cx.ctx.http, cx.interaction, embed, Vec::new()).await
 }
 
 pub(super) async fn leaderboard_component(

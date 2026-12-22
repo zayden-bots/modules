@@ -1,6 +1,7 @@
 use serenity::all::{CreateEmbed, CreateEmbedFooter, GuildId, Mentionable};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
+use zayden_core::paginate::PAGE_SIZE;
 
 use crate::{LeaderboardRow, LevelsRow, Result};
 
@@ -11,11 +12,6 @@ pub enum LeaderboardScope {
 }
 
 impl LeaderboardScope {
-    #[must_use]
-    pub const fn from_global_flag(global: bool) -> Self {
-        if global { Self::Global } else { Self::Guild }
-    }
-
     #[must_use]
     pub const fn title(self) -> &'static str {
         match self {
@@ -48,13 +44,21 @@ pub async fn create_embed<'a>(
     scope: LeaderboardScope,
     page_number: i64,
 ) -> Result<CreateEmbed<'a>> {
+    let limit = i64::from(PAGE_SIZE);
     let rows = match scope {
         LeaderboardScope::Guild => {
-            LeaderboardRow::guild_leaderboard(pool, slot, guild_id, page_number)
-                .await?
+            LeaderboardRow::guild_leaderboard(
+                pool,
+                slot,
+                guild_id,
+                page_number,
+                limit,
+            )
+            .await?
         },
         LeaderboardScope::Global => {
-            LeaderboardRow::global_leaderboard(pool, slot, page_number).await?
+            LeaderboardRow::global_leaderboard(pool, slot, page_number, limit)
+                .await?
         },
     };
 

@@ -84,21 +84,6 @@ impl Watch {
                         .required(true),
                     ),
             )
-            .add_option(
-                sub("trivia", "A question from watch history")
-                    .add_sub_option(
-                        string("scope", "Whose history to draw on")
-                            .required(true)
-                            .add_string_choice("Mine", "me")
-                            .add_string_choice("The server's", "server"),
-                    )
-                    .add_sub_option(
-                        string("tier", "How far back to look")
-                            .add_string_choice("Last watched", "deep-dive")
-                            .add_string_choice("Recent", "recent")
-                            .add_string_choice("Everything", "yearly"),
-                    ),
-            )
             .add_option(recommend_group())
             .add_option(party_group())
     }
@@ -127,7 +112,7 @@ impl Watch {
         if is_library_subcommand(name) {
             library(cx, runtime, name, options).await?;
         } else {
-            history(cx, runtime, name, options).await?;
+            history(cx, name, options).await?;
         }
 
         Ok(Scheduled::Nothing)
@@ -154,14 +139,12 @@ async fn library(
 
 async fn history(
     cx: &InvocationCtx<'_>,
-    runtime: &Arc<JellyfinRuntime>,
     name: &str,
     options: HashMap<&str, ResolvedValue<'_>>,
 ) -> Result<()> {
     match name {
         "streak" => streak::run(cx, options).await,
         "privacy" => privacy::run(cx, options).await,
-        "trivia" => trivia::run(cx, runtime, options).await,
         _ => Err(WatchError::UnknownSubcommand(name.to_string())),
     }
 }

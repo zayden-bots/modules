@@ -1,14 +1,16 @@
 use std::borrow::Cow;
 
 use async_trait::async_trait;
-use serenity::all::CreateCommand;
+use contracts::umbrella::ECONOMY;
+use serenity::all::CreateCommandOption;
 use zayden_core::{
+    CommandFragment,
     ComponentCtx,
     HandlerError,
     IdMatch,
     InvocationCtx,
-    ModuleCommand,
     ModuleComponent,
+    Umbrella,
 };
 
 use crate::Commands;
@@ -17,16 +19,16 @@ use crate::components::PrestigeCustomId;
 pub(super) struct Prestige;
 
 #[async_trait]
-impl ModuleCommand for Prestige {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed("prestige")
+impl CommandFragment for Prestige {
+    fn umbrella(&self) -> &'static Umbrella {
+        &ECONOMY
     }
 
     fn module(&self) -> Option<&'static str> {
         Some("gambling")
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
+    fn definition(&self) -> CreateCommandOption<'static> {
         Commands::register_prestige()
     }
 

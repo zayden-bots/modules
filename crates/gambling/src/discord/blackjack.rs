@@ -1,16 +1,18 @@
 use std::borrow::Cow;
 
 use async_trait::async_trait;
-use serenity::all::CreateCommand;
+use contracts::umbrella::PLAY;
+use serenity::all::CreateCommandOption;
 use tracing::debug;
 use zayden_core::{
+    CommandFragment,
     CommandMetadata,
     ComponentCtx,
     HandlerError,
     IdMatch,
     InvocationCtx,
-    ModuleCommand,
     ModuleComponent,
+    Umbrella,
     message_metadata,
 };
 
@@ -21,9 +23,13 @@ use crate::components::BlackjackCustomId;
 pub(super) struct Blackjack;
 
 #[async_trait]
-impl ModuleCommand for Blackjack {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed("blackjack")
+impl CommandFragment for Blackjack {
+    fn umbrella(&self) -> &'static Umbrella {
+        &PLAY
+    }
+
+    fn group(&self) -> Option<&'static str> {
+        Some("casino")
     }
 
     fn module(&self) -> Option<&'static str> {
@@ -37,12 +43,12 @@ impl ModuleCommand for Blackjack {
         }
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
+    fn definition(&self) -> CreateCommandOption<'static> {
         Commands::register_blackjack()
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        let options = cx.interaction.data.options();
+        let options = cx.options();
         Commands::blackjack(cx.ctx, cx.interaction, options, &cx.app.db, cx.me.slot)
             .await?;
         Ok(())

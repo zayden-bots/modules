@@ -178,7 +178,7 @@ async fn records_a_score_for_a_player_who_has_no_users_row_yet(pool: PgPool) {
         "the parent row carries the Discord username, not a placeholder"
     );
 
-    let board = ScoreRow::leaderboard(&pool, Slot::Zayden, GUILD, Some("guess"), 10)
+    let (board, _) = ScoreRow::page(&pool, Slot::Zayden, GUILD, Some("guess"), 1)
         .await
         .expect("leaderboard lookup failed");
     let row = board.first().expect("the score row was written");

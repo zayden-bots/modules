@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT position AS \"position!\" FROM (\n                    SELECT s.user_id, ROW_NUMBER() OVER (ORDER BY SUM(s.ranked) DESC, s.user_id) AS position\n                    FROM counting_monthly s\n                    JOIN counting_channels c ON c.channel_id = s.channel_id\n                    WHERE c.slot = $1\n                        AND s.month = date_trunc('month', now() AT TIME ZONE 'UTC')::date AND s.ranked > 0\n                    GROUP BY s.user_id HAVING SUM(s.ranked) > 0\n                ) ranks WHERE user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "position!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2225a15f1b6aca1a80779cf87eb0086a92fea5f065dd373494eb0e695793528b"
+}

@@ -7,7 +7,6 @@ use serenity::all::{
     CommandInteraction,
     CommandOptionType,
     Context,
-    CreateCommand,
     CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
@@ -158,28 +157,31 @@ impl Commands {
         Ok(())
     }
 
-    pub fn register_rps<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("rps")
-            .description("Play a game of rock paper scissors against the bot")
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::String,
-                    "selection",
-                    "Your choice of Rock, Paper or Scissors",
-                )
-                .required(true)
-                .add_string_choice("Rock", "rock")
-                .add_string_choice("Paper", "paper")
-                .add_string_choice("Scissors", "scissors"),
+    pub fn register_rps<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "rps",
+            "Play a game of rock paper scissors against the bot",
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::String,
+                "selection",
+                "Your choice of Rock, Paper or Scissors",
             )
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::Integer,
-                    "bet",
-                    "The amount to bet.",
-                )
-                .required(true),
+            .required(true)
+            .add_string_choice("Rock", "rock")
+            .add_string_choice("Paper", "paper")
+            .add_string_choice("Scissors", "scissors"),
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::Integer,
+                "bet",
+                "The amount to bet.",
             )
+            .required(true),
+        )
     }
 }
 

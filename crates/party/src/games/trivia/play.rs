@@ -1,12 +1,11 @@
 use jiff::SignedDuration;
-use serenity::all::Permissions;
+use serenity::all::{Permissions, ResolvedOption};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
 use zayden_core::{
     Identity,
     InvocationCtx,
     StaffLevel,
-    SubCommandOptions,
     after_now,
     as_i64,
     is_staff,
@@ -75,10 +74,10 @@ async fn start(
         .ok_or(PartyError::NotFound)
 }
 
-pub(super) async fn run(
+pub(crate) async fn run(
     state: &PartyState,
     cx: &InvocationCtx<'_>,
-    options: SubCommandOptions<'_>,
+    options: Vec<ResolvedOption<'_>>,
 ) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
     let slot = cx.me.slot;

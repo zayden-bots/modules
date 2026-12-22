@@ -1,13 +1,14 @@
-//! Regression tests for gambling DS-13 — the `/craft` site of the
+//! Regression tests for gambling DS-13 — the `/economy craft` site of the
 //! [CC-9](../../../design-docs/audits/_cross-cutting.md) absolute-overwrite class.
 //!
-//! DS-13 was that `/craft` read the whole `CraftRow` (all ten `gambling_mine`
-//! currency columns), deducted the recipe's raw-material costs and added the
-//! crafted pack **in memory**, then persisted the result **absolutely**
+//! DS-13 was that `/economy craft` read the whole `CraftRow` (all ten
+//! `gambling_mine` currency columns), deducted the recipe's raw-material costs and
+//! added the crafted pack **in memory**, then persisted the result **absolutely**
 //! (`coal = EXCLUDED.coal, … production = EXCLUDED.production`). Two crafts in
 //! the same tick therefore read the same pre-image and the later write erased
 //! the earlier one — one craft's materials were never charged — and a concurrent
-//! `/dig`/`/work`/`/shop buy` write to any of those columns was clobbered.
+//! `/economy dig`/`/economy work`/`/shop buy` write to any of those columns was
+//! clobbered.
 //!
 //! The end-to-end command path needs a live `PgPool` plus a Discord interaction,
 //! for which this crate has no harness (audit CC-6), and the per-column floor
@@ -95,7 +96,7 @@ fn concurrent_ore_gain_survives_the_craft_write() {
     let delta = CraftDelta::between(&before, &after);
     assert_eq!(delta.coal, -10);
 
-    // A concurrent `/dig` credited +25 coal after the craft's read.
+    // A concurrent `/economy dig` credited +25 coal after the craft's read.
     let current_in_db = 125;
 
     assert_eq!(current_in_db + delta.coal, 115);

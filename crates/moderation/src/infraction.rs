@@ -4,8 +4,11 @@ use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::parents::{ensure_guild, ensure_user};
 use zayden_core::as_i64;
+use zayden_core::paginate::Window;
 
 pub const NO_REASON: &str = "No reason provided.";
+/// The width of `infractions.reason`, in characters.
+pub const REASON_MAX_CHARS: u16 = 255;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(type_name = "infraction_kind")]
@@ -90,50 +93,56 @@ pub struct InfractionRow {
 }
 
 impl InfractionRow {
-    pub async fn user_infractions(
+    /// Newest first, and whether there are more rows after this window.
+    pub async fn page(
         pool: &PgPool,
+        guild_id: GuildId,
         user_id: UserId,
         recent: bool,
-    ) -> sqlx::Result<Vec<Self>> {
-        let user_id = as_i64(user_id.get());
+        window: Window,
+    ) -> sqlx::Result<(Vec<Self>, bool)> {
+        let rows = sqlx::query_as!(
+            InfractionRow,
+            r#"SELECT
+                id,
+                user_id,
+                username,
+                infraction_type AS "infraction_type: InfractionKind",
+                moderator_id,
+                moderator_username,
+                points,
+                reason
+            FROM infractions
+            WHERE user_id = $1 AND guild_id = $2
+                AND (NOT $3::bool OR created_at > now() - INTERVAL '6 months')
+            ORDER BY id DESC
+            LIMIT $4 OFFSET $5"#,
+            as_i64(user_id.get()),
+            as_i64(guild_id.get()),
+            recent,
+            window.fetch_limit(),
+            window.offset(),
+        )
+        .fetch_all(pool)
+        .await?;
 
-        if recent {
-            sqlx::query_as!(
-                InfractionRow,
-                r#"SELECT
-                    id,
-                    user_id,
-                    username,
-                    infraction_type AS "infraction_type: InfractionKind",
-                    moderator_id,
-                    moderator_username,
-                    points,
-                    reason
-                FROM infractions
-                WHERE user_id = $1
-                    AND created_at > now() - INTERVAL '6 months'"#,
-                user_id
-            )
-            .fetch_all(pool)
-            .await
-        } else {
-            sqlx::query_as!(
-                InfractionRow,
-                r#"SELECT
-                    id,
-                    user_id,
-                    username,
-                    infraction_type AS "infraction_type: InfractionKind",
-                    moderator_id,
-                    moderator_username,
-                    points,
-                    reason
-                FROM infractions
-                WHERE user_id = $1"#,
-                user_id
-            )
-            .fetch_all(pool)
-            .await
-        }
+        Ok(window.split(rows))
     }
+}
+
+pub async fn recent_points(
+    pool: &PgPool,
+    guild_id: GuildId,
+    user_id: UserId,
+) -> sqlx::Result<i64> {
+    sqlx::query_scalar!(
+        r#"SELECT COALESCE(SUM(points), 0) AS "points!"
+        FROM infractions
+        WHERE user_id = $1 AND guild_id = $2
+            AND created_at > now() - INTERVAL '6 months'"#,
+        as_i64(user_id.get()),
+        as_i64(guild_id.get()),
+    )
+    .fetch_one(pool)
+    .await
 }

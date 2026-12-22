@@ -82,18 +82,20 @@ impl LeaderboardRow {
         slot: Slot,
         guild_id: GuildId,
         page: i64,
+        limit: i64,
     ) -> sqlx::Result<Vec<Self>> {
         let offset = (page - 1) * 10;
 
         sqlx::query_as!(
             Self,
             "SELECT user_id, xp, level, total_xp, message_count FROM guild_levels
-            WHERE slot = $1 AND guild_id = $2
+            WHERE slot = $1 AND guild_id = $2 AND total_xp > 0
             ORDER BY level DESC, xp DESC, user_id
-            LIMIT 10 OFFSET $3",
+            LIMIT $4 OFFSET $3",
             slot.as_str(),
             as_i64(guild_id.get()),
-            offset
+            offset,
+            limit
         )
         .fetch_all(pool)
         .await
@@ -103,17 +105,19 @@ impl LeaderboardRow {
         pool: &PgPool,
         slot: Slot,
         page: i64,
+        limit: i64,
     ) -> sqlx::Result<Vec<Self>> {
         let offset = (page - 1) * 10;
 
         let rows = sqlx::query!(
             r#"SELECT user_id AS "user_id!", total_xp AS "total_xp!", message_count AS "message_count!"
             FROM global_levels
-            WHERE slot = $1
+            WHERE slot = $1 AND total_xp > 0
             ORDER BY total_xp DESC, user_id
-            LIMIT 10 OFFSET $2"#,
+            LIMIT $3 OFFSET $2"#,
             slot.as_str(),
-            offset
+            offset,
+            limit
         )
         .fetch_all(pool)
         .await?;
@@ -209,7 +213,7 @@ impl RankRow {
             r#"SELECT rank AS "rank!" FROM (
                 SELECT user_id, ROW_NUMBER() OVER (ORDER BY total_xp DESC, user_id) AS rank
                 FROM global_levels
-                WHERE slot = $1
+                WHERE slot = $1 AND total_xp > 0
             ) AS ranked
             WHERE user_id = $2"#,
             slot.as_str(),
@@ -246,7 +250,7 @@ impl RankRow {
             r#"SELECT rank AS "rank!" FROM (
                 SELECT user_id, ROW_NUMBER() OVER (ORDER BY level DESC, xp DESC, user_id) AS rank
                 FROM guild_levels
-                WHERE slot = $1 AND guild_id = $2
+                WHERE slot = $1 AND guild_id = $2 AND total_xp > 0
             ) AS ranked
             WHERE user_id = $3"#,
             slot.as_str(),

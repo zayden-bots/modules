@@ -5,7 +5,6 @@ use serenity::all::{
     CreateInteractionResponseMessage,
 };
 use sqlx::PgPool;
-use tracing::debug;
 use zayden_app::applications::Slot;
 use zayden_core::paginate::{PAGE_SIZE, page_of_rank};
 
@@ -76,10 +75,7 @@ impl Levels {
                         },
                     };
 
-                    let Some(row_number) = rank else {
-                        debug!("user has no rank entry");
-                        return Ok(());
-                    };
+                    let row_number = rank.ok_or(LevelsError::NotRanked)?;
 
                     i64::from(page_of_rank(
                         u64::try_from(row_number).unwrap_or(0),

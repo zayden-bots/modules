@@ -6,7 +6,7 @@
 //! `levels` crates. Because the per-level payout is linear in level, the
 //! *cumulative* payout is quadratic — a player reaching level 10 (~211
 //! messages) collected 55,000 coins against a 1,000-coin starting balance,
-//! while `/daily` pays 1,000 and `/work` pays 100-500.
+//! while `/economy daily` pays 1,000 and `/economy work` pays 100-500.
 //!
 //! The reward now lives in `gambling` as [`level_up_reward`] so the curve is
 //! reviewable and testable in-process. These tests pin the shape of that curve
@@ -38,7 +38,7 @@ fn non_positive_levels_pay_nothing() {
 /// The regression this file exists for: chat must stay an order of magnitude
 /// below the deliberate faucets. Reaching level 10 takes roughly 211 messages;
 /// under the old `level * 1000` curve that paid 55,000 coins, dwarfing the
-/// 1,000-coin starting balance and ten days of `/daily`.
+/// 1,000-coin starting balance and ten days of `/economy daily`.
 #[test]
 fn chat_faucet_stays_below_the_deliberate_ones() {
     const START_AMOUNT: i64 = 1_000;
@@ -50,10 +50,10 @@ fn chat_faucet_stays_below_the_deliberate_ones() {
     // The old curve, for contrast: an order of magnitude larger.
     assert_eq!(to_level_10 * 10, 55_000);
 
-    // ~211 messages of chat is worth fewer than six `/daily` claims.
+    // ~211 messages of chat is worth fewer than six `/economy daily` claims.
     assert!(
         to_level_10 < START_AMOUNT * 6,
-        "chat out-earns /daily too quickly: {to_level_10} coins by level 10"
+        "chat out-earns /economy daily too quickly: {to_level_10} coins by level 10"
     );
 }
 

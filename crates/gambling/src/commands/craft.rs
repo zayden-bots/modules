@@ -3,7 +3,6 @@ use serenity::all::{
     CommandInteraction,
     CommandOptionType,
     Context,
-    CreateCommand,
     CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
@@ -302,24 +301,27 @@ impl Commands {
         Ok(())
     }
 
-    pub fn register_craft<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("craft")
-            .description("Craft packs to buy mining units")
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::String,
-                    "type",
-                    "The type of pack to craft",
-                )
-                .add_string_choice("Tech Pack", "tech")
-                .add_string_choice("Utility Pack", "utility")
-                .add_string_choice("Production Pack", "production"),
+    pub fn register_craft<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "craft",
+            "Craft packs to buy mining units",
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::String,
+                "type",
+                "The type of pack to craft",
             )
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::Integer,
-                "amount",
-                "The amount to craft",
-            ))
+            .add_string_choice("Tech Pack", "tech")
+            .add_string_choice("Utility Pack", "utility")
+            .add_string_choice("Production Pack", "production"),
+        )
+        .add_sub_option(CreateCommandOption::new(
+            CommandOptionType::Integer,
+            "amount",
+            "The amount to craft",
+        ))
     }
 }
 
@@ -377,7 +379,7 @@ async fn menu(
 
     let mut desc = sections.join("\n\n");
 
-    desc.push_str("\n------------------\n`/craft <id> <amount>`");
+    desc.push_str("\n------------------\n`/economy craft <id> <amount>`");
 
     let embed = CreateEmbed::new()
         .title("Craftable Items")

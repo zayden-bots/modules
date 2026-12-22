@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
+contracts = { workspace = true }
 zayden-core = { workspace = true }
 
 jiff = { workspace = true, features = ["std"] }

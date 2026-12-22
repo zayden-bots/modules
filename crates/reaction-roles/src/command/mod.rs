@@ -1,13 +1,12 @@
 use serenity::all::{
     CommandInteraction,
     CommandOptionType,
-    CreateCommand,
     CreateCommandOption,
     EditInteractionResponse,
     GenericInteractionChannel,
     Http,
-    Permissions,
     ReactionType,
+    ResolvedOption,
     UserId,
 };
 use sqlx::PgPool;
@@ -29,6 +28,7 @@ impl ReactionRoleCommand {
         http: &Http,
         bot_id: UserId,
         interaction: &CommandInteraction,
+        options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
     ) -> Result<()> {
         interaction.defer_ephemeral(http).await?;
@@ -39,7 +39,7 @@ impl ReactionRoleCommand {
             .as_deref()
             .ok_or(ReactionRoleError::MissingGuildId)?;
 
-        let (name, options) = parse_subcommand(interaction.data.options())?;
+        let (name, options) = parse_subcommand(options)?;
         let mut options = parse_options(options);
 
         let channel_id = optional_option(&mut options, "channel").map_or(
@@ -70,7 +70,7 @@ impl ReactionRoleCommand {
         Ok(())
     }
 
-    pub fn register<'a>() -> CreateCommand<'a> {
+    pub fn register<'a>() -> CreateCommandOption<'a> {
         let add = CreateCommandOption::new(
             CommandOptionType::SubCommand,
             "add",
@@ -103,9 +103,11 @@ impl ReactionRoleCommand {
             "The message id of the reaction role message",
         ));
 
-        CreateCommand::new("reaction_role")
-            .description("Adds a reaction role")
-            .default_member_permissions(Permissions::MANAGE_ROLES)
-            .add_option(add)
+        CreateCommandOption::new(
+            CommandOptionType::SubCommandGroup,
+            "roles",
+            "Adds a reaction role",
+        )
+        .add_sub_option(add)
     }
 }

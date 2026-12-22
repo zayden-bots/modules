@@ -2,10 +2,11 @@ use serenity::all::{
     ButtonStyle,
     Colour,
     CommandInteraction,
+    CommandOptionType,
     ComponentInteraction,
     Context,
     CreateButton,
-    CreateCommand,
+    CreateCommandOption,
     CreateEmbed,
     CreateInteractionResponse,
     CreateInteractionResponseMessage,
@@ -389,9 +390,12 @@ impl Commands {
         Ok(())
     }
 
-    pub fn register_prestige<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("prestige")
-            .description("Prestige your mine or casino to get unique rewards!")
+    pub fn register_prestige<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "prestige",
+            "Prestige your mine or casino to get unique rewards!",
+        )
     }
 
     pub async fn confirm_prestige(

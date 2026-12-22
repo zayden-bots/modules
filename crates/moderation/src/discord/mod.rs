@@ -1,13 +1,21 @@
 use async_trait::async_trait;
-use zayden_core::{Module, OverlapError, RegistryBuilder};
+use serenity::all::Permissions;
+use zayden_core::{CommandMetadata, Module, OverlapError, RegistryBuilder};
 
 mod infraction;
 mod logs;
 mod rules;
 
 use infraction::Infraction;
-use logs::Logs;
+use logs::{Logs, LogsPager};
 use rules::RulesCommand;
+
+fn moderator_metadata() -> CommandMetadata {
+    CommandMetadata {
+        required_perms: Permissions::MODERATE_MEMBERS,
+        ..CommandMetadata::default()
+    }
+}
 
 pub struct ModerationModule;
 
@@ -31,7 +39,10 @@ impl Module for ModerationModule {
     }
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
-        b.add_command(Infraction).add_command(Logs).add_command(RulesCommand);
+        b.add_fragment(Infraction)?
+            .add_fragment(Logs)?
+            .add_fragment(RulesCommand)?
+            .add_component(LogsPager)?;
         Ok(())
     }
 }

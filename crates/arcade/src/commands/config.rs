@@ -1,18 +1,15 @@
 use serenity::all::{
     ChannelType,
     CommandOptionType,
-    CreateCommand,
     CreateCommandOption,
     EditInteractionResponse,
     GenericInteractionChannel,
-    Permissions,
     ResolvedValue,
 };
 use zayden_core::{
     InvocationCtx,
     StaffLevel,
     as_i64,
-    guild_command,
     is_staff,
     optional_option,
     parse_options,
@@ -39,33 +36,36 @@ fn channel_option(
         )
 }
 
-pub(super) fn definition() -> CreateCommand<'static> {
-    guild_command("arcade-config", "Set up the arcade.")
-        .default_member_permissions(Permissions::MANAGE_GUILD)
-        .add_option(channel_option("pie-add", "Let pies spawn in a channel."))
-        .add_option(channel_option("pie-remove", "Stop pies in a channel."))
-        .add_option(
-            CreateCommandOption::new(
-                CommandOptionType::SubCommand,
-                "pie-rate",
-                "Chance that a message spawns a pie.",
-            )
-            .add_sub_option(
-                CreateCommandOption::new(
-                    CommandOptionType::Integer,
-                    "percent",
-                    "Chance in percent (0-100)",
-                )
-                .required(true)
-                .min_int_value(0)
-                .max_int_value(100),
-            ),
-        )
-        .add_option(CreateCommandOption::new(
+pub(super) fn definition() -> CreateCommandOption<'static> {
+    CreateCommandOption::new(
+        CommandOptionType::SubCommandGroup,
+        "arcade",
+        "Set up the arcade.",
+    )
+    .add_sub_option(channel_option("pie-add", "Let pies spawn in a channel."))
+    .add_sub_option(channel_option("pie-remove", "Stop pies in a channel."))
+    .add_sub_option(
+        CreateCommandOption::new(
             CommandOptionType::SubCommand,
-            "show",
-            "Show the arcade settings.",
-        ))
+            "pie-rate",
+            "Chance that a message spawns a pie.",
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::Integer,
+                "percent",
+                "Chance in percent (0-100)",
+            )
+            .required(true)
+            .min_int_value(0)
+            .max_int_value(100),
+        ),
+    )
+    .add_sub_option(CreateCommandOption::new(
+        CommandOptionType::SubCommand,
+        "show",
+        "Show the arcade settings.",
+    ))
 }
 
 fn mention_list(ids: &[i64]) -> String {
@@ -84,8 +84,6 @@ pub(super) async fn run(state: &ArcadeState, cx: &InvocationCtx<'_>) -> Result<(
         return Err(ArcadeError::NotManager);
     }
     let (name, sub) = cx
-        .interaction
-        .data
         .options()
         .into_iter()
         .find_map(|option| {

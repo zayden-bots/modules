@@ -6,7 +6,6 @@ use serenity::all::{
     CommandOptionType,
     Context,
     CreateActionRow,
-    CreateCommand,
     CreateCommandOption,
     CreateComponent,
     CreateContainer,
@@ -179,16 +178,19 @@ impl Commands {
         Ok(())
     }
 
-    pub fn register_blackjack<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("blackjack")
-            .description("Play a game of blackjack")
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::Integer,
-                    "bet",
-                    "The amount to bet.",
-                )
-                .required(true),
+    pub fn register_blackjack<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "blackjack",
+            "Play a game of blackjack",
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::Integer,
+                "bet",
+                "The amount to bet.",
             )
+            .required(true),
+        )
     }
 }

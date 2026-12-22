@@ -7,6 +7,7 @@ use serenity::all::{EmojiId, Http, UserId};
 use tokio::sync::OnceCell;
 use zayden_core::EmojiCache;
 
+mod board;
 pub mod commands;
 pub mod common;
 pub mod components;
@@ -16,12 +17,14 @@ pub mod events;
 pub mod games;
 pub mod goals;
 mod level_reward;
+pub mod members;
 pub mod models;
 pub mod stamina;
 pub mod utils;
 mod wallet;
 mod worker;
 
+pub use board::GamblingBoards;
 pub use commands::Commands;
 pub use commands::craft::{CraftCommit, CraftDelta, CraftManager, CraftRow};
 pub use commands::dig::{DigCommit, DigDelta, DigRow};

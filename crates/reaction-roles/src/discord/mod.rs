@@ -37,7 +37,7 @@ impl Module for ReactionRolesModule {
     }
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
-        b.add_command(ReactionRoleCmd);
+        b.add_fragment(ReactionRoleCmd)?;
         Ok(())
     }
 

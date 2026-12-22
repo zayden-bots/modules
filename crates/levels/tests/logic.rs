@@ -1,4 +1,5 @@
 use levels::{LeaderboardScope, LevelsCustomId, LevelsError, level_up_xp};
+use zayden_core::Respond;
 
 #[test]
 fn level_up_xp_matches_curve() {
@@ -56,12 +57,6 @@ fn leaderboard_scope_footer_tag_round_trips() {
 }
 
 #[test]
-fn leaderboard_scope_from_global_flag() {
-    assert_eq!(LeaderboardScope::from_global_flag(true), LeaderboardScope::Global);
-    assert_eq!(LeaderboardScope::from_global_flag(false), LeaderboardScope::Guild);
-}
-
-#[test]
 fn leaderboard_scope_unknown_footer_defaults_to_guild() {
     // Legacy leaderboards (pre-scope) carried a footer without a scope tag; the
     // pager must treat those as the server board, never silently as global.
@@ -69,4 +64,13 @@ fn leaderboard_scope_unknown_footer_defaults_to_guild() {
         LeaderboardScope::from_footer_tag("nonsense"),
         LeaderboardScope::Guild
     );
+}
+
+#[test]
+fn only_an_unranked_user_gets_a_message() {
+    assert_eq!(
+        LevelsError::NotRanked.user_message().as_deref(),
+        Some("You're not on this board yet.")
+    );
+    assert_eq!(LevelsError::Internal("x".to_owned()).user_message(), None);
 }

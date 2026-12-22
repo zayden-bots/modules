@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use contracts::ContractError;
 use zayden_app::error::TaskError;
 use zayden_core::error::{HandlerError, Respond};
 
@@ -48,7 +49,7 @@ pub enum CountingError {
     #[error(transparent)]
     Json(#[from] serde_json::Error),
     #[error(transparent)]
-    Contract(#[from] contracts::ContractError),
+    Contract(#[from] ContractError),
     #[error("This command only works in a server.")]
     GuildOnly,
     #[error("You need the Manage Server permission to do that.")]
@@ -160,7 +161,7 @@ pub enum CountingError {
     )]
     EconomyOff,
     #[error(
-        "A save costs {0} coins and you don't have enough. Earn coins with /daily."
+        "A save costs {0} coins and you don't have enough. Earn coins with /economy daily."
     )]
     NotEnoughCoins(i64),
     #[error("You've already bought a save today. Try again after midnight UTC.")]
@@ -250,5 +251,11 @@ impl From<TaskError> for CountingError {
 impl From<CountingError> for HandlerError {
     fn from(e: CountingError) -> Self {
         Self::from_respond(e)
+    }
+}
+
+impl From<CountingError> for ContractError {
+    fn from(e: CountingError) -> Self {
+        Self::Other(Box::new(e))
     }
 }

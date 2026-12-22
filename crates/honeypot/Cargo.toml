@@ -15,6 +15,7 @@ zayden-core = { workspace = true }
 zayden-app = { workspace = true }
 
 async-trait = { workspace = true }
+contracts = { workspace = true }
 moderation = { workspace = true }
 moka = { workspace = true, features = ["future"] }
 serenity = { workspace = true, features = ["builder"] }
@@ -23,6 +24,7 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+serde_json = { workspace = true, features = ["std"] }
 tokio = { workspace = true, features = [
     "macros",
     "rt",

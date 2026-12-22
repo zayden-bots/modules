@@ -1,13 +1,14 @@
 //! Regression tests for gambling DS-14 — the wager-game (`GameRow`) site of the
 //! [CC-9](../../../design-docs/audits/_cross-cutting.md) absolute-overwrite class.
 //!
-//! DS-14 was that every wager game (`/roll`, `/coinflip`, `/rps`, `/tictactoe`,
-//! blackjack, higher-or-lower) read the whole `GameRow`, deducted the bet and
-//! added the payout **in memory**, then persisted the result **absolutely**
-//! (`coins = EXCLUDED.coins, gems = EXCLUDED.gems`). `GameCache::check_and_set`
-//! gates only the same user's repeat *game* plays, so any other command
-//! crediting `gambling.coins` in the read→write window — `/daily`, `/work`,
-//! `/dig`, `/shop sell`, an inbound `/send` — was erased by that write.
+//! DS-14 was that every wager game (`/play casino roll`, `/play casino coinflip`,
+//! `/play casino rps`, `/play casino tictactoe`, blackjack, higher-or-lower) read
+//! the whole `GameRow`, deducted the bet and added the payout **in memory**, then
+//! persisted the result **absolutely** (`coins = EXCLUDED.coins, gems =
+//! EXCLUDED.gems`). `GameCache::check_and_set` gates only the same user's repeat
+//! *game* plays, so any other command crediting `gambling.coins` in the read→write
+//! window — `/economy daily`, `/economy work`, `/economy dig`, `/shop sell`, an
+//! inbound `/economy send` — was erased by that write.
 //!
 //! The end-to-end command path needs a live `PgPool` plus a Discord interaction,
 //! for which this crate has no harness (audit CC-6), and the balance floor
@@ -27,8 +28,8 @@ const fn row_with(coins: i64, gems: i64) -> GameRow {
     row
 }
 
-/// A won `/coinflip` — 500 staked, 1,000 paid out — is a `+500` increment
-/// against whatever the row holds, not a post-image of the stale read.
+/// A won `/play casino coinflip` — 500 staked, 1,000 paid out — is a `+500`
+/// increment against whatever the row holds, not a post-image of the stale read.
 #[test]
 fn game_delta_is_signed_increments_not_a_post_image() {
     let before = row_with(10_000, 3);
@@ -44,8 +45,8 @@ fn game_delta_is_signed_increments_not_a_post_image() {
     assert_eq!(delta.gems, 0);
 }
 
-/// The finding's failure scenario: a `/daily` credit lands between the game's
-/// read and its write.
+/// The finding's failure scenario: an `/economy daily` credit lands between the
+/// game's read and its write.
 #[test]
 fn concurrent_credit_survives_the_game_write() {
     let before = row_with(10_000, 0);
@@ -57,11 +58,14 @@ fn concurrent_credit_survives_the_game_write() {
     let delta = GameDelta::between(&before, &after);
     assert_eq!(delta.coins, -500);
 
-    // Meanwhile `/daily` credited 5,000 atomically, after the game's read.
+    // Meanwhile `/economy daily` credited 5,000 atomically, after the game's read.
     let live_balance = 15_000;
 
     assert_eq!(live_balance + delta.coins, 14_500);
-    assert_ne!(after.coins, 14_500, "absolute write would clobber the /daily");
+    assert_ne!(
+        after.coins, 14_500,
+        "absolute write would clobber the /economy daily"
+    );
     assert_eq!(after.coins, 9_500, "…losing exactly the 5,000 credit");
 }
 
@@ -118,9 +122,9 @@ fn stake_delta_is_the_negated_bet() {
     assert_eq!(delta, GameDelta { coins: -250, gems: 0 });
 }
 
-/// A game that neither wins nor costs anything (a `/tictactoe` challenge that is
-/// only offered, a blackjack draw) writes nothing — the guard passes it through
-/// so the caller still gets the authoritative balance back.
+/// A game that neither wins nor costs anything (a `/play casino tictactoe` challenge
+/// that is only offered, a blackjack draw) writes nothing — the guard passes it
+/// through so the caller still gets the authoritative balance back.
 #[test]
 fn a_settled_draw_is_a_zero_delta() {
     let before = row_with(10_000, 0);

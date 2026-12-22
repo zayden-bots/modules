@@ -2,7 +2,6 @@ use serenity::all::{
     CommandInteraction,
     CommandOptionType,
     Context,
-    CreateCommand,
     CreateCommandOption,
     EditInteractionResponse,
     ResolvedOption,
@@ -126,39 +125,42 @@ impl Commands {
         Ok(())
     }
 
-    pub fn register_roll<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("roll")
-            .description("Roll the dice")
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::String,
-                    "dice",
-                    "The type of dice to roll",
-                )
-                .add_string_choice("4-sides", "4")
-                .add_string_choice("6-sides", "6")
-                .add_string_choice("8-sides", "8")
-                .add_string_choice("10-sides", "10")
-                .add_string_choice("12-sides", "12")
-                .add_string_choice("20-sides", "20")
-                .required(true),
+    pub fn register_roll<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "roll",
+            "Roll the dice",
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::String,
+                "dice",
+                "The type of dice to roll",
             )
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::Integer,
-                    "prediction",
-                    "What number will the dice land on?",
-                )
-                .required(true),
+            .add_string_choice("4-sides", "4")
+            .add_string_choice("6-sides", "6")
+            .add_string_choice("8-sides", "8")
+            .add_string_choice("10-sides", "10")
+            .add_string_choice("12-sides", "12")
+            .add_string_choice("20-sides", "20")
+            .required(true),
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::Integer,
+                "prediction",
+                "What number will the dice land on?",
             )
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::Integer,
-                    "bet",
-                    "Roll the dice",
-                )
-                .required(true),
+            .required(true),
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::Integer,
+                "bet",
+                "Roll the dice",
             )
+            .required(true),
+        )
     }
 }
 

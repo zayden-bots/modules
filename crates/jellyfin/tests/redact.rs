@@ -1,5 +1,5 @@
-//! Plot redaction for `/jellyfin guess text`. Under-redacting gives the answer
-//! away, so the rule errs towards redacting.
+//! Plot redaction for `/play jellyfin guess` in text mode. Under-redacting gives the
+//! answer away, so the rule errs towards redacting.
 
 use jellyfin::games::question::redact::redact;
 

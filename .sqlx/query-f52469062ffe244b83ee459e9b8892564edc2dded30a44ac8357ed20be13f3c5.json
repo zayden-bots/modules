@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gambling_inventory (slot, item_id, user_id, quantity)\n            SELECT $1, $2, * FROM UNNEST($3::bigint[], $4::bigint[])",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8Array",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f52469062ffe244b83ee459e9b8892564edc2dded30a44ac8357ed20be13f3c5"
+}

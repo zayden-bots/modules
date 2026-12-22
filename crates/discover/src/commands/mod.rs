@@ -1,6 +1,6 @@
 mod animal;
 mod chess;
-mod config;
+pub(crate) mod config;
 mod freegames;
 
 use std::time::Duration;
@@ -24,19 +24,16 @@ pub(crate) enum Command {
     Chess,
     Animal,
     FreeGames,
-    Config,
 }
 
 impl Command {
-    pub(crate) const ALL: [Self; 4] =
-        [Self::Chess, Self::Animal, Self::FreeGames, Self::Config];
+    pub(crate) const ALL: [Self; 3] = [Self::Chess, Self::Animal, Self::FreeGames];
 
     pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::Chess => "chess",
             Self::Animal => "animal",
             Self::FreeGames => "freegames",
-            Self::Config => "discover-config",
         }
     }
 
@@ -45,7 +42,6 @@ impl Command {
             Self::Chess => chess::definition(),
             Self::Animal => animal::definition(),
             Self::FreeGames => freegames::definition(),
-            Self::Config => config::definition(),
         }
     }
 
@@ -65,7 +61,6 @@ impl Command {
                 )),
                 ..CommandMetadata::default()
             },
-            Self::Config => CommandMetadata::default(),
         }
     }
 }
@@ -79,7 +74,6 @@ pub(crate) async fn run_command(
         Command::Chess => chess::run(state, cx).await,
         Command::Animal => animal::run(cx).await,
         Command::FreeGames => freegames::run(state, cx).await,
-        Command::Config => config::run(cx).await,
     }
 }
 

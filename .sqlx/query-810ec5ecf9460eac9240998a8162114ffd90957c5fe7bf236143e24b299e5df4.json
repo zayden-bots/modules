@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO counting_monthly (channel_id, month, user_id, guild_id, correct, ranked)\n        VALUES ($1, (date_trunc('month', now() AT TIME ZONE 'UTC') - make_interval(months => $6))::date, $2, $3, $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "810ec5ecf9460eac9240998a8162114ffd90957c5fe7bf236143e24b299e5df4"
+}

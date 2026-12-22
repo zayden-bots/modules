@@ -1,7 +1,6 @@
 use serenity::all::{
     CommandInteraction,
     CommandOptionType,
-    CreateCommand,
     CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
@@ -68,18 +67,21 @@ impl Xp {
         Ok(())
     }
 
-    pub fn register<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("xp")
-            .description("Get your current xp")
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::Boolean,
-                "global",
-                "Show global (cross-server) xp instead of this server",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::Boolean,
-                "ephemeral",
-                "Whether the response should be ephemeral",
-            ))
+    pub fn register<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "xp",
+            "Get your current xp",
+        )
+        .add_sub_option(CreateCommandOption::new(
+            CommandOptionType::Boolean,
+            "global",
+            "Show global (cross-server) xp instead of this server",
+        ))
+        .add_sub_option(CreateCommandOption::new(
+            CommandOptionType::Boolean,
+            "ephemeral",
+            "Whether the response should be ephemeral",
+        ))
     }
 }

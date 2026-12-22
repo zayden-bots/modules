@@ -5,7 +5,6 @@ use serenity::all::{
     CommandInteraction,
     CommandOptionType,
     Context,
-    CreateCommand,
     CreateCommandOption,
     EditInteractionResponse,
     ResolvedOption,
@@ -137,27 +136,30 @@ impl Commands {
         Ok(())
     }
 
-    pub fn register_coinflip<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("coinflip")
-            .description("Flip a coin!")
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::String,
-                    "prediction",
-                    "Choose whether you think the coin will be heads or tails",
-                )
-                .add_string_choice("Heads", "heads")
-                .add_string_choice("Tails", "tails")
-                .required(true),
+    pub fn register_coinflip<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "coinflip",
+            "Flip a coin!",
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::String,
+                "prediction",
+                "Choose whether you think the coin will be heads or tails",
             )
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::Integer,
-                    "bet",
-                    "The amount to bet.",
-                )
-                .required(true),
+            .add_string_choice("Heads", "heads")
+            .add_string_choice("Tails", "tails")
+            .required(true),
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::Integer,
+                "bet",
+                "The amount to bet.",
             )
+            .required(true),
+        )
     }
 }
 

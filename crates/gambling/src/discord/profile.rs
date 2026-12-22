@@ -1,29 +1,28 @@
-use std::borrow::Cow;
-
 use async_trait::async_trait;
-use serenity::all::CreateCommand;
-use zayden_core::{HandlerError, InvocationCtx, ModuleCommand};
+use contracts::umbrella::ME;
+use serenity::all::CreateCommandOption;
+use zayden_core::{CommandFragment, HandlerError, InvocationCtx, Umbrella};
 
 use crate::Commands;
 
 pub(super) struct Profile;
 
 #[async_trait]
-impl ModuleCommand for Profile {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed("profile")
+impl CommandFragment for Profile {
+    fn umbrella(&self) -> &'static Umbrella {
+        &ME
     }
 
     fn module(&self) -> Option<&'static str> {
         Some("gambling")
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
+    fn definition(&self) -> CreateCommandOption<'static> {
         Commands::register_profile()
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        let options = cx.interaction.data.options();
+        let options = cx.options();
         Commands::profile(cx.ctx, cx.interaction, options, &cx.app.db, cx.me.slot)
             .await?;
         Ok(())

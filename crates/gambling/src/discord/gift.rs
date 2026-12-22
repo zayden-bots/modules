@@ -1,29 +1,28 @@
-use std::borrow::Cow;
-
 use async_trait::async_trait;
-use serenity::all::CreateCommand;
-use zayden_core::{HandlerError, InvocationCtx, ModuleCommand};
+use contracts::umbrella::ECONOMY;
+use serenity::all::CreateCommandOption;
+use zayden_core::{CommandFragment, HandlerError, InvocationCtx, Umbrella};
 
 use crate::Commands;
 
 pub(super) struct Gift;
 
 #[async_trait]
-impl ModuleCommand for Gift {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed("gift")
+impl CommandFragment for Gift {
+    fn umbrella(&self) -> &'static Umbrella {
+        &ECONOMY
     }
 
     fn module(&self) -> Option<&'static str> {
         Some("gambling")
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
+    fn definition(&self) -> CreateCommandOption<'static> {
         Commands::register_gift()
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        let options = cx.interaction.data.options();
+        let options = cx.options();
         Commands::gift(cx.ctx, cx.interaction, options, &cx.app.db, cx.me.slot)
             .await?;
         Ok(())

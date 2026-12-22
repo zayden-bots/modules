@@ -1,24 +1,23 @@
-use std::borrow::Cow;
-
 use async_trait::async_trait;
-use serenity::all::CreateCommand;
-use zayden_core::{HandlerError, InvocationCtx, ModuleCommand};
+use contracts::umbrella::ECONOMY;
+use serenity::all::CreateCommandOption;
+use zayden_core::{CommandFragment, HandlerError, InvocationCtx, Umbrella};
 
 use crate::Commands;
 
 pub(super) struct Daily;
 
 #[async_trait]
-impl ModuleCommand for Daily {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed("daily")
+impl CommandFragment for Daily {
+    fn umbrella(&self) -> &'static Umbrella {
+        &ECONOMY
     }
 
     fn module(&self) -> Option<&'static str> {
         Some("gambling")
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
+    fn definition(&self) -> CreateCommandOption<'static> {
         Commands::register_daily()
     }
 

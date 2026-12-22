@@ -1,67 +1,104 @@
+use std::time::Duration;
+
 use arcade::ArcadeModule;
-use zayden_core::{Cooldown, CooldownScope, Module, RegistryBuilder};
+use contracts::umbrella::{ADMIN, PLAY};
+use serde_json::Value;
+use serenity::all::Permissions;
+use zayden_core::fragment::{assemble, check_limits, fragment_path};
+use zayden_core::{
+    CommandFragment,
+    Cooldown,
+    CooldownScope,
+    Module,
+    OverlapError,
+    RegistryBuilder,
+    RegistryParts,
+};
 
-const NAMES: [&str; 4] = ["hangman", "scramble", "arcade", "arcade-config"];
-
-fn parts() -> Result<zayden_core::RegistryParts, zayden_core::OverlapError> {
+fn parts() -> Result<RegistryParts, OverlapError> {
     let mut builder = RegistryBuilder::new();
     ArcadeModule::new().register(&mut builder)?;
     Ok(builder.into_parts())
 }
 
+fn fragment<'a>(
+    parts: &'a RegistryParts,
+    path: &str,
+) -> Option<&'a dyn CommandFragment> {
+    parts
+        .fragments
+        .iter()
+        .map(|fragment| &**fragment)
+        .find(|fragment| fragment_path(*fragment) == path)
+}
+
 #[test]
-fn registers_exactly_the_commands() {
+fn registers_exactly_the_fragments() {
     let parts = parts().unwrap();
-    assert_eq!(parts.commands.len(), NAMES.len());
-    for name in NAMES {
-        assert!(parts.commands.contains_key(name), "missing {name}");
+    let paths: Vec<_> =
+        parts.fragments.iter().map(|fragment| fragment_path(&**fragment)).collect();
+
+    assert_eq!(paths, [
+        "play arcade hangman",
+        "play arcade scramble",
+        "admin arcade"
+    ]);
+    assert!(parts.commands.is_empty());
+}
+
+#[test]
+fn fragments_belong_to_the_module_and_their_umbrella() {
+    let parts = parts().unwrap();
+    for (path, umbrella) in [
+        ("play arcade hangman", &PLAY),
+        ("play arcade scramble", &PLAY),
+        ("admin arcade", &ADMIN),
+    ] {
+        let fragment = fragment(&parts, path).unwrap();
+        assert_eq!(fragment.umbrella(), umbrella, "{path}");
+        assert_eq!(fragment.module(), Some("arcade"), "{path}");
     }
 }
 
 #[test]
-fn commands_belong_to_the_module_and_are_guild_only() {
+fn config_is_a_manager_gated_group() {
     let parts = parts().unwrap();
-    for (name, command) in &parts.commands {
-        assert_eq!(command.module(), Some("arcade"));
-        let json = serde_json::to_value(command.definition()).unwrap();
-        assert_eq!(json["name"], name.as_ref());
-        assert_eq!(json["contexts"], serde_json::json!([0]), "{name}");
-    }
-}
-
-#[test]
-fn config_is_manager_gated() {
-    let parts = parts().unwrap();
-    let json =
-        serde_json::to_value(parts.commands["arcade-config"].definition()).unwrap();
-    assert_eq!(json["default_member_permissions"], "32");
-    let names: Vec<&str> = json["options"]
+    let config = fragment(&parts, "admin arcade").unwrap();
+    let json: Value = serde_json::to_value(config.definition()).unwrap();
+    let names: Vec<_> = json["options"]
         .as_array()
         .unwrap()
         .iter()
         .map(|option| option["name"].as_str().unwrap())
         .collect();
+
+    assert_eq!(json["type"], 2);
     assert_eq!(names, ["pie-add", "pie-remove", "pie-rate", "show"]);
+    assert_eq!(config.metadata().required_perms, Permissions::MANAGE_GUILD);
 }
 
 #[test]
 fn cooldowns() {
     let parts = parts().unwrap();
+    let cooldown = |path| fragment(&parts, path).unwrap().metadata().cooldown;
+
     assert_eq!(
-        parts.commands["hangman"].metadata().cooldown,
-        Some(Cooldown::new(
-            std::time::Duration::from_secs(5),
-            CooldownScope::GuildUser
-        ))
+        cooldown("play arcade hangman"),
+        Some(Cooldown::new(Duration::from_secs(5), CooldownScope::GuildUser))
     );
     assert_eq!(
-        parts.commands["scramble"].metadata().cooldown,
-        Some(Cooldown::new(
-            std::time::Duration::from_secs(10),
-            CooldownScope::Channel
-        ))
+        cooldown("play arcade scramble"),
+        Some(Cooldown::new(Duration::from_secs(10), CooldownScope::Channel))
     );
-    assert_eq!(parts.commands["arcade"].metadata().cooldown, None);
+    assert_eq!(cooldown("admin arcade"), None);
+}
+
+#[test]
+fn assembled_commands_fit_discords_limits() {
+    let commands = assemble(&parts().unwrap().fragments, |_| true);
+
+    assert_eq!(commands.len(), 2);
+    assert_eq!(check_limits(&commands), Ok(()));
 }
 
 #[test]

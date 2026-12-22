@@ -1,6 +1,6 @@
 //! The single normalisation contract for the `honeypot_settings` write.
 //!
-//! Two editors reach this table — `/honeypot set|disable` in Discord and the
+//! Two editors reach this table — `/admin honeypot set|disable` in Discord and the
 //! dashboard's honeypot form. The owner's ruling on
 //! [honeypot #5](../../../design-docs/audits/honeypot.md) was to keep both
 //! surfaces and converge them on one owner, so what these tests pin is the
@@ -142,7 +142,7 @@ fn an_empty_row_is_a_disarmed_config() {
 
 // --- the invariant that lets both editors coexist --------------------------
 //
-// `/honeypot set` is a channel-only edit. If it ever wrote a whole config it
+// `/admin honeypot set` is a channel-only edit. If it ever wrote a whole config it
 // would clobber exemptions the dashboard owns — which is the divergence
 // finding #5 is about. These pin that `arm`/`disarm` are field-scoped.
 

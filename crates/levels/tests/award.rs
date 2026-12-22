@@ -1,69 +1,21 @@
-use std::path::PathBuf;
+mod common;
+
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
+use common::{app, seed_carryover, seed_guild_row};
 use contracts::levels::level_for_total;
 use contracts::{ContractError, LevelUp, LevelUpListener};
 use levels::{LeaderboardRow, MessageXp, RankRow, XpRow, award_message};
-use secrecy::SecretString;
 use serenity::all::{GuildId, UserId};
 use sqlx::{PgConnection, PgPool};
 use zayden_app::applications::Slot;
-use zayden_app::config::BotConfig;
 use zayden_app::state::AppState;
 use zayden_core::{Capabilities, CapabilityBuilder};
 
 const GUILD: GuildId = GuildId::new(1_001);
 const OTHER_GUILD: GuildId = GuildId::new(1_002);
 const USER: UserId = UserId::new(2_001);
-
-fn config() -> BotConfig {
-    BotConfig {
-        discord_token: SecretString::from("test-bot-token"),
-        bungie_api_key: None,
-        ai_provider_key: None,
-        google_api_key: None,
-        discord_client_secret: None,
-        spotify: None,
-        ai_api_endpoint: String::new(),
-        ai_model: String::new(),
-        ai_model_structured: String::new(),
-        ai_model_pro: String::new(),
-        bot_owner: 0,
-        zayden_guild: 0,
-        llamad2_guild: 0,
-        zayden_id: 0,
-        maria_id: None,
-        auto_leave: false,
-        error_log_webhook: None,
-        normal_log_webhook: None,
-        cf_proxy_url: None,
-        deadlock_api_key: None,
-        youtube_cookies: None,
-        palworld_paldex_url: None,
-        palworld_palcalc_url: None,
-        palworld_save_dir: None,
-        palworld_uploads_dir: PathBuf::new(),
-        pelican: None,
-        jellyfin: None,
-        hosting: None,
-        redirect_uri: String::new(),
-        dashboard_url: String::new(),
-        bind_addr: String::new(),
-        invite_url: None,
-        upgrade_url: None,
-        kofi_verification_token: None,
-        patreon: None,
-        youtube: None,
-        discord_sku_pro: None,
-        discord_sku_ultra: None,
-        radio_stations: Arc::from(Vec::new()),
-    }
-}
-
-fn app(pool: &PgPool) -> Arc<AppState> {
-    Arc::new(AppState::new(pool.clone(), &config()))
-}
 
 #[derive(Default)]
 struct Spy {
@@ -123,54 +75,6 @@ fn caps(
         builder.offer::<dyn LevelUpListener>(module, listener);
     }
     builder.build(Arc::clone(app))
-}
-
-async fn seed_user(pool: &PgPool, user: UserId) -> sqlx::Result<()> {
-    zayden_app::parents::ensure_user(pool, user.get().cast_signed(), "test").await
-}
-
-async fn seed_carryover(
-    pool: &PgPool,
-    slot: Slot,
-    user: UserId,
-    total_xp: i64,
-) -> sqlx::Result<()> {
-    seed_user(pool, user).await?;
-    sqlx::query!(
-        "INSERT INTO level_carryover (slot, user_id, total_xp, message_count) VALUES ($1, $2, $3, 0)",
-        slot.as_str(),
-        user.get().cast_signed(),
-        total_xp
-    )
-    .execute(pool)
-    .await?;
-    Ok(())
-}
-
-async fn seed_guild_row(
-    pool: &PgPool,
-    slot: Slot,
-    guild: GuildId,
-    user: UserId,
-    xp: i32,
-    level: i32,
-    total_xp: i64,
-) -> sqlx::Result<()> {
-    seed_user(pool, user).await?;
-    zayden_app::parents::ensure_guild(pool, guild.get().cast_signed()).await?;
-    sqlx::query!(
-        "INSERT INTO guild_levels (slot, guild_id, user_id, xp, level, total_xp, message_count, last_xp)
-        VALUES ($1, $2, $3, $4, $5, $6, 1, now() - interval '1 hour')",
-        slot.as_str(),
-        guild.get().cast_signed(),
-        user.get().cast_signed(),
-        xp,
-        level,
-        total_xp
-    )
-    .execute(pool)
-    .await?;
-    Ok(())
 }
 
 async fn global_total(
@@ -329,8 +233,9 @@ async fn slots_do_not_share_totals(pool: PgPool) {
         Some(10_000)
     );
 
-    let board =
-        LeaderboardRow::global_leaderboard(&pool, Slot::Zayden, 1).await.unwrap();
+    let board = LeaderboardRow::global_leaderboard(&pool, Slot::Zayden, 1, 10)
+        .await
+        .unwrap();
     let ids: Vec<i64> = board.iter().map(|r| r.user_id).collect();
     assert_eq!(ids, [USER.get().cast_signed()]);
     assert_eq!(
@@ -344,7 +249,7 @@ async fn slots_do_not_share_totals(pool: PgPool) {
     );
 
     let guild_board =
-        LeaderboardRow::guild_leaderboard(&pool, Slot::Zayden, GUILD, 1)
+        LeaderboardRow::guild_leaderboard(&pool, Slot::Zayden, GUILD, 1, 10)
             .await
             .unwrap();
     assert_eq!(guild_board.len(), 1);
@@ -383,8 +288,9 @@ async fn the_global_board_orders_by_total_then_user(pool: PgPool) {
     seed_guild_row(&pool, Slot::Zayden, GUILD, c, 0, 0, 100).await.unwrap();
     seed_carryover(&pool, Slot::Zayden, c, 200).await.unwrap();
 
-    let board =
-        LeaderboardRow::global_leaderboard(&pool, Slot::Zayden, 1).await.unwrap();
+    let board = LeaderboardRow::global_leaderboard(&pool, Slot::Zayden, 1, 10)
+        .await
+        .unwrap();
     assert_eq!(board.iter().map(|r| (r.user_id, r.total_xp)).collect::<Vec<_>>(), [
         (12, 500),
         (11, 300),

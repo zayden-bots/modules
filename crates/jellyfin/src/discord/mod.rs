@@ -4,16 +4,17 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use command::Jellyfin;
+use command::{Guess, Jellyfin};
+use contracts::BoardProvider;
 use zayden_core::ctx::ComponentCtx;
 use zayden_core::error::HandlerError;
 use zayden_core::module::ModuleComponent;
 use zayden_core::scope::IdMatch;
-use zayden_core::{Module, OverlapError, RegistryBuilder};
+use zayden_core::{CapabilityBuilder, Module, OverlapError, RegistryBuilder};
 
 use crate::components::link_cancel;
 use crate::quick_connect::CANCEL_PREFIX;
-use crate::{JellyfinError, JellyfinRuntime};
+use crate::{JellyfinBoards, JellyfinError, JellyfinRuntime};
 
 #[derive(Clone)]
 pub struct RuntimeHandle(Option<Arc<JellyfinRuntime>>);
@@ -84,8 +85,13 @@ impl Module for JellyfinModule {
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
         b.add_command(Jellyfin { runtime: self.runtime.clone() })
             .add_autocomplete(Jellyfin { runtime: self.runtime.clone() })
+            .add_fragment(Guess { runtime: self.runtime.clone() })?
             .add_component(LinkCancel { runtime: self.runtime.clone() })?;
 
         Ok(())
+    }
+
+    fn provide(&self, caps: &mut CapabilityBuilder) {
+        caps.offer::<dyn BoardProvider>("jellyfin", Arc::new(JellyfinBoards));
     }
 }

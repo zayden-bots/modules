@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT position AS \"position!\" FROM (\n            SELECT a.user_id,\n                ROW_NUMBER() OVER (ORDER BY count(*) DESC, max(a.graded_at), a.user_id) AS position\n            FROM party_trivia_answers a\n            JOIN party_trivia_rounds r ON r.id = a.round_id\n            WHERE a.guild_id = $1 AND a.slot = $2 AND a.verdict = 'correct'\n                AND r.revealed_at IS NOT NULL\n                AND ($3::text::timestamptz IS NULL OR a.graded_at >= $3::text::timestamptz)\n            GROUP BY a.user_id\n        ) ranked WHERE user_id = $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "position!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4018844746a338f8cb0eb088178b3c43b4a4103cd2fce92c441c41af578c1887"
+}

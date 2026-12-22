@@ -1,4 +1,5 @@
 pub mod autocomplete;
+mod board;
 pub mod cache;
 pub mod commands;
 pub mod components;
@@ -19,6 +20,7 @@ pub mod stats;
 pub mod transport;
 mod worker;
 
+pub use board::JellyfinBoards;
 pub use cache::JellyfinCaches;
 pub use commands::Jellyfin;
 pub use cron::{JellyfinIndexRefreshCron, JellyfinRollupCron};

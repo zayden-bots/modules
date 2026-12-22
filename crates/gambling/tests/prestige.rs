@@ -1,13 +1,14 @@
-//! Regression tests for gambling DS-15 — the `/prestige` site of the
+//! Regression tests for gambling DS-15 — the `/economy prestige` site of the
 //! [CC-9](../../../design-docs/audits/_cross-cutting.md) absolute-overwrite
 //! class, and the last one in the module.
 //!
 //! DS-15 was that `confirm_prestige` read the whole `PrestigeRow`, and
 //! `do_prestige()` folded the gem award into the snapshot
 //! (`self.gems += self.prestige`), which `PrestigeManager::save` then persisted
-//! **absolutely** (`gems = EXCLUDED.gems`). A concurrent `/work`, `/dig`,
-//! `/shop sell` or wager-game payout — all of which credit gems atomically —
-//! landing between the read and the write was therefore erased.
+//! **absolutely** (`gems = EXCLUDED.gems`). A concurrent
+//! `/economy work`, `/economy dig`, `/shop sell` or wager-game payout — all of which
+//! credit gems atomically — landing between the read and the write was therefore
+//! erased.
 //!
 //! `coins` and `stamina` are *not* part of the defect: prestige deliberately
 //! resets them (back to the starting balance, and to a full stamina bar so the
@@ -56,14 +57,14 @@ fn concurrent_gem_credit_survives_the_prestige_write() {
 
     let award = snapshot.do_prestige();
 
-    // A concurrent `/work` credited +5 gems after the prestige read.
+    // A concurrent `/economy work` credited +5 gems after the prestige read.
     let live_gems = 45;
 
     assert_eq!(live_gems + award, 46, "fixed: the +5 and the award both land");
     assert_ne!(
         snapshot.gems + award,
         46,
-        "the absolute write would clobber the concurrent /work credit"
+        "the absolute write would clobber the concurrent /economy work credit"
     );
     assert_eq!(snapshot.gems + award, 41, "…losing exactly the 5 gems");
 }

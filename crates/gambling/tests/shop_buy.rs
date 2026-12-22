@@ -55,7 +55,7 @@ fn concurrent_purchase_is_not_lost() {
     assert_ne!(after.coins, 2_000, "absolute overwrite refunds one purchase");
 }
 
-/// A concurrent *credit* (a gift, a goal reward, a `/work` payout) landing
+/// A concurrent *credit* (a gift, a goal reward, an `/economy work` payout) landing
 /// between the read and the write is likewise preserved by the increment and
 /// erased by the absolute write.
 #[test]

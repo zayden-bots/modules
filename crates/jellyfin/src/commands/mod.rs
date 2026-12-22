@@ -46,21 +46,6 @@ impl Jellyfin {
                             .add_string_choice("First", "first"),
                     ),
             )
-            .add_option(
-                sub("guess", "Guess the film from a poster or a redacted plot")
-                    .add_sub_option(
-                        string("mode", "How to play")
-                            .required(true)
-                            .add_string_choice("Visual", "visual")
-                            .add_string_choice("Text", "text"),
-                    )
-                    .add_sub_option(
-                        string("difficulty", "How hard to make it")
-                            .add_string_choice("Easy", "easy")
-                            .add_string_choice("Medium", "medium")
-                            .add_string_choice("Hard", "hard"),
-                    ),
-            )
             .add_option(gaps_command())
             .add_option(
                 sub(
@@ -101,7 +86,6 @@ impl Jellyfin {
             "unlink" => unlink::run(cx, runtime).await,
             "about" => about::run(cx, runtime).await,
             "request" => request::run(cx, runtime, options).await,
-            "guess" => guess::run(cx, runtime, options).await,
             "gaps" => gaps::run(cx, runtime, options).await,
             "letterboxd" => letterboxd::run(cx, runtime, options).await,
             "serializd" => serializd::run(cx, runtime, options).await,

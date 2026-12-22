@@ -1,14 +1,17 @@
 use std::borrow::Cow;
 
 use async_trait::async_trait;
-use serenity::all::CreateCommand;
+use contracts::umbrella::ME;
+use serenity::all::{CreateCommand, CreateCommandOption};
 use zayden_core::{
+    CommandFragment,
     HandlerError,
     InvocationCtx,
     Module,
     ModuleCommand,
     OverlapError,
     RegistryBuilder,
+    Umbrella,
 };
 
 use crate::{GiveStar, Stars};
@@ -36,7 +39,7 @@ impl Module for GoldStarModule {
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
         b.add_command(GiveStarCmd);
-        b.add_command(StarsCmd);
+        b.add_fragment(StarsCmd)?;
         Ok(())
     }
 }
@@ -69,12 +72,12 @@ impl ModuleCommand for GiveStarCmd {
 struct StarsCmd;
 
 #[async_trait]
-impl ModuleCommand for StarsCmd {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed("stars")
+impl CommandFragment for StarsCmd {
+    fn umbrella(&self) -> &'static Umbrella {
+        &ME
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
+    fn definition(&self) -> CreateCommandOption<'static> {
         Stars::register()
     }
 
@@ -82,7 +85,7 @@ impl ModuleCommand for StarsCmd {
         Stars::run(
             &cx.ctx.http,
             cx.interaction,
-            cx.interaction.data.options(),
+            cx.options(),
             &cx.app.db,
             cx.me.slot,
         )

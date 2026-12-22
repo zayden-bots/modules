@@ -6,16 +6,16 @@ use serenity::all::{
     ButtonStyle,
     Colour,
     CommandInteraction,
+    CommandOptionType,
     ComponentInteraction,
     CreateButton,
-    CreateCommand,
+    CreateCommandOption,
     CreateEmbed,
     CreateInteractionResponse,
     CreateInteractionResponseMessage,
     CreateMessage,
     GuildId,
     Http,
-    Permissions,
     RoleId,
 };
 use zayden_app::config::{RolesSettingsRow, SettingsStore};
@@ -66,10 +66,12 @@ impl Panel {
         Ok(())
     }
 
-    pub fn register<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("panel")
-            .default_member_permissions(Permissions::ADMINISTRATOR)
-            .description("Send a verification panel/button in this channel")
+    pub fn register<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "panel",
+            "Send a verification panel/button in this channel",
+        )
     }
 
     pub async fn run_component(

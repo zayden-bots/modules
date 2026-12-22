@@ -2,7 +2,6 @@ use rand::random_range;
 use serenity::all::{
     ButtonStyle,
     CommandOptionType,
-    CreateCommand,
     CreateCommandOption,
     CreateComponent,
     CreateEmbed,
@@ -17,13 +16,12 @@ use zayden_core::{
     InvocationCtx,
     button,
     button_row,
-    guild_command,
     parse_options,
     reply,
     reply_component,
 };
 
-use super::{base_embed, guild_id};
+use super::{base_embed, guild_id, subcommand};
 use crate::custom_id::PartyId;
 use crate::draw;
 use crate::error::{PartyError, Result, RoundError};
@@ -32,8 +30,8 @@ use crate::kind::PromptKind;
 use crate::rating::Rating;
 use crate::state::PartyState;
 
-pub(super) fn definition(rating: Rating) -> CreateCommand<'static> {
-    guild_command("spin", "Spin the bottle.").add_option(
+pub(super) fn definition(rating: Rating) -> CreateCommandOption<'static> {
+    subcommand("spin", "Spin the bottle.").add_sub_option(
         CreateCommandOption::new(
             CommandOptionType::User,
             "player",
@@ -93,7 +91,7 @@ async fn build(
 pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
     let spinner = cx.interaction.user.id.get();
-    let options = parse_options(cx.interaction.data.options());
+    let options = parse_options(cx.options());
 
     let target = if let Some(ResolvedValue::User(user, _)) = options.get("player") {
         if user.bot() || user.id.get() == spinner {

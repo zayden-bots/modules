@@ -78,8 +78,6 @@ pub(crate) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
         return Err(PartyError::NotManager);
     }
     let (name, sub) = cx
-        .interaction
-        .data
         .options()
         .into_iter()
         .find_map(|option| {

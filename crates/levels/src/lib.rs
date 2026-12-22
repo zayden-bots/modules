@@ -1,11 +1,13 @@
 mod award;
 pub mod blocked;
+mod board;
 pub mod commands;
 pub mod common;
 pub mod components;
 mod discord;
 pub mod error;
 pub use award::{Award, award_message};
+pub use board::LevelsBoards;
 pub use commands::{Rank, Xp};
 pub use common::levels::LeaderboardScope;
 pub use components::LevelsCustomId;

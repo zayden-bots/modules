@@ -1,24 +1,23 @@
-use std::borrow::Cow;
-
 use async_trait::async_trait;
-use serenity::all::CreateCommand;
-use zayden_core::{HandlerError, InvocationCtx, ModuleCommand};
+use contracts::umbrella::ECONOMY;
+use serenity::all::CreateCommandOption;
+use zayden_core::{CommandFragment, HandlerError, InvocationCtx, Umbrella};
 
 use crate::Commands;
 
 pub(super) struct Dig;
 
 #[async_trait]
-impl ModuleCommand for Dig {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed("dig")
+impl CommandFragment for Dig {
+    fn umbrella(&self) -> &'static Umbrella {
+        &ECONOMY
     }
 
     fn module(&self) -> Option<&'static str> {
         Some("gambling")
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
+    fn definition(&self) -> CreateCommandOption<'static> {
         Commands::register_dig()
     }
 

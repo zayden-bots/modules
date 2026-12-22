@@ -1,11 +1,9 @@
-use std::borrow::Cow;
-
 use async_trait::async_trait;
+use contracts::umbrella::FUN;
 use rand::rng;
 use rand::seq::IndexedRandom;
 use serenity::all::{
     CommandOptionType,
-    CreateCommand,
     CreateCommandOption,
     CreateEmbed,
     CreateInteractionResponse,
@@ -13,152 +11,45 @@ use serenity::all::{
     ResolvedValue,
 };
 use tracing::debug;
-use zayden_core::{HandlerError, InvocationCtx, ModuleCommand};
+use zayden_core::{CommandFragment, HandlerError, InvocationCtx, Umbrella};
+
+const OPTIONS: u8 = 25;
+const REQUIRED: u8 = 2;
 
 pub(super) struct Random;
 
 #[async_trait]
-impl ModuleCommand for Random {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed("random")
+impl CommandFragment for Random {
+    fn umbrella(&self) -> &'static Umbrella {
+        &FUN
     }
 
     fn module(&self) -> Option<&'static str> {
         Some("misc")
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
-        CreateCommand::new("random")
-            .description(
-                "A command demonstrating the maximum number of options (25).",
-            )
-            .add_option(
-                CreateCommandOption::new(CommandOptionType::String, "1", "Option 1")
-                    .required(true),
-            )
-            .add_option(
-                CreateCommandOption::new(CommandOptionType::String, "2", "Option 2")
-                    .required(true),
-            )
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "3",
-                "Option 3",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "4",
-                "Option ",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "5",
-                "Option ",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "6",
-                "Option ",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "7",
-                "Option ",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "8",
-                "Option ",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "9",
-                "Option ",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "10",
-                "Option ",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "11",
-                "Option ",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "12",
-                "Option ",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "13",
-                "Option ",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "14",
-                "Option ",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "15",
-                "The fifteenth optional string input.",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "16",
-                "The sixteenth optional string input.",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "17",
-                "The seventeenth optional string input.",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "18",
-                "The eighteenth optional string input.",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "19",
-                "The nineteenth optional string input.",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "20",
-                "The twentieth optional string input.",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "21",
-                "The twenty-first optional string input.",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "22",
-                "The twenty-second optional string input.",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "23",
-                "The twenty-third optional string input.",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "24",
-                "The twenty-fourth optional string input.",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::String,
-                "25",
-                "The twenty-fifth optional string input.",
-            ))
+    fn definition(&self) -> CreateCommandOption<'static> {
+        (1..=OPTIONS).fold(
+            CreateCommandOption::new(
+                CommandOptionType::SubCommand,
+                "random",
+                "Pick one of up to 25 options.",
+            ),
+            |command, number| {
+                command.add_sub_option(
+                    CreateCommandOption::new(
+                        CommandOptionType::String,
+                        number.to_string(),
+                        format!("Option {number}"),
+                    )
+                    .required(number <= REQUIRED),
+                )
+            },
+        )
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        let options = cx.interaction.data.options();
+        let options = cx.options();
 
         let pick = {
             let mut rng = rng();

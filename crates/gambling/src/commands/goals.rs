@@ -3,8 +3,9 @@ use std::fmt::Write as _;
 use jiff_sqlx::Date;
 use serenity::all::{
     CommandInteraction,
+    CommandOptionType,
     Context,
-    CreateCommand,
+    CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
     UserId,
@@ -219,7 +220,11 @@ impl Commands {
         Ok(())
     }
 
-    pub fn register_goals<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("goals").description("Show your daily goal progress")
+    pub fn register_goals<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "goals",
+            "Show your daily goal progress",
+        )
     }
 }

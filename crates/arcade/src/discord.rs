@@ -2,8 +2,9 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use contracts::BoardProvider;
 use serenity::all::{
-    CreateCommand,
+    CreateCommandOption,
     CreateEmbed,
     EditMessage,
     GenericChannelId,
@@ -12,6 +13,8 @@ use serenity::all::{
 };
 use zayden_app::tasks::Task;
 use zayden_core::{
+    CapabilityBuilder,
+    CommandFragment,
     CommandMetadata,
     ComponentCtx,
     EventCtx,
@@ -20,15 +23,16 @@ use zayden_core::{
     IdMatch,
     InvocationCtx,
     Module,
-    ModuleCommand,
     ModuleComponent,
     OverlapError,
     RegistryBuilder,
     Screen,
     TaskCtx,
+    Umbrella,
     edit_if_present,
 };
 
+use crate::board::ArcadeBoards;
 use crate::commands::{self, Command, cold_embed};
 use crate::error::Result;
 use crate::state::ArcadeState;
@@ -102,7 +106,10 @@ impl Module for ArcadeModule {
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
         for command in Command::ALL {
-            b.add_command(ArcadeCommand { command, state: Arc::clone(&self.state) });
+            b.add_fragment(ArcadeCommand {
+                command,
+                state: Arc::clone(&self.state),
+            })?;
         }
         b.add_component(ArcadeComponent { state: Arc::clone(&self.state) })?;
         Ok(())
@@ -110,6 +117,10 @@ impl Module for ArcadeModule {
 
     fn events(&self) -> &'static [EventKind] {
         &[EventKind::Message]
+    }
+
+    fn provide(&self, caps: &mut CapabilityBuilder) {
+        caps.offer::<dyn BoardProvider>("arcade", Arc::new(ArcadeBoards));
     }
 
     async fn screen_message(
@@ -142,12 +153,16 @@ struct ArcadeCommand {
 }
 
 #[async_trait]
-impl ModuleCommand for ArcadeCommand {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed(self.command.name())
+impl CommandFragment for ArcadeCommand {
+    fn umbrella(&self) -> &'static Umbrella {
+        self.command.umbrella()
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
+    fn group(&self) -> Option<&'static str> {
+        self.command.group()
+    }
+
+    fn definition(&self) -> CreateCommandOption<'static> {
         self.command.definition()
     }
 

@@ -5,14 +5,22 @@ mod scramble;
 
 use std::time::Duration;
 
+use contracts::umbrella::{ADMIN, PLAY};
 use jiff::Timestamp;
-use serenity::all::{Colour, CreateCommand, CreateEmbed, GuildId};
+use serenity::all::{
+    Colour,
+    CreateCommandOption,
+    CreateEmbed,
+    GuildId,
+    Permissions,
+};
 use zayden_core::{
     CommandMetadata,
     ComponentCtx,
     Cooldown,
     CooldownScope,
     InvocationCtx,
+    Umbrella,
     as_i64,
     update,
 };
@@ -27,28 +35,30 @@ use crate::{pie, scores, tasks};
 pub(crate) enum Command {
     Hangman,
     Scramble,
-    Arcade,
     Config,
 }
 
 impl Command {
-    pub(crate) const ALL: [Self; 4] =
-        [Self::Hangman, Self::Scramble, Self::Arcade, Self::Config];
+    pub(crate) const ALL: [Self; 3] = [Self::Hangman, Self::Scramble, Self::Config];
 
-    pub(crate) const fn name(self) -> &'static str {
+    pub(crate) const fn umbrella(self) -> &'static Umbrella {
         match self {
-            Self::Hangman => "hangman",
-            Self::Scramble => "scramble",
-            Self::Arcade => "arcade",
-            Self::Config => "arcade-config",
+            Self::Hangman | Self::Scramble => &PLAY,
+            Self::Config => &ADMIN,
         }
     }
 
-    pub(crate) fn definition(self) -> CreateCommand<'static> {
+    pub(crate) const fn group(self) -> Option<&'static str> {
+        match self {
+            Self::Hangman | Self::Scramble => Some("arcade"),
+            Self::Config => None,
+        }
+    }
+
+    pub(crate) fn definition(self) -> CreateCommandOption<'static> {
         match self {
             Self::Hangman => hangman::definition(),
             Self::Scramble => scramble::definition(),
-            Self::Arcade => arcade::definition(),
             Self::Config => config::definition(),
         }
     }
@@ -69,7 +79,10 @@ impl Command {
                 )),
                 ..CommandMetadata::default()
             },
-            Self::Arcade | Self::Config => CommandMetadata::default(),
+            Self::Config => CommandMetadata {
+                required_perms: Permissions::MANAGE_GUILD,
+                ..CommandMetadata::default()
+            },
         }
     }
 }
@@ -82,7 +95,6 @@ pub(crate) async fn run_command(
     match cmd {
         Command::Hangman => hangman::run(cx).await,
         Command::Scramble => scramble::run(state, cx).await,
-        Command::Arcade => arcade::run(cx).await,
         Command::Config => config::run(state, cx).await,
     }
 }

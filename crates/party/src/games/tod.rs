@@ -1,6 +1,6 @@
 use serenity::all::{
     ButtonStyle,
-    CreateCommand,
+    CreateCommandOption,
     CreateComponent,
     CreateEmbedAuthor,
 };
@@ -10,20 +10,19 @@ use zayden_core::{
     button,
     button_row,
     display_name,
-    guild_command,
     reply,
     update,
 };
 
-use super::{base_embed, guild_id};
+use super::{base_embed, guild_id, subcommand};
 use crate::custom_id::{PartyId, TodPick};
 use crate::draw;
 use crate::error::{PartyError, Result};
 use crate::kind::PromptKind;
 use crate::state::PartyState;
 
-pub(super) fn definition() -> CreateCommand<'static> {
-    guild_command("tod", "Play Truth or Dare.")
+pub(super) fn definition() -> CreateCommandOption<'static> {
+    subcommand("tod", "Play Truth or Dare.")
 }
 
 const fn kind_of(pick: TodPick) -> PromptKind {

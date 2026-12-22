@@ -6,7 +6,7 @@ use zayden_core::paginate;
 use crate::error::Result;
 
 pub const PAGE_SIZE: i64 = paginate::PAGE_SIZE as i64;
-pub const MAX_PAGE: u32 = 1000;
+pub const MAX_PAGE: u32 = contracts::board::MAX_PAGE;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -75,6 +75,35 @@ pub async fn page(
         .map(|((user_id, points), rank)| Entry { rank, user_id, points })
         .collect();
     Ok(Page { entries, has_next })
+}
+
+/// 1-based position in the order of `page`.
+pub async fn rank(
+    pool: &PgPool,
+    guild_id: i64,
+    slot: Slot,
+    since: Option<Timestamp>,
+    user_id: i64,
+) -> Result<Option<i64>> {
+    let position = sqlx::query_scalar!(
+        r#"SELECT position AS "position!" FROM (
+            SELECT a.user_id,
+                ROW_NUMBER() OVER (ORDER BY count(*) DESC, max(a.graded_at), a.user_id) AS position
+            FROM party_trivia_answers a
+            JOIN party_trivia_rounds r ON r.id = a.round_id
+            WHERE a.guild_id = $1 AND a.slot = $2 AND a.verdict = 'correct'
+                AND r.revealed_at IS NOT NULL
+                AND ($3::text::timestamptz IS NULL OR a.graded_at >= $3::text::timestamptz)
+            GROUP BY a.user_id
+        ) ranked WHERE user_id = $4"#,
+        guild_id,
+        slot.as_str(),
+        since.map(|ts| ts.to_string()),
+        user_id
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(position)
 }
 
 pub async fn top(

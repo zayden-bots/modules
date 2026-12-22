@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use contracts::ContractError;
 use zayden_core::error::{HandlerError, Respond};
 
 pub type Result<T, E = ArcadeError> = std::result::Result<T, E>;
@@ -22,7 +23,7 @@ pub enum ArcadeError {
     InvalidCustomId(String),
     #[error("That isn't a letter.")]
     NotALetter,
-    #[error("This isn't your game. Start your own with /hangman.")]
+    #[error("This isn't your game. Start your own with /play arcade hangman.")]
     NotYourGame,
     #[error("You already guessed that letter.")]
     AlreadyGuessed,
@@ -72,5 +73,11 @@ impl Respond for ArcadeError {
 impl From<ArcadeError> for HandlerError {
     fn from(e: ArcadeError) -> Self {
         Self::from_respond(e)
+    }
+}
+
+impl From<ArcadeError> for ContractError {
+    fn from(e: ArcadeError) -> Self {
+        Self::Other(Box::new(e))
     }
 }

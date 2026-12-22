@@ -1,21 +1,20 @@
-use serenity::all::{CommandOptionType, CreateCommand, CreateCommandOption};
+use serenity::all::{CommandOptionType, CreateCommandOption};
 use zayden_core::{
     InvocationCtx,
     escape_markdown,
-    guild_command,
     optional_option,
     parse_options,
     reply,
 };
 
-use super::{base_embed, guild_id};
+use super::{base_embed, guild_id, subcommand};
 use crate::draw;
 use crate::error::{PartyError, Result};
 use crate::kind::PromptKind;
 use crate::state::PartyState;
 
-pub(super) fn eight_ball_definition() -> CreateCommand<'static> {
-    guild_command("8ball", "Ask the magic 8-ball.").add_option(
+pub(super) fn eight_ball_definition() -> CreateCommandOption<'static> {
+    subcommand("8ball", "Ask the magic 8-ball.").add_sub_option(
         CreateCommandOption::new(
             CommandOptionType::String,
             "question",
@@ -26,16 +25,16 @@ pub(super) fn eight_ball_definition() -> CreateCommand<'static> {
     )
 }
 
-pub(super) fn joke_definition() -> CreateCommand<'static> {
-    guild_command("joke", "Tell a joke.")
+pub(super) fn joke_definition() -> CreateCommandOption<'static> {
+    subcommand("joke", "Tell a joke.")
 }
 
-pub(super) fn bored_definition() -> CreateCommand<'static> {
-    guild_command("bored", "Get something to do.")
+pub(super) fn bored_definition() -> CreateCommandOption<'static> {
+    subcommand("bored", "Get something to do.")
 }
 
-pub(super) fn fortune_definition() -> CreateCommand<'static> {
-    guild_command("fortune", "Get your fortune.")
+pub(super) fn fortune_definition() -> CreateCommandOption<'static> {
+    subcommand("fortune", "Get your fortune.")
 }
 
 async fn post(
@@ -58,7 +57,7 @@ pub(super) async fn eight_ball(
     state: &PartyState,
     cx: &InvocationCtx<'_>,
 ) -> Result<()> {
-    let mut options = parse_options(cx.interaction.data.options());
+    let mut options = parse_options(cx.options());
     let question: &str = optional_option(&mut options, "question")
         .ok_or(PartyError::MissingOption("question"))?;
     post(

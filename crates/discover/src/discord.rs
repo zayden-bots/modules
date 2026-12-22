@@ -2,8 +2,10 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use serenity::all::CreateCommand;
+use contracts::umbrella::ADMIN;
+use serenity::all::{CreateCommand, CreateCommandOption, Permissions};
 use zayden_core::{
+    CommandFragment,
     CommandMetadata,
     ComponentCtx,
     CronResult,
@@ -17,9 +19,10 @@ use zayden_core::{
     OverlapError,
     RegistryBuilder,
     StartCtx,
+    Umbrella,
 };
 
-use crate::commands::{self, Command};
+use crate::commands::{self, Command, config};
 use crate::state::DiscoverState;
 use crate::{cron, custom_id};
 
@@ -53,6 +56,7 @@ impl Module for DiscoverModule {
                 state: Arc::clone(&self.state),
             });
         }
+        b.add_fragment(DiscoverConfig)?;
         b.add_component(DiscoverComponent { state: Arc::clone(&self.state) })?;
         Ok(())
     }
@@ -96,6 +100,34 @@ impl ModuleCommand for DiscoverCommand {
         commands::run_command(self.command, &self.state, cx)
             .await
             .map_err(HandlerError::from)
+    }
+}
+
+struct DiscoverConfig;
+
+#[async_trait]
+impl CommandFragment for DiscoverConfig {
+    fn umbrella(&self) -> &'static Umbrella {
+        &ADMIN
+    }
+
+    fn definition(&self) -> CreateCommandOption<'static> {
+        config::definition()
+    }
+
+    fn module(&self) -> Option<&'static str> {
+        Some("discover")
+    }
+
+    fn metadata(&self) -> CommandMetadata {
+        CommandMetadata {
+            required_perms: Permissions::MANAGE_GUILD,
+            ..CommandMetadata::default()
+        }
+    }
+
+    async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
+        config::run(cx).await.map_err(HandlerError::from)
     }
 }
 

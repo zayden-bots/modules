@@ -1,7 +1,6 @@
 use serenity::all::{
     CommandInteraction,
     CommandOptionType,
-    CreateCommand,
     CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
@@ -81,23 +80,26 @@ impl Rank {
         Ok(())
     }
 
-    pub fn register<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("rank")
-            .description("Get your rank or another member's rank")
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::User,
-                "user",
-                "The user to get the xp of",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::Boolean,
-                "global",
-                "Show global (cross-server) rank instead of this server",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::Boolean,
-                "ephemeral",
-                "Whether the response should be ephemeral",
-            ))
+    pub fn register<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "rank",
+            "Get your rank or another member's rank",
+        )
+        .add_sub_option(CreateCommandOption::new(
+            CommandOptionType::User,
+            "user",
+            "The user to get the xp of",
+        ))
+        .add_sub_option(CreateCommandOption::new(
+            CommandOptionType::Boolean,
+            "global",
+            "Show global (cross-server) rank instead of this server",
+        ))
+        .add_sub_option(CreateCommandOption::new(
+            CommandOptionType::Boolean,
+            "ephemeral",
+            "Whether the response should be ephemeral",
+        ))
     }
 }

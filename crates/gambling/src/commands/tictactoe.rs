@@ -4,7 +4,6 @@ use serenity::all::{
     CommandOptionType,
     Context,
     CreateButton,
-    CreateCommand,
     CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
@@ -84,27 +83,30 @@ impl Commands {
         Ok(())
     }
 
-    pub fn register_tictactoe<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("tictactoe")
-            .description("Play a game of tic tac toe")
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::String,
-                    "size",
-                    "Choose the board size to play.",
-                )
-                .add_string_choice("3x3", "3")
-                .add_string_choice("4x4", "4")
-                .add_string_choice("5x5", "5")
-                .required(true),
+    pub fn register_tictactoe<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "tictactoe",
+            "Play a game of tic tac toe",
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::String,
+                "size",
+                "Choose the board size to play.",
             )
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::Integer,
-                    "bet",
-                    "The amount to bet.",
-                )
-                .required(true),
+            .add_string_choice("3x3", "3")
+            .add_string_choice("4x4", "4")
+            .add_string_choice("5x5", "5")
+            .required(true),
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::Integer,
+                "bet",
+                "The amount to bet.",
             )
+            .required(true),
+        )
     }
 }

@@ -2,12 +2,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use contracts::{LevelUpListener, Wallet};
+use contracts::{BoardProvider, LevelUpListener, Wallet};
+use serenity::all::FullEvent;
 use zayden_core::{
     CapabilityBuilder,
     Cooldown,
     CooldownScope,
     CronResult,
+    EventCtx,
+    EventKind,
+    HandlerError,
     Identity,
     Module,
     OverlapError,
@@ -61,7 +65,8 @@ use shop::Shop;
 use tictactoe::TicTacToe;
 use work::Work;
 
-use crate::{CoinReward, GamblingWallet};
+use crate::members::{self, Seen};
+use crate::{CoinReward, GamblingBoards, GamblingWallet};
 
 pub struct GamblingModule;
 
@@ -88,35 +93,52 @@ impl Module for GamblingModule {
 
         caps.offer("gambling", wallet);
         caps.offer("gambling", listener);
+        caps.offer::<dyn BoardProvider>("gambling", Arc::new(GamblingBoards));
+    }
+
+    fn events(&self) -> &'static [EventKind] {
+        &[
+            EventKind::GuildCreate,
+            EventKind::GuildMemberAddition,
+            EventKind::GuildMemberRemoval,
+        ]
+    }
+
+    async fn on_event(
+        &self,
+        cx: &EventCtx<'_>,
+        ev: &FullEvent,
+    ) -> Result<(), HandlerError> {
+        members::on_event(&cx.app.db, cx.me.slot, ev).await?;
+        Ok(())
     }
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
-        b.add_command(Blackjack)
-            .add_component(Blackjack)?
-            .add_command(Coinflip)
-            .add_command(Craft)
-            .add_command(Daily)
-            .add_command(Dig)
-            .add_command(Gift)
-            .add_command(Goals)
-            .add_command(HigherLower)
-            .add_component(HigherLower)?
-            .add_command(Inventory)
-            .add_command(Leaderboard)
-            .add_component(Leaderboard)?
-            .add_command(Lotto)
-            .add_command(Mine)
-            .add_command(Prestige)
-            .add_component(Prestige)?
-            .add_command(Profile)
-            .add_command(Roll)
-            .add_command(RockPaperScissors)
-            .add_command(SendCmd)
+        b.add_fragment(Seen(Blackjack))?
+            .add_fragment(Seen(Coinflip))?
+            .add_fragment(Seen(Roll))?
+            .add_fragment(Seen(RockPaperScissors))?
+            .add_fragment(Seen(HigherLower))?
+            .add_fragment(Seen(TicTacToe))?
+            .add_fragment(Seen(Daily))?
+            .add_fragment(Seen(Work))?
+            .add_fragment(Seen(Dig))?
+            .add_fragment(Seen(Mine))?
+            .add_fragment(Seen(Craft))?
+            .add_fragment(Seen(Prestige))?
+            .add_fragment(Seen(Goals))?
+            .add_fragment(Seen(Gift))?
+            .add_fragment(Seen(SendCmd))?
+            .add_fragment(Seen(Lotto))?
+            .add_fragment(Seen(Inventory))?
+            .add_fragment(Seen(Profile))?
             .add_command(Shop)
+            .add_component(Blackjack)?
+            .add_component(HigherLower)?
+            .add_component(Leaderboard)?
+            .add_component(Prestige)?
             .add_component(Shop)?
-            .add_command(TicTacToe)
-            .add_component(TicTacToe)?
-            .add_command(Work);
+            .add_component(TicTacToe)?;
 
         Ok(())
     }

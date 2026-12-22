@@ -1,7 +1,8 @@
 use serenity::all::{
     CommandInteraction,
+    CommandOptionType,
     Context,
-    CreateCommand,
+    CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
 };
@@ -90,7 +91,11 @@ impl Commands {
         Ok(())
     }
 
-    pub fn register_lotto<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("lotto").description("Show the lottery information")
+    pub fn register_lotto<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "lotto",
+            "Show the lottery information",
+        )
     }
 }

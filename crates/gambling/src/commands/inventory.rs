@@ -6,7 +6,6 @@ use serenity::all::{
     CommandInteraction,
     CommandOptionType,
     Context,
-    CreateCommand,
     CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
@@ -295,7 +294,7 @@ impl Commands {
         }
     }
 
-    pub fn register_inventory<'a>() -> CreateCommand<'a> {
+    pub fn register_inventory<'a>() -> CreateCommandOption<'a> {
         let mut item_opt = CreateCommandOption::new(
             CommandOptionType::String,
             "item",
@@ -319,14 +318,17 @@ impl Commands {
             "Enter the number of items to activate",
         ));
 
-        CreateCommand::new("inventory")
-            .description("Inventory commands")
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::SubCommand,
-                "show",
-                "Show your inventory and any active items",
-            ))
-            .add_option(use_item)
+        CreateCommandOption::new(
+            CommandOptionType::SubCommandGroup,
+            "inventory",
+            "Inventory commands",
+        )
+        .add_sub_option(CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "show",
+            "Show your inventory and any active items",
+        ))
+        .add_sub_option(use_item)
     }
 }
 

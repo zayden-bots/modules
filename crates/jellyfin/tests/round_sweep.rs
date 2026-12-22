@@ -1,4 +1,4 @@
-//! Round retention for `/jellyfin guess` and `/watch trivia`.
+//! Round retention for `/play jellyfin guess` and `/play jellyfin trivia`.
 //!
 //! Rounds are write-once scratch state: `claim` refuses anything past
 //! `expires_at`, and scores are settled into `jellyfin_game_scores`, so a round
@@ -145,23 +145,20 @@ async fn a_round_inside_the_grace_window_survives(pool: PgPool) {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn scores_are_isolated_by_slot(pool: PgPool) {
     seed(&pool).await.expect("seeding failed");
-    ScoreRow::record(&pool, Slot::Zayden, GUILD, STARTER, "starter", "guess", true)
-        .await
-        .expect("recording the score failed");
-    ScoreRow::record(&pool, Slot::Maria, GUILD, STARTER, "starter", "guess", false)
-        .await
-        .expect("recording the score failed");
-
-    let zayden =
-        ScoreRow::leaderboard(&pool, Slot::Zayden, GUILD, Some("guess"), 10)
+    for slot in [Slot::Zayden, Slot::Maria, Slot::Maria] {
+        ScoreRow::record(&pool, slot, GUILD, STARTER, "starter", "guess", true)
             .await
-            .expect("leaderboard failed");
-    let maria = ScoreRow::leaderboard(&pool, Slot::Maria, GUILD, Some("guess"), 10)
-        .await
-        .expect("leaderboard failed");
+            .expect("recording the score failed");
+    }
 
-    assert_eq!(zayden.iter().map(|row| row.points).collect::<Vec<_>>(), [
-        POINTS_CORRECT
-    ]);
-    assert_eq!(maria.iter().map(|row| row.points).collect::<Vec<_>>(), [0]);
+    for (slot, points) in
+        [(Slot::Zayden, POINTS_CORRECT), (Slot::Maria, 2 * POINTS_CORRECT)]
+    {
+        let (rows, has_next) = ScoreRow::page(&pool, slot, GUILD, Some("guess"), 1)
+            .await
+            .expect("page failed");
+
+        assert_eq!(rows.iter().map(|row| row.points).collect::<Vec<_>>(), [points]);
+        assert!(!has_next);
+    }
 }

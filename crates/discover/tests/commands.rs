@@ -1,9 +1,12 @@
 use std::time::Duration;
 
+use contracts::umbrella::ADMIN;
 use discover::DiscoverModule;
+use serenity::all::Permissions;
+use zayden_core::fragment::{assemble, check_limits, fragment_path};
 use zayden_core::{Cooldown, CooldownScope, Module, RegistryBuilder};
 
-const NAMES: [&str; 4] = ["chess", "animal", "freegames", "discover-config"];
+const NAMES: [&str; 3] = ["chess", "animal", "freegames"];
 
 fn parts() -> Result<zayden_core::RegistryParts, zayden_core::OverlapError> {
     let mut builder = RegistryBuilder::new();
@@ -18,6 +21,9 @@ fn registers_exactly_the_commands() {
     for name in NAMES {
         assert!(parts.commands.contains_key(name), "missing {name}");
     }
+    let paths: Vec<_> =
+        parts.fragments.iter().map(|fragment| fragment_path(&**fragment)).collect();
+    assert_eq!(paths, ["admin discover"]);
 }
 
 #[test]
@@ -34,16 +40,27 @@ fn commands_belong_to_the_module_and_are_guild_only() {
 #[test]
 fn config_is_manager_gated() {
     let parts = parts().unwrap();
-    let json = serde_json::to_value(parts.commands["discover-config"].definition())
-        .unwrap();
-    assert_eq!(json["default_member_permissions"], "32");
-    let names: Vec<&str> = json["options"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|option| option["name"].as_str().unwrap())
-        .collect();
-    assert_eq!(names, ["chess", "chess-off", "freegames", "freegames-off", "show"]);
+    for fragment in &parts.fragments {
+        assert_eq!(fragment.umbrella(), &ADMIN);
+        assert_eq!(fragment.module(), Some("discover"));
+        assert_eq!(fragment.metadata().required_perms, Permissions::MANAGE_GUILD);
+
+        let json = serde_json::to_value(fragment.definition()).unwrap();
+        assert_eq!(json["type"], 2);
+        let names: Vec<&str> = json["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|option| option["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, [
+            "chess",
+            "chess-off",
+            "freegames",
+            "freegames-off",
+            "show"
+        ]);
+    }
 }
 
 #[test]
@@ -54,7 +71,17 @@ fn cooldowns() {
     assert_eq!(parts.commands["chess"].metadata().cooldown, user(10));
     assert_eq!(parts.commands["animal"].metadata().cooldown, user(3));
     assert_eq!(parts.commands["freegames"].metadata().cooldown, user(10));
-    assert_eq!(parts.commands["discover-config"].metadata().cooldown, None);
+    for fragment in &parts.fragments {
+        assert_eq!(fragment.metadata().cooldown, None);
+    }
+}
+
+#[test]
+fn assembled_command_fits_discords_limits() {
+    let commands = assemble(&parts().unwrap().fragments, |_| true);
+
+    assert_eq!(commands.len(), 1);
+    assert_eq!(check_limits(&commands), Ok(()));
 }
 
 #[test]

@@ -1,0 +1,79 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT user_id, xp, level, total_xp, message_count FROM guild_levels\n            WHERE slot = $1 AND guild_id = $2 AND total_xp > 0\n            ORDER BY level DESC, xp DESC, user_id\n            LIMIT $4 OFFSET $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "guild_levels",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "xp",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "guild_levels",
+            "name": "xp"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "level",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "guild_levels",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "total_xp",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "guild_levels",
+            "name": "total_xp"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "message_count",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "guild_levels",
+            "name": "message_count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "433b91cfdfdf1bd952e7040bcbc2a446f25ca0220fe14766420e71a5447133bb"
+}

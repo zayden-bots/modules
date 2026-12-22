@@ -1,9 +1,9 @@
-//! The `/honeypot` configuration gate (honeypot #7).
+//! The `/admin honeypot` configuration gate (honeypot #7).
 //!
 //! Arming the honeypot points an auto-ban at a channel, so who may configure it
 //! is the crate's second security-relevant decision after the exemption matrix
 //! in `tests/policy.rs`. The gate is declared twice — once to Discord, as
-//! `default_member_permissions(MANAGE_GUILD)` on the command, and once
+//! the default permissions of the `/admin` umbrella (`MANAGE_GUILD`), and once
 //! server-side in `require_manage_guild` — and nothing verified the two still
 //! agreed, or that the server-side half was called at all.
 //!

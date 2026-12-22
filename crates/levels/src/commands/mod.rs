@@ -1,4 +1,3 @@
-mod levels;
 mod rank;
 mod xp;
 

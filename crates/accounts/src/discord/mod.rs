@@ -6,7 +6,7 @@ use zayden_core::{Module, OverlapError, RegistryBuilder};
 mod command;
 mod components;
 
-use command::{Link, Unlink};
+use command::{Link, Links, Unlink};
 use components::{UnlinkCancel, UnlinkConfirm};
 
 pub struct AccountsModule {
@@ -30,7 +30,10 @@ impl Module for AccountsModule {
         b.add_command(Link { dashboard_url: Arc::clone(&self.dashboard_url) })
             .add_command(Unlink)
             .add_component(UnlinkConfirm)?
-            .add_component(UnlinkCancel)?;
+            .add_component(UnlinkCancel)?
+            .add_fragment(Links {
+                dashboard_url: Arc::clone(&self.dashboard_url),
+            })?;
 
         Ok(())
     }

@@ -2,9 +2,11 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use contracts::BoardProvider;
 use serenity::all::{CreateCommand, FullEvent, GuildId, Message, RoleId, UserId};
 use zayden_app::tasks::Task;
 use zayden_core::{
+    CapabilityBuilder,
     CommandMetadata,
     ComponentCtx,
     EventCtx,
@@ -22,6 +24,7 @@ use zayden_core::{
     as_i64,
 };
 
+use crate::board::CountingBoards;
 use crate::commands::{self, Command};
 use crate::error::Result;
 use crate::state::CountingState;
@@ -97,6 +100,13 @@ impl Module for CountingModule {
         }
         b.add_component(CountingComponent { state: Arc::clone(&self.state) })?;
         Ok(())
+    }
+
+    fn provide(&self, caps: &mut CapabilityBuilder) {
+        caps.offer::<dyn BoardProvider>(
+            "counting",
+            Arc::new(CountingBoards::new(Arc::clone(&self.state))),
+        );
     }
 
     fn events(&self) -> &'static [EventKind] {

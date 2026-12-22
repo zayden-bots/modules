@@ -2,7 +2,6 @@ use serenity::all::{
     CommandInteraction,
     CommandOptionType,
     Context,
-    CreateCommand,
     CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
@@ -288,24 +287,27 @@ impl Commands {
         Ok(())
     }
 
-    pub fn register_send<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("send")
-            .description("Send another player some of your coins")
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::User,
-                    "recipient",
-                    "The player recieving the coins",
-                )
-                .required(true),
+    pub fn register_send<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "send",
+            "Send another player some of your coins",
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::User,
+                "recipient",
+                "The player recieving the coins",
             )
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::Integer,
-                    "amount",
-                    "The amount to send",
-                )
-                .required(true),
+            .required(true),
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::Integer,
+                "amount",
+                "The amount to send",
             )
+            .required(true),
+        )
     }
 }

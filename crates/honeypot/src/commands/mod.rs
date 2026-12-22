@@ -2,7 +2,6 @@ use std::collections::HashMap;
 
 use serenity::all::{
     CommandOptionType,
-    CreateCommand,
     CreateCommandOption,
     EditInteractionResponse,
     GenericInteractionChannel,
@@ -25,39 +24,41 @@ use crate::settings::HoneypotSettings;
 pub struct Honeypot;
 
 impl Honeypot {
-    pub fn register() -> CreateCommand<'static> {
-        CreateCommand::new("honeypot")
-            .description("Auto-ban spam bots that post in a decoy channel")
-            .default_member_permissions(Permissions::MANAGE_GUILD)
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::SubCommand,
-                    "set",
-                    "Set the honeypot channel. Anyone who posts there is soft-banned.",
-                )
-                .add_sub_option(
-                    CreateCommandOption::new(
-                        CommandOptionType::Channel,
-                        "channel",
-                        "An empty channel nobody has a reason to post in",
-                    )
-                    .required(true),
-                ),
+    pub fn register() -> CreateCommandOption<'static> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommandGroup,
+            "honeypot",
+            "Auto-ban spam bots that post in a decoy channel",
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::SubCommand,
+                "set",
+                "Set the honeypot channel. Anyone who posts there is soft-banned.",
             )
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::SubCommand,
-                "disable",
-                "Turn the honeypot off",
-            ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::SubCommand,
-                "status",
-                "Show the current honeypot configuration",
-            ))
+            .add_sub_option(
+                CreateCommandOption::new(
+                    CommandOptionType::Channel,
+                    "channel",
+                    "An empty channel nobody has a reason to post in",
+                )
+                .required(true),
+            ),
+        )
+        .add_sub_option(CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "disable",
+            "Turn the honeypot off",
+        ))
+        .add_sub_option(CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "status",
+            "Show the current honeypot configuration",
+        ))
     }
 
     pub async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
-        let (name, sub_options) = parse_subcommand(cx.interaction.data.options())?;
+        let (name, sub_options) = parse_subcommand(cx.options())?;
         let options = parse_options(sub_options);
 
         let guild_id =
@@ -134,7 +135,7 @@ async fn status(cx: &InvocationCtx<'_>, guild_id: GuildId) -> Result<()> {
     let config = HoneypotSettings::get(&cx.app.settings.honeypot, guild_id).await?;
 
     let content = config.channel_id.map_or_else(
-        || "Honeypot is disabled. Use `/honeypot set` to arm it.".to_string(),
+        || "Honeypot is disabled. Use `/admin honeypot set` to arm it.".to_string(),
         |channel_id| {
             let mut exemptions = vec!["the server owner".to_string()];
             if config.exempt_admins {

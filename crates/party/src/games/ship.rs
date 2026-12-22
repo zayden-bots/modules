@@ -1,28 +1,22 @@
-use serenity::all::{
-    CommandOptionType,
-    CreateCommand,
-    CreateCommandOption,
-    ResolvedValue,
-};
+use serenity::all::{CommandOptionType, CreateCommandOption, ResolvedValue};
 use zayden_core::{
     InvocationCtx,
     display_name,
     escape_markdown,
-    guild_command,
     parse_options,
     reply,
 };
 
-use super::{base_embed, guild_id};
+use super::{base_embed, guild_id, subcommand};
 use crate::draw;
 use crate::error::{PartyError, Result};
 use crate::fun::{fill_pair, ship_name, ship_score, utc_today};
 use crate::kind::PromptKind;
 use crate::state::PartyState;
 
-pub(super) fn definition() -> CreateCommand<'static> {
-    guild_command("ship", "How compatible are two people?")
-        .add_option(
+pub(super) fn definition() -> CreateCommandOption<'static> {
+    subcommand("ship", "How compatible are two people?")
+        .add_sub_option(
             CreateCommandOption::new(
                 CommandOptionType::User,
                 "first",
@@ -30,7 +24,7 @@ pub(super) fn definition() -> CreateCommand<'static> {
             )
             .required(true),
         )
-        .add_option(
+        .add_sub_option(
             CreateCommandOption::new(
                 CommandOptionType::User,
                 "second",
@@ -42,7 +36,7 @@ pub(super) fn definition() -> CreateCommand<'static> {
 
 pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
-    let options = parse_options(cx.interaction.data.options());
+    let options = parse_options(cx.options());
 
     let Some(ResolvedValue::User(first, first_member)) = options.get("first") else {
         return Err(PartyError::MissingOption("first"));

@@ -1,9 +1,9 @@
-//! Regression tests for gambling DS-7 (`/work` half) — the last
+//! Regression tests for gambling DS-7 (`/economy work` half) — the last
 //! [CC-9](../../../design-docs/audits/_cross-cutting.md) absolute-overwrite site.
 //!
-//! DS-7 was that `/work` read a row, mutated it in memory across several awaits
-//! (mine payout, then `Dispatch::fire`, which can credit goal rewards), and then
-//! persisted the resulting **absolute** values with
+//! DS-7 was that `/economy work` read a row, mutated it in memory across several
+//! awaits (mine payout, then `Dispatch::fire`, which can credit goal rewards), and
+//! then persisted the resulting **absolute** values with
 //! `coins = EXCLUDED.coins, gems = EXCLUDED.gems, stamina = EXCLUDED.stamina`.
 //! Anything another command committed in that window was silently erased.
 //!
@@ -19,8 +19,8 @@ use gambling::{MinePayout, WorkCommit, WorkDelta};
 
 /// The DS-7 interleave, at the value level.
 ///
-/// User holds 1 000 coins when `/work` reads. The shift earns 300. Before the
-/// write lands, another command atomically credits +500 (row is now 1 500).
+/// User holds 1 000 coins when `/economy work` reads. The shift earns 300. Before
+/// the write lands, another command atomically credits +500 (row is now 1 500).
 ///
 /// - Old behaviour: absolute save writes `before + earned` = 1 300 — the +500 is
 ///   gone.
@@ -87,16 +87,16 @@ fn unchanged_row_yields_a_zero_delta() {
 
 // --- DS-12: the hourly mine accrual is not a per-shift reward ------------
 //
-// DS-7 (above) made `/work`'s coin write atomic, which fixed the lost update
+// DS-7 (above) made `/economy work`'s coin write atomic, which fixed the lost update
 // but turned the *other* half of the same sum into a mint: `row.mine_amount()`
 // — a time-based accrual, identical for every reader in the same hour — was
 // folded into `WorkDelta.coins` and `mine_activity` was stamped absolutely, so
 // two shifts in the same tick each incremented by the same accrued window.
 // The accrual now travels as a `MinePayout` carrying the stamp it was measured
 // from, and is credited only by the shift that wins the compare-and-swap on
-// that stamp — the pattern DS-11 introduced for `/dig`.
+// that stamp — the pattern DS-11 introduced for `/economy dig`.
 
-/// The DS-12 interleave: two `/work`s in the same tick, one accrual.
+/// The DS-12 interleave: two `/economy work`s in the same tick, one accrual.
 ///
 /// Both read `mine_activity` at `T0` and both compute the same accrued coins.
 /// Only the base earnings are per-shift, so only those belong in the delta.

@@ -1,4 +1,9 @@
-use serenity::all::{ButtonStyle, CreateCommand, CreateComponent, CreateEmbed};
+use serenity::all::{
+    ButtonStyle,
+    CreateCommandOption,
+    CreateComponent,
+    CreateEmbed,
+};
 use zayden_app::applications::Slot;
 use zayden_core::text::truncate;
 use zayden_core::{
@@ -6,13 +11,12 @@ use zayden_core::{
     InvocationCtx,
     button,
     button_row,
-    guild_command,
     reply,
     reply_component,
     update,
 };
 
-use super::{base_embed, guild_id};
+use super::{base_embed, guild_id, subcommand};
 use crate::custom_id::PartyId;
 use crate::draw;
 use crate::error::{PartyError, Result, RoundError};
@@ -21,8 +25,8 @@ use crate::prompt::wyr_options;
 use crate::round::tally::{Tally, TallyGame, TallyRound};
 use crate::state::PartyState;
 
-pub(super) fn definition() -> CreateCommand<'static> {
-    guild_command("wyr", "Would you rather...")
+pub(super) fn definition() -> CreateCommandOption<'static> {
+    subcommand("wyr", "Would you rather...")
 }
 
 fn percent(count: usize, total: usize) -> usize {

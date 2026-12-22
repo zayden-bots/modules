@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 ai = { workspace = true }
 async-trait = { workspace = true }
+contracts = { workspace = true }
 jiff = { workspace = true, features = ["std"] }
 jiff-sqlx = { workspace = true, features = ["postgres"] }
 moka = { workspace = true, features = ["future", "sync"] }

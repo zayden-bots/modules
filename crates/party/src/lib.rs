@@ -1,5 +1,6 @@
 pub mod action;
 pub mod blocklist;
+mod board;
 pub mod custom_id;
 pub mod deck;
 mod discord;
@@ -21,6 +22,7 @@ pub mod tasks;
 pub mod trivia;
 pub mod voice;
 
+pub use board::PartyBoards;
 pub use discord::PartyModule;
 pub use error::{PartyError, Result, RoundError};
 pub use kind::PromptKind;

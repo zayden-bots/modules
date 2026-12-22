@@ -1,9 +1,9 @@
 use async_trait::async_trait;
+use contracts::umbrella::MODERATOR;
 use serenity::all::{
     Colour,
     CommandOptionType,
     Context,
-    CreateCommand,
     CreateCommandOption,
     CreateEmbed,
     CreateMessage,
@@ -15,7 +15,6 @@ use serenity::all::{
     HttpError,
     JsonErrorCode,
     MessageId,
-    Permissions,
     ResolvedValue,
 };
 use serenity::constants::{EMBED_MAX_LENGTH, MESSAGE_CODE_LIMIT};
@@ -30,9 +29,11 @@ use zayden_core::limits::embed::{
     TITLE as MAX_TITLE,
 };
 use zayden_core::{
+    CommandFragment,
+    CommandMetadata,
     HandlerError,
     InvocationCtx,
-    ModuleCommand,
+    Umbrella,
     as_i64,
     as_u64,
     optional_option,
@@ -41,18 +42,28 @@ use zayden_core::{
     required_option,
 };
 
+use super::moderator_metadata;
+
 const DEFAULT_TITLE: &str = "Server Rules";
 const DEFAULT_COLOUR: i32 = 0x00ff_0000; // red
 
 pub(super) struct RulesCommand;
 
 #[async_trait]
-impl ModuleCommand for RulesCommand {
+impl CommandFragment for RulesCommand {
+    fn umbrella(&self) -> &'static Umbrella {
+        &MODERATOR
+    }
+
     fn module(&self) -> Option<&'static str> {
         Some("moderation")
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
+    fn metadata(&self) -> CommandMetadata {
+        moderator_metadata()
+    }
+
+    fn definition(&self) -> CreateCommandOption<'static> {
         let config = CreateCommandOption::new(
             CommandOptionType::SubCommand,
             "config",
@@ -194,16 +205,18 @@ impl ModuleCommand for RulesCommand {
             "Post or refresh the rules message in the configured channel",
         );
 
-        CreateCommand::new("rules")
-            .description("Manage this server's rules")
-            .default_member_permissions(Permissions::MODERATE_MEMBERS)
-            .add_option(config)
-            .add_option(add)
-            .add_option(edit)
-            .add_option(remove)
-            .add_option(reorder)
-            .add_option(list)
-            .add_option(post)
+        CreateCommandOption::new(
+            CommandOptionType::SubCommandGroup,
+            "rules",
+            "Manage this server's rules",
+        )
+        .add_sub_option(config)
+        .add_sub_option(add)
+        .add_sub_option(edit)
+        .add_sub_option(remove)
+        .add_sub_option(reorder)
+        .add_sub_option(list)
+        .add_sub_option(post)
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
@@ -211,7 +224,7 @@ impl ModuleCommand for RulesCommand {
 
         let guild_id = cx.interaction.guild_id.ok_or(CoreError::MissingGuildId)?;
 
-        let (name, sub_options) = parse_subcommand(cx.interaction.data.options())?;
+        let (name, sub_options) = parse_subcommand(cx.options())?;
         let mut options = parse_options(sub_options);
 
         let content = match name {
@@ -297,7 +310,7 @@ async fn config(
     .await?;
 
     Ok(format!(
-        "Rules will post in <#{}>. Use `/rules add` then `/rules post`.",
+        "Rules will post in <#{}>. Use `/moderator rules add` then `/moderator rules post`.",
         channel.id().get()
     ))
 }
@@ -342,7 +355,7 @@ async fn add(
 
     tx.commit().await?;
 
-    Ok(format!("Added rule #{position}. Run `/rules post` to publish it."))
+    Ok(format!("Added rule #{position}. Run `/moderator rules post` to publish it."))
 }
 
 async fn edit(
@@ -376,7 +389,9 @@ async fn edit(
         return Ok(format!("There is no rule at position #{position}."));
     }
 
-    Ok(format!("Edited rule #{position}. Run `/rules post` to publish it."))
+    Ok(format!(
+        "Edited rule #{position}. Run `/moderator rules post` to publish it."
+    ))
 }
 
 async fn remove(
@@ -415,7 +430,7 @@ async fn remove(
 
     tx.commit().await?;
 
-    Ok(format!("Removed rule #{position}. Run `/rules post` to publish."))
+    Ok(format!("Removed rule #{position}. Run `/moderator rules post` to publish."))
 }
 
 async fn reorder(
@@ -495,7 +510,9 @@ async fn reorder(
 
     tx.commit().await?;
 
-    Ok(format!("Moved rule #{from} to #{to}. Run `/rules post` to publish."))
+    Ok(format!(
+        "Moved rule #{from} to #{to}. Run `/moderator rules post` to publish."
+    ))
 }
 
 async fn list(pool: &PgPool, guild_id: GuildId) -> Result<String, HandlerError> {
@@ -509,11 +526,15 @@ async fn list(pool: &PgPool, guild_id: GuildId) -> Result<String, HandlerError> 
         Some(channel_id) => {
             let _ = writeln!(out, "**Channel:** <#{}>", as_u64(channel_id));
         },
-        None => out.push_str("**Channel:** not set (use `/rules config`)\n"),
+        None => {
+            out.push_str("**Channel:** not set (use `/moderator rules config`)\n");
+        },
     }
 
     if rules.is_empty() {
-        out.push_str("\nNo rules configured yet. Add one with `/rules add`.");
+        out.push_str(
+            "\nNo rules configured yet. Add one with `/moderator rules add`.",
+        );
         return Ok(out);
     }
 
@@ -541,21 +562,23 @@ async fn post(
 ) -> Result<String, HandlerError> {
     let Some(config) = fetch_config(pool, guild_id).await? else {
         return Ok(
-            "No rules configured yet. Use `/rules config` and `/rules add` first."
+            "No rules configured yet. Use `/moderator rules config` and `/moderator rules add` first."
                 .to_string(),
         );
     };
 
     let Some(channel_id) = config.channel_id else {
         return Ok(
-            "No channel is configured. Set one with `/rules config`.".to_string()
+            "No channel is configured. Set one with `/moderator rules config`."
+                .to_string(),
         );
     };
 
     let rules = fetch_rules(pool, guild_id).await?;
     if rules.is_empty() {
         return Ok(
-            "There are no rules to post. Add some with `/rules add`.".to_string()
+            "There are no rules to post. Add some with `/moderator rules add`."
+                .to_string(),
         );
     }
 

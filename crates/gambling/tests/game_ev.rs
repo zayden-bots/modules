@@ -5,10 +5,10 @@
 //! for the mine ladder, so it should pay, but not so hard that it trivialises
 //! the ladder it is meant to fund.
 //!
-//! Two games sat outside that band. `/coinflip` returned +9.98% because its
-//! 1-in-5,000 jackpot paid 1000x against an already-fair 2x flip; that one line
-//! was worth `999 / (2 * 5000)` = +9.99% on its own. `/higherorlower` took no
-//! stake at all, paying a flat 1,000 coins per correct guess with nothing
+//! Two games sat outside that band. `/play casino coinflip` returned +9.98% because
+//! its 1-in-5,000 jackpot paid 1000x against an already-fair 2x flip; that one line
+//! was worth `999 / (2 * 5000)` = +9.99% on its own. `/play casino higherorlower`
+//! took no stake at all, paying a flat 1,000 coins per correct guess with nothing
 //! deducted and no coupling to level or prestige — an unbounded faucet rather
 //! than a game.
 //!
@@ -148,9 +148,10 @@ fn higher_lower_reward_is_a_fraction_of_the_stake() {
     }
 }
 
-/// `/roll` pays `bet * sides` on a 1-in-`sides` chance and `/rps` pays 2x on a
-/// 1-in-3 win with a 1-in-3 refund, so both are exactly fair by construction.
-/// Recorded here so a later balance pass does not quietly add a rake to either.
+/// `/play casino roll` pays `bet * sides` on a 1-in-`sides` chance and
+/// `/play casino rps` pays 2x on a 1-in-3 win with a 1-in-3 refund, so both are
+/// exactly fair by construction. Recorded here so a later balance pass does not
+/// quietly add a rake to either.
 #[test]
 fn roll_and_rps_are_exactly_fair() {
     for sides in [4_i64, 6, 8, 10, 12, 20] {

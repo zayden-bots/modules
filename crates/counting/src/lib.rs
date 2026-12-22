@@ -1,6 +1,7 @@
 pub mod attempt;
 pub mod automation;
 pub mod automation_store;
+mod board;
 mod commands;
 pub mod custom_id;
 mod discord;
@@ -31,5 +32,6 @@ pub mod tasks;
 pub mod topic;
 mod webhook;
 
+pub use board::CountingBoards;
 pub use discord::CountingModule;
 pub use error::{CountingError, Result};

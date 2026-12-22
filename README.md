@@ -1,9 +1,10 @@
 # Zayden modules
 
 The feature crates of the Zayden Discord bot: one crate per feature (gambling,
-levels, music, palworld, …), 27 in all. Serenity for Discord, Postgres via
-`sqlx`. The bot binary lives in `bots`; routing traits, config and the runtime
-live in `platform`; migrations live in `schema`.
+levels, music, palworld, …), plus `contracts` for the types they share, 33 in
+all. Serenity for Discord, Postgres via `sqlx`. The bot binary lives in `bots`;
+routing traits, config and the runtime live in `platform`; migrations live in
+`schema`.
 
 ## Layout
 
@@ -16,22 +17,25 @@ live in `platform`; migrations live in `schema`.
 | `bacon.toml`            | watch jobs                                                         |
 | `.github/workflows/`    | CI                                                                 |
 
-Crates: `accounts`, `ai`, `deadlock`, `destiny2`, `family`, `gambling`,
-`gold-star`, `greetings`, `honeypot`, `hosting`, `jellyfin`, `levels`, `lfg`,
-`llamad2`, `marathon`, `misc`, `moderation`, `music`, `palworld`, `patreon`,
+Crates: `accounts`, `ai`, `arcade`, `contracts`, `counting`, `deadlock`,
+`destiny2`, `discover`, `family`, `gambling`, `gold-star`, `greetings`,
+`honeypot`, `hosting`, `jellyfin`, `leaderboard`, `levels`, `lfg`, `llamad2`,
+`marathon`, `misc`, `moderation`, `music`, `palworld`, `party`, `patreon`,
 `reaction-roles`, `suggestions`, `temp-voice`, `ticket`, `verify`, `watch`,
 `youtube`.
 
-Module-to-module dependencies (from the crate manifests):
+`contracts` holds what modules share: umbrella commands, leaderboards, level-ups
+and the wallet. Any crate may depend on it. The other module-to-module
+dependencies are:
 
-| Crate      | Depends on            |
-| ---------- | --------------------- |
-| `gambling` | `levels`              |
-| `honeypot` | `moderation`          |
-| `ticket`   | `ai`                  |
-| `watch`    | `ai`, `jellyfin`      |
+| Crate      | Depends on       |
+| ---------- | ---------------- |
+| `honeypot` | `moderation`     |
+| `party`    | `ai`             |
+| `ticket`   | `ai`             |
+| `watch`    | `ai`, `jellyfin` |
 
-Every other crate depends only on the org crates below and external crates.
+Every other crate depends only on `contracts`, the org crates below and external crates.
 
 ## Dependencies on other repos
 

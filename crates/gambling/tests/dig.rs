@@ -1,7 +1,7 @@
-//! Regression tests for gambling DS-11 — the `/dig` half of the
+//! Regression tests for gambling DS-11 — the `/economy dig` half of the
 //! [CC-9](../../../design-docs/audits/_cross-cutting.md) absolute-overwrite class.
 //!
-//! DS-11 was that `/dig` read `gambling` + `gambling_mine`, mutated both in
+//! DS-11 was that `/economy dig` read `gambling` + `gambling_mine`, mutated both in
 //! memory across two awaits (`Dispatch::fire`, then the mine payout and
 //! `done_work()`), and persisted the result **absolutely** —
 //! `coins = EXCLUDED.coins, … stamina = EXCLUDED.stamina` and

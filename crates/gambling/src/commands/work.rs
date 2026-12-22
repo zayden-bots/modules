@@ -2,8 +2,9 @@ use jiff_sqlx::{Timestamp, ToSqlx};
 use serenity::all::{
     Colour,
     CommandInteraction,
+    CommandOptionType,
     Context,
-    CreateCommand,
+    CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
     UserId,
@@ -315,8 +316,11 @@ impl Commands {
         Ok(())
     }
 
-    pub fn register_work<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("work")
-            .description("Do some work and get some quick coins")
+    pub fn register_work<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "work",
+            "Do some work and get some quick coins",
+        )
     }
 }

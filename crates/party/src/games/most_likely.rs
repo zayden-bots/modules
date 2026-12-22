@@ -2,7 +2,7 @@ use serenity::all::{
     ButtonStyle,
     ComponentInteractionDataKind,
     CreateActionRow,
-    CreateCommand,
+    CreateCommandOption,
     CreateComponent,
     CreateEmbed,
     CreateSelectMenu,
@@ -19,12 +19,11 @@ use zayden_core::{
     button,
     button_row,
     display_name,
-    guild_command,
     reply,
     update,
 };
 
-use super::{base_embed, edit_round_message, guild_id};
+use super::{base_embed, edit_round_message, guild_id, subcommand};
 use crate::custom_id::PartyId;
 use crate::draw;
 use crate::error::{PartyError, Result, RoundError};
@@ -52,8 +51,8 @@ enum Outcome {
     Closed(MostLikely, Vec<Standing>),
 }
 
-pub(super) fn definition() -> CreateCommand<'static> {
-    guild_command("mostlikely", "Vote on who's most likely to...")
+pub(super) fn definition() -> CreateCommandOption<'static> {
+    subcommand("mostlikely", "Vote on who's most likely to...")
 }
 
 fn header(state: &PartyState, r: &MostLikely) -> CreateEmbed<'static> {

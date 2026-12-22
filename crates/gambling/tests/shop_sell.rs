@@ -62,8 +62,8 @@ fn concurrent_payout_is_not_lost() {
     assert_ne!(absolute_post_image, 13_600, "absolute overwrite pays once");
 }
 
-/// A concurrent *debit* (a `/shop buy`, a wager, a `/send`) landing between the
-/// read and the write is preserved by the increment and erased by the absolute
+/// A concurrent *debit* (a `/shop buy`, a wager, an `/economy send`) landing between
+/// the read and the write is preserved by the increment and erased by the absolute
 /// write — the sale would silently refund it.
 #[test]
 fn concurrent_debit_survives_the_sale_write() {

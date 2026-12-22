@@ -1,7 +1,6 @@
 use serenity::all::{
     ButtonStyle,
     CommandOptionType,
-    CreateCommand,
     CreateCommandOption,
     CreateComponent,
     CreateEmbed,
@@ -12,21 +11,20 @@ use zayden_core::{
     button,
     button_row,
     escape_markdown,
-    guild_command,
     optional_option,
     parse_options,
     reply,
     update,
 };
 
-use super::base_embed;
+use super::{base_embed, subcommand};
 use crate::custom_id::PartyId;
 use crate::error::{Result, RoundError};
 use crate::round::press_f::PressF;
 use crate::state::PartyState;
 
-pub(super) fn definition() -> CreateCommand<'static> {
-    guild_command("pressf", "Press F to pay respects.").add_option(
+pub(super) fn definition() -> CreateCommandOption<'static> {
+    subcommand("pressf", "Press F to pay respects.").add_sub_option(
         CreateCommandOption::new(
             CommandOptionType::String,
             "thing",
@@ -55,7 +53,7 @@ fn render(
 }
 
 pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()> {
-    let mut options = parse_options(cx.interaction.data.options());
+    let mut options = parse_options(cx.options());
     let thing: Option<&str> = optional_option(&mut options, "thing");
     let thing = thing.map(str::to_owned);
     let round = PressF::new(thing);

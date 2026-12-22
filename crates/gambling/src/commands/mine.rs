@@ -1,7 +1,8 @@
 use serenity::all::{
     CommandInteraction,
+    CommandOptionType,
     Context,
-    CreateCommand,
+    CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
     UserId,
@@ -171,7 +172,11 @@ impl Commands {
         Ok(())
     }
 
-    pub fn register_mine<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("mine").description("Show the details of your mine")
+    pub fn register_mine<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "mine",
+            "Show the details of your mine",
+        )
     }
 }

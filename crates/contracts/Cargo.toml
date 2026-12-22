@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 zayden-app = { workspace = true }
+zayden-core = { workspace = true }
 
 async-trait = { workspace = true }
 serenity = { workspace = true }

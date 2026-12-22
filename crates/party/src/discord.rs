@@ -2,10 +2,13 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use serenity::all::CreateCommand;
+use contracts::BoardProvider;
+use serenity::all::{CreateCommand, CreateCommandOption};
 use zayden_app::tasks::Task;
 use zayden_core::{
     AutocompleteCtx,
+    CapabilityBuilder,
+    CommandFragment,
     CommandMetadata,
     ComponentCtx,
     CronResult,
@@ -15,7 +18,6 @@ use zayden_core::{
     InvocationCtx,
     ModalCtx,
     Module,
-    ModuleAutocomplete,
     ModuleCommand,
     ModuleComponent,
     ModuleModal,
@@ -23,9 +25,11 @@ use zayden_core::{
     RegistryBuilder,
     StartCtx,
     TaskCtx,
+    Umbrella,
 };
 
-use crate::games::{self, Command, most_likely, trivia};
+use crate::board::PartyBoards;
+use crate::games::{self, Fragment, most_likely, trivia};
 use crate::rating::Rating;
 use crate::state::PartyState;
 use crate::{custom_id, qotd, seed, tasks};
@@ -48,13 +52,20 @@ impl Module for PartyModule {
     }
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
-        for command in Command::ALL {
-            b.add_command(PartyCommand { command, state: Arc::clone(&self.state) });
+        for fragment in Fragment::ALL {
+            b.add_fragment(PartyFragment {
+                fragment,
+                state: Arc::clone(&self.state),
+            })?;
         }
-        b.add_autocomplete(PartyAutocomplete { state: Arc::clone(&self.state) });
+        b.add_command(ReportGif { state: Arc::clone(&self.state) });
         b.add_component(PartyComponent { state: Arc::clone(&self.state) })?;
         b.add_modal(PartyModal { state: Arc::clone(&self.state) })?;
         Ok(())
+    }
+
+    fn provide(&self, caps: &mut CapabilityBuilder) {
+        caps.offer::<dyn BoardProvider>("party", Arc::new(PartyBoards));
     }
 
     fn task_kinds(&self) -> &'static [&'static str] {
@@ -102,19 +113,23 @@ impl Module for PartyModule {
     }
 }
 
-struct PartyCommand {
-    command: Command,
+struct PartyFragment {
+    fragment: Fragment,
     state: Arc<PartyState>,
 }
 
 #[async_trait]
-impl ModuleCommand for PartyCommand {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed(self.command.name())
+impl CommandFragment for PartyFragment {
+    fn umbrella(&self) -> &'static Umbrella {
+        self.fragment.location().0
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
-        self.command.definition(self.state.rating)
+    fn group(&self) -> Option<&'static str> {
+        self.fragment.location().1
+    }
+
+    fn definition(&self) -> CreateCommandOption<'static> {
+        self.fragment.definition(self.state.rating)
     }
 
     fn module(&self) -> Option<&'static str> {
@@ -122,28 +137,45 @@ impl ModuleCommand for PartyCommand {
     }
 
     fn metadata(&self) -> CommandMetadata {
-        self.command.metadata()
+        self.fragment.metadata()
+    }
+
+    async fn autocomplete(
+        &self,
+        cx: &AutocompleteCtx<'_>,
+    ) -> Result<(), HandlerError> {
+        games::run_autocomplete(self.fragment, &self.state, cx)
+            .await
+            .map_err(HandlerError::from)
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        games::run_command(self.command, &self.state, cx)
+        games::run_fragment(self.fragment, &self.state, cx)
             .await
             .map_err(HandlerError::from)
     }
 }
 
-struct PartyAutocomplete {
+struct ReportGif {
     state: Arc<PartyState>,
 }
 
 #[async_trait]
-impl ModuleAutocomplete for PartyAutocomplete {
-    fn command(&self) -> Cow<'static, str> {
-        Cow::Borrowed("emote")
+impl ModuleCommand for ReportGif {
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed(games::REPORT_GIF)
     }
 
-    async fn run(&self, cx: &AutocompleteCtx<'_>) -> Result<(), HandlerError> {
-        games::run_autocomplete(&self.state, cx).await.map_err(HandlerError::from)
+    fn definition(&self) -> CreateCommand<'static> {
+        games::report_definition()
+    }
+
+    fn module(&self) -> Option<&'static str> {
+        Some("party")
+    }
+
+    async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
+        games::report_command(&self.state, cx).await.map_err(HandlerError::from)
     }
 }
 

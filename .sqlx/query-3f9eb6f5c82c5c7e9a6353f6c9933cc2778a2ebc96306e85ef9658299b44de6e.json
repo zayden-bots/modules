@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO counting_user_stats (channel_id, user_id, guild_id, correct, ranked)\n        VALUES ($1, $2, $3, $4, $5)\n        ON CONFLICT (channel_id, user_id) DO UPDATE SET\n            correct = counting_user_stats.correct + EXCLUDED.correct,\n            ranked = counting_user_stats.ranked + EXCLUDED.ranked",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3f9eb6f5c82c5c7e9a6353f6c9933cc2778a2ebc96306e85ef9658299b44de6e"
+}

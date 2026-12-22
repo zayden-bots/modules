@@ -11,9 +11,13 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+contracts = { workspace = true }
 zayden-core = { workspace = true }
 
 async-trait = { workspace = true }
 rand = { workspace = true, features = ["thread_rng"] }
 serenity = { workspace = true, features = ["builder"] }
 tracing = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true, features = ["std"] }

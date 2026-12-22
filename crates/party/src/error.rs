@@ -94,7 +94,7 @@ pub enum PartyError {
     NotManager,
     #[error("Only staff with Manage Messages can write one-off trivia questions.")]
     NotTriviaStaff,
-    #[error("QOTD isn't set up here yet. Use /qotd setup first.")]
+    #[error("QOTD isn't set up here yet. Use /admin qotd setup first.")]
     QotdNotSetUp,
     #[error("I couldn't post in the QOTD channel. Check my permissions there.")]
     QotdPostFailed,
@@ -104,7 +104,7 @@ pub enum PartyError {
     StyleUnavailable,
     #[error("That message has no GIF to report.")]
     NoGif,
-    #[error("You can only report GIFs posted by /emote.")]
+    #[error("You can only report GIFs posted by /fun emote.")]
     NotOurMessage,
     #[error("You can report one GIF a minute.")]
     ReportCooldown,
@@ -137,7 +137,7 @@ pub enum PartyError {
     )]
     InvalidQuestion,
     #[error(
-        "Set a review channel with /trivia-config review-channel to ask a custom question without an answer."
+        "Set a review channel with /admin trivia review-channel to ask a custom question without an answer."
     )]
     CustomNeedsReview,
     #[error(transparent)]

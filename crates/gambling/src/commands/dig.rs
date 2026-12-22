@@ -7,8 +7,9 @@ use rand_distr::{Binomial, Distribution};
 use serenity::all::{
     Colour,
     CommandInteraction,
+    CommandOptionType,
     Context,
-    CreateCommand,
+    CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
     UserId,
@@ -483,8 +484,11 @@ impl Commands {
         Ok(())
     }
 
-    pub fn register_dig<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("dig")
-            .description("Dig in the mines to collect resources")
+    pub fn register_dig<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "dig",
+            "Dig in the mines to collect resources",
+        )
     }
 }

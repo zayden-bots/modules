@@ -2,9 +2,10 @@ use rand::RngExt;
 use serenity::all::{
     ButtonStyle,
     Colour,
+    CommandOptionType,
     ComponentInteractionDataKind,
     CreateActionRow,
-    CreateCommand,
+    CreateCommandOption,
     CreateComponent,
     CreateEmbed,
     CreateSelectMenu,
@@ -17,7 +18,6 @@ use zayden_core::{
     as_i64,
     button,
     button_row,
-    guild_command,
     reply,
     update,
 };
@@ -39,8 +39,12 @@ pub(crate) enum Ended {
     Quit,
 }
 
-pub(super) fn definition() -> CreateCommand<'static> {
-    guild_command("hangman", "Play a game of hangman.")
+pub(super) fn definition() -> CreateCommandOption<'static> {
+    CreateCommandOption::new(
+        CommandOptionType::SubCommand,
+        "hangman",
+        "Play a game of hangman.",
+    )
 }
 
 fn letter_menu(

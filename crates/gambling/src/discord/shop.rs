@@ -11,7 +11,7 @@ use zayden_core::{
     ModuleComponent,
 };
 
-use crate::Commands;
+use crate::{Commands, members};
 
 pub(super) struct Shop;
 
@@ -30,10 +30,20 @@ impl ModuleCommand for Shop {
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        let options = cx.interaction.data.options();
-        Commands::shop(cx.ctx, cx.interaction, options, &cx.app.db, cx.me.slot)
-            .await?;
-        Ok(())
+        let interaction = cx.interaction;
+        let options = interaction.data.options();
+        let run =
+            Commands::shop(cx.ctx, interaction, options, &cx.app.db, cx.me.slot)
+                .await
+                .map_err(HandlerError::from);
+        members::after_run(
+            &cx.app.db,
+            cx.me.slot,
+            interaction.guild_id,
+            interaction.user.id,
+            run,
+        )
+        .await
     }
 }
 

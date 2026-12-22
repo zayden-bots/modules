@@ -229,6 +229,50 @@ pub async fn global_page(
     Ok(GlobalPage { rows, has_next })
 }
 
+/// 1-based position on the `Board::Users` pages; never cached, unlike the pages.
+pub async fn user_rank(
+    pool: &PgPool,
+    slot: Slot,
+    period: Period,
+    user_id: i64,
+) -> Result<Option<i64>> {
+    let slot = slot.as_str();
+    let rank = match period {
+        Period::All => {
+            sqlx::query_scalar!(
+                r#"SELECT position AS "position!" FROM (
+                    SELECT s.user_id, ROW_NUMBER() OVER (ORDER BY SUM(s.ranked) DESC, s.user_id) AS position
+                    FROM counting_user_stats s
+                    JOIN counting_channels c ON c.channel_id = s.channel_id
+                    WHERE c.slot = $1
+                    GROUP BY s.user_id HAVING SUM(s.ranked) > 0
+                ) ranks WHERE user_id = $2"#,
+                slot,
+                user_id
+            )
+            .fetch_optional(pool)
+            .await?
+        },
+        Period::Month => {
+            sqlx::query_scalar!(
+                r#"SELECT position AS "position!" FROM (
+                    SELECT s.user_id, ROW_NUMBER() OVER (ORDER BY SUM(s.ranked) DESC, s.user_id) AS position
+                    FROM counting_monthly s
+                    JOIN counting_channels c ON c.channel_id = s.channel_id
+                    WHERE c.slot = $1
+                        AND s.month = date_trunc('month', now() AT TIME ZONE 'UTC')::date AND s.ranked > 0
+                    GROUP BY s.user_id HAVING SUM(s.ranked) > 0
+                ) ranks WHERE user_id = $2"#,
+                slot,
+                user_id
+            )
+            .fetch_optional(pool)
+            .await?
+        },
+    };
+    Ok(rank)
+}
+
 pub async fn listed_subset(
     pool: &PgPool,
     slot: Slot,
@@ -386,8 +430,30 @@ async fn cached_page(
         return Ok(hit);
     }
     let fresh = Arc::new(global_page(pool, slot, board, period, page).await?);
-    state.global_pages.insert(key, Arc::clone(&fresh)).await;
+    // Page numbers past the end are arbitrary, so they must not fill the cache.
+    if page == 1 || !fresh.rows.is_empty() {
+        state.global_pages.insert(key, Arc::clone(&fresh)).await;
+    }
     Ok(fresh)
+}
+
+/// The cached page without channels delisted or removed since it was cached.
+pub(crate) async fn listed_page(
+    state: &CountingState,
+    pool: &PgPool,
+    slot: Slot,
+    board: Board,
+    period: Period,
+    page: u32,
+) -> Result<GlobalPage> {
+    let cached = cached_page(state, pool, slot, board, period, page).await?;
+    let mut page = GlobalPage::clone(&cached);
+    if board != Board::Users {
+        let ids: Vec<i64> = page.rows.iter().map(|row| row.id).collect();
+        let listed = listed_subset(pool, slot, &ids).await?;
+        page.rows.retain(|row| listed.contains(&row.id));
+    }
+    Ok(page)
 }
 
 pub(crate) async fn view(
@@ -400,16 +466,9 @@ pub(crate) async fn view(
     page: u32,
 ) -> Result<(CreateEmbed<'static>, Vec<CreateComponent<'static>>)> {
     let page = page.clamp(1, MAX_PAGE);
-    let data = cached_page(state, pool, slot, board, period, page).await?;
-    let rows: Vec<GlobalRow> = if board == Board::Users {
-        data.rows.clone()
-    } else {
-        let ids: Vec<i64> = data.rows.iter().map(|row| row.id).collect();
-        let listed = listed_subset(pool, slot, &ids).await?;
-        data.rows.iter().copied().filter(|row| listed.contains(&row.id)).collect()
-    };
-    let mut lines = Vec::with_capacity(rows.len());
-    for row in &rows {
+    let data = listed_page(state, pool, slot, board, period, page).await?;
+    let mut lines = Vec::with_capacity(data.rows.len());
+    for row in &data.rows {
         let key = if board == Board::Users {
             NameKey::User(row.id)
         } else {

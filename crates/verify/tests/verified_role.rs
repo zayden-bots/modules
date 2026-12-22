@@ -2,9 +2,9 @@
 //! `VERIFIED_ROLE` role id used to be a `const
 //! RoleId::new(1_404_640_603_848_839_299)` written out **twice**: once in
 //! `verify/src/lib.rs` (read by the verify button) and once in
-//! `bot/src/bindings/verify/mod.rs` (read by `/manverify`). Two failure modes: the
-//! copies could silently drift apart, and being a compile-time constant the module
-//! granted one specific guild's role in every guild.
+//! `bot/src/bindings/verify/mod.rs` (read by `/admin verify manual`). Two failure
+//! modes: the copies could silently drift apart, and being a compile-time constant
+//! the module granted one specific guild's role in every guild.
 //!
 //! The fix moved the id into `roles_settings.verified_role_id` behind
 //! [`verify::verified_role`], so both call sites now resolve through this one

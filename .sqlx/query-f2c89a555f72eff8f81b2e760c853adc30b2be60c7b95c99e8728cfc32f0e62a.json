@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.user_id AS \"user_id!\", s.value AS \"value!\"\n            FROM (\n                SELECT user_id, coins AS value FROM gambling\n                WHERE slot = $1 AND $2::text = 'coins'\n                UNION ALL\n                SELECT user_id, gems FROM gambling\n                WHERE slot = $1 AND $2 = 'gems'\n                UNION ALL\n                SELECT user_id, quantity FROM gambling_inventory\n                WHERE slot = $1 AND item_id = $3\n                UNION ALL\n                SELECT user_id, higher_or_lower_score FROM gambling_stats\n                WHERE slot = $1 AND $2 = 'higherlower'\n                UNION ALL\n                SELECT user_id, weekly_higher_or_lower_score FROM gambling_stats\n                WHERE slot = $1 AND $2 = 'weekly_higherlower'\n            ) s\n            WHERE s.value > 0 AND ($4::bigint IS NULL OR EXISTS (\n                SELECT 1 FROM gambling_guild_members m\n                WHERE m.slot = $1 AND m.guild_id = $4 AND m.user_id = s.user_id\n            ))\n            ORDER BY s.value DESC, s.user_id\n            LIMIT $5 OFFSET $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "f2c89a555f72eff8f81b2e760c853adc30b2be60c7b95c99e8728cfc32f0e62a"
+}

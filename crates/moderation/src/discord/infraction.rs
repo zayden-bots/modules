@@ -1,68 +1,86 @@
 use async_trait::async_trait;
+use contracts::umbrella::MODERATOR;
 use jiff::SignedDuration;
 use serenity::all::{
     CommandOptionType,
     Context,
-    CreateCommand,
     CreateCommandOption,
     CreateEmbed,
     CreateMessage,
     EditInteractionResponse,
     GuildId,
-    Permissions,
     User,
     UserId,
 };
 use sqlx::PgPool;
 use zayden_core::error::CoreError;
 use zayden_core::{
+    CommandFragment,
+    CommandMetadata,
     HandlerError,
     InvocationCtx,
-    ModuleCommand,
+    Umbrella,
     jiff_to_serenity,
     optional_option,
     parse_options,
     required_option,
 };
 
-use crate::{InfractionKind, InfractionRow, NO_REASON, NewInfraction};
+use super::moderator_metadata;
+use crate::{
+    InfractionKind,
+    NO_REASON,
+    NewInfraction,
+    REASON_MAX_CHARS,
+    recent_points,
+};
 
 pub(super) struct Infraction;
 
 #[async_trait]
-impl ModuleCommand for Infraction {
+impl CommandFragment for Infraction {
+    fn umbrella(&self) -> &'static Umbrella {
+        &MODERATOR
+    }
+
     fn module(&self) -> Option<&'static str> {
         Some("moderation")
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
-        CreateCommand::new("infraction")
-            .description("Warn, mute, or ban a user")
-            .default_member_permissions(Permissions::MODERATE_MEMBERS)
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::User,
-                    "user",
-                    "The user to warn, mute, or ban",
-                )
-                .required(true),
+    fn metadata(&self) -> CommandMetadata {
+        moderator_metadata()
+    }
+
+    fn definition(&self) -> CreateCommandOption<'static> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "infraction",
+            "Warn, mute, or ban a user",
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::User,
+                "user",
+                "The user to warn, mute, or ban",
             )
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::Integer,
-                    "points",
-                    "The number of infractions to give the user",
-                )
-                .min_int_value(1),
+            .required(true),
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::Integer,
+                "points",
+                "The number of infractions to give the user",
             )
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::String,
-                    "reason",
-                    "The reason for the infraction",
-                )
-                .max_length(512),
+            .min_int_value(1),
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::String,
+                "reason",
+                "The reason for the infraction",
             )
+            .max_length(REASON_MAX_CHARS),
+        )
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
@@ -70,22 +88,20 @@ impl ModuleCommand for Infraction {
 
         let guild_id = cx.interaction.guild_id.ok_or(CoreError::MissingGuildId)?;
 
-        let options = cx.interaction.data.options();
-        let mut options = parse_options(options);
+        let mut options = parse_options(cx.options());
 
         let user: &User = required_option(&mut options, "user")?;
-        let points = optional_option::<i64, _>(&mut options, "points")
+        let points: i32 = optional_option::<i64, _>(&mut options, "points")
             .unwrap_or(1)
             .try_into()
             .unwrap_or(i32::MAX);
         let reason =
             optional_option::<&str, _>(&mut options, "reason").unwrap_or(NO_REASON);
 
-        let recent =
-            InfractionRow::user_infractions(&cx.app.db, user.id, true).await?;
-        let prior_points: i32 = recent.iter().map(|row| row.points).sum();
+        let prior_points = recent_points(&cx.app.db, guild_id, user.id).await?;
 
-        let infraction_count = prior_points.saturating_add(points).clamp(1, 5);
+        let infraction_count =
+            prior_points.saturating_add(i64::from(points)).clamp(1, 5);
 
         let case = Case {
             ctx: cx.ctx,

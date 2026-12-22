@@ -10,12 +10,9 @@ use serenity::all::{
     CreateInteractionResponse,
     CreateInteractionResponseMessage,
 };
-use sqlx::PgPool;
-use zayden_core::{as_i64, parse_subcommand};
+use zayden_core::parse_subcommand;
 
 use crate::error::{AccountsError, Result};
-use crate::links::AccountLink;
-use crate::provider::Provider;
 
 pub struct LinkCommand;
 
@@ -28,33 +25,25 @@ impl LinkCommand {
                 "steam",
                 "Link your Steam account",
             ))
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::SubCommand,
-                "status",
-                "Show your linked accounts",
-            ))
     }
 
     pub async fn run(
         ctx: &Context,
         interaction: &CommandInteraction,
-        pool: &PgPool,
         dashboard_url: &str,
     ) -> Result<()> {
         let (name, _) = parse_subcommand(interaction.data.options())?;
-
-        let response = match name {
-            "steam" => steam(dashboard_url),
-            "status" => status(pool, interaction, dashboard_url).await?,
-            _ => {
-                return Err(AccountsError::Internal(format!(
-                    "unknown subcommand `{name}`"
-                )));
-            },
-        };
+        if name != "steam" {
+            return Err(AccountsError::Internal(format!(
+                "unknown subcommand `{name}`"
+            )));
+        }
 
         interaction
-            .create_response(&ctx.http, CreateInteractionResponse::Message(response))
+            .create_response(
+                &ctx.http,
+                CreateInteractionResponse::Message(steam(dashboard_url)),
+            )
             .await?;
 
         Ok(())
@@ -74,37 +63,4 @@ fn steam(dashboard_url: &str) -> CreateInteractionResponseMessage<'static> {
             ],
         ))])
         .ephemeral(true)
-}
-
-async fn status(
-    pool: &PgPool,
-    interaction: &CommandInteraction,
-    dashboard_url: &str,
-) -> Result<CreateInteractionResponseMessage<'static>> {
-    let links =
-        AccountLink::list_for_user(pool, as_i64(interaction.user.id.get())).await?;
-
-    let content = if links.is_empty() {
-        "You have no linked accounts. Use `/link steam` to link one.".to_owned()
-    } else {
-        let mut lines: Vec<String> = links
-            .iter()
-            .map(|link| match link.provider {
-                Provider::Steam => link.steam_id().map_or_else(
-                    || format!("**Steam**: `{}`", link.external_id),
-                    |id| {
-                        format!(
-                            "**Steam**: `{}` (SteamID64 `{id}`), linked <t:{}:R>",
-                            id.account_id(),
-                            link.linked_at.as_second()
-                        )
-                    },
-                ),
-            })
-            .collect();
-        lines.push(format!("Manage links: {dashboard_url}/account"));
-        lines.join("\n")
-    };
-
-    Ok(CreateInteractionResponseMessage::new().content(content).ephemeral(true))
 }

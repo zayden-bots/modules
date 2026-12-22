@@ -6,7 +6,6 @@ use serenity::all::{
     CommandInteraction,
     CommandOptionType,
     Context,
-    CreateCommand,
     CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
@@ -197,13 +196,16 @@ impl Commands {
         Ok(())
     }
 
-    pub fn register_profile<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("profile")
-            .description("Show your coins, level and items")
-            .add_option(CreateCommandOption::new(
-                CommandOptionType::User,
-                "user",
-                "The user's profile to show",
-            ))
+    pub fn register_profile<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "wallet",
+            "Your coins, gems and stats.",
+        )
+        .add_sub_option(CreateCommandOption::new(
+            CommandOptionType::User,
+            "user",
+            "The user's profile to show",
+        ))
     }
 }

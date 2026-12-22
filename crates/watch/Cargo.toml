@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 ai = { workspace = true }
+contracts = { workspace = true }
 jellyfin = { workspace = true }
 zayden-app = { workspace = true }
 zayden-core = { workspace = true }

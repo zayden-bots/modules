@@ -14,6 +14,11 @@ pub enum VerifyError {
     )]
     RoleNotConfigured,
 
+    #[error(
+        "I couldn't give them the verification role. Check that I have Manage Roles and that my role is above it."
+    )]
+    RoleNotGiven(#[source] serenity::Error),
+
     #[error(transparent)]
     Discord(#[from] serenity::Error),
 
@@ -24,9 +29,9 @@ pub enum VerifyError {
 impl Respond for VerifyError {
     fn user_message(&self) -> Option<Cow<'_, str>> {
         match self {
-            Self::NotGuildMember | Self::RoleNotConfigured => {
-                Some(Cow::Owned(self.to_string()))
-            },
+            Self::NotGuildMember
+            | Self::RoleNotConfigured
+            | Self::RoleNotGiven(_) => Some(Cow::Owned(self.to_string())),
             Self::Discord(_) | Self::Sqlx(_) => None,
         }
     }

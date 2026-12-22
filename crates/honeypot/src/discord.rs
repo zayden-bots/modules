@@ -1,20 +1,22 @@
-use std::borrow::Cow;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use contracts::umbrella::ADMIN;
 use moderation::{InfractionKind, NewInfraction};
-use serenity::all::{CreateCommand, Message, UserId};
+use serenity::all::{CreateCommandOption, Message, Permissions, UserId};
 use zayden_app::state::AppState;
 use zayden_core::{
+    CommandFragment,
+    CommandMetadata,
     EventCtx,
     EventKind,
     HandlerError,
     InvocationCtx,
     Module,
-    ModuleCommand,
     OverlapError,
     RegistryBuilder,
     Screen,
+    Umbrella,
     as_i64,
 };
 
@@ -45,7 +47,7 @@ impl Module for HoneypotModule {
     }
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
-        b.add_command(HoneypotCmd);
+        b.add_fragment(HoneypotCmd)?;
         Ok(())
     }
 
@@ -76,16 +78,23 @@ impl Module for HoneypotModule {
 struct HoneypotCmd;
 
 #[async_trait]
-impl ModuleCommand for HoneypotCmd {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed("honeypot")
+impl CommandFragment for HoneypotCmd {
+    fn umbrella(&self) -> &'static Umbrella {
+        &ADMIN
     }
 
     fn module(&self) -> Option<&'static str> {
         Some("honeypot")
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
+    fn metadata(&self) -> CommandMetadata {
+        CommandMetadata {
+            required_perms: Permissions::MANAGE_GUILD,
+            ..CommandMetadata::default()
+        }
+    }
+
+    fn definition(&self) -> CreateCommandOption<'static> {
         Honeypot::register()
     }
 

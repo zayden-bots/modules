@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gambling_guild_members (slot, guild_id, user_id)\n        SELECT g.slot, $2, g.user_id\n        FROM gambling g\n        WHERE g.slot = $1 AND g.user_id = ANY($3)\n        ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "79edba092f41010de9920e4de11106345424bd555498547b9e501da438821566"
+}

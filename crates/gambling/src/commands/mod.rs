@@ -7,7 +7,6 @@ pub mod gift;
 pub mod goals;
 pub mod higher_lower;
 pub mod inventory;
-pub mod leaderboard;
 pub mod lotto;
 pub mod mine;
 pub mod prestige;

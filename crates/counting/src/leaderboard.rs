@@ -5,7 +5,7 @@ use zayden_core::paginate::{Nav, PAGE_SIZE, Window, nav_row};
 use crate::custom_id::{CountingId, LbNav};
 use crate::error::Result;
 
-pub const MAX_PAGE: u32 = 1_000;
+pub const MAX_PAGE: u32 = contracts::board::MAX_PAGE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Board {
@@ -107,15 +107,6 @@ impl Period {
             _ => None,
         }
     }
-
-    #[must_use]
-    pub fn parse(s: &str) -> Option<Self> {
-        match s {
-            "all" => Some(Self::All),
-            "month" => Some(Self::Month),
-            _ => None,
-        }
-    }
 }
 
 pub async fn page(
@@ -171,6 +162,7 @@ pub async fn page(
             r#"SELECT channel_id AS "id!", idx AS "value!"
             FROM counting_channels
             WHERE guild_id = $1 AND enabled AND ($2::bigint IS NULL OR channel_id = $2)
+                AND idx > 0
             ORDER BY 2 DESC, 1 LIMIT $3 OFFSET $4"#,
             guild,
             channel,
@@ -210,7 +202,7 @@ pub async fn page(
             r#"SELECT channel_id AS "id!", SUM(correct)::bigint AS "value!"
             FROM counting_user_stats
             WHERE guild_id = $1 AND ($2::bigint IS NULL OR channel_id = $2)
-            GROUP BY channel_id
+            GROUP BY channel_id HAVING SUM(correct) > 0
             ORDER BY 2 DESC, 1 LIMIT $3 OFFSET $4"#,
             guild,
             channel,
@@ -227,7 +219,7 @@ pub async fn page(
             FROM counting_monthly
             WHERE guild_id = $1 AND ($2::bigint IS NULL OR channel_id = $2)
                 AND month = date_trunc('month', now() AT TIME ZONE 'UTC')::date
-            GROUP BY channel_id
+            GROUP BY channel_id HAVING SUM(correct) > 0
             ORDER BY 2 DESC, 1 LIMIT $3 OFFSET $4"#,
             guild,
             channel,
@@ -243,6 +235,49 @@ pub async fn page(
 
     let (rows, has_next) = window.split(rows);
     Ok(Page { rows, has_next })
+}
+
+/// 1-based position on the `Board::Users` pages.
+pub async fn user_rank(
+    pool: &PgPool,
+    scope: Scope,
+    period: Period,
+    user_id: i64,
+) -> Result<Option<i64>> {
+    let rank = match period {
+        Period::All => {
+            sqlx::query_scalar!(
+                r#"SELECT position AS "position!" FROM (
+                    SELECT user_id, ROW_NUMBER() OVER (ORDER BY SUM(correct) DESC, user_id) AS position
+                    FROM counting_user_stats
+                    WHERE guild_id = $1 AND ($2::bigint IS NULL OR channel_id = $2)
+                    GROUP BY user_id HAVING SUM(correct) > 0
+                ) ranks WHERE user_id = $3"#,
+                scope.guild_id,
+                scope.channel_id,
+                user_id
+            )
+            .fetch_optional(pool)
+            .await?
+        },
+        Period::Month => {
+            sqlx::query_scalar!(
+                r#"SELECT position AS "position!" FROM (
+                    SELECT user_id, ROW_NUMBER() OVER (ORDER BY SUM(correct) DESC, user_id) AS position
+                    FROM counting_monthly
+                    WHERE guild_id = $1 AND ($2::bigint IS NULL OR channel_id = $2)
+                        AND month = date_trunc('month', now() AT TIME ZONE 'UTC')::date
+                    GROUP BY user_id HAVING SUM(correct) > 0
+                ) ranks WHERE user_id = $3"#,
+                scope.guild_id,
+                scope.channel_id,
+                user_id
+            )
+            .fetch_optional(pool)
+            .await?
+        },
+    };
+    Ok(rank)
 }
 
 pub(crate) fn line(board: Board, position: u64, row: &Row) -> String {

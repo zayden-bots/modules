@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO users (id, username) SELECT id, 'tester' FROM UNNEST($1::bigint[]) id\n        ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3b704284539fdcbc280ba4f5ee4896b5c3128d0938e74121b4fca5cfdfda0a63"
+}

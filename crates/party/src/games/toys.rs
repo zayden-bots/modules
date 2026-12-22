@@ -1,15 +1,14 @@
 use rand::random_range;
-use serenity::all::{CommandOptionType, CreateCommand, CreateCommandOption};
+use serenity::all::{CommandOptionType, CreateCommandOption};
 use zayden_core::{
     InvocationCtx,
     escape_markdown,
-    guild_command,
     optional_option,
     parse_options,
     reply,
 };
 
-use super::base_embed;
+use super::{base_embed, subcommand};
 use crate::error::{PartyError, Result};
 use crate::fun::{parse_choices, rate_score, reverse as reverse_text, utc_today};
 use crate::state::PartyState;
@@ -24,24 +23,24 @@ fn text_option(
         .max_length(max_length)
 }
 
-pub(super) fn rate_definition() -> CreateCommand<'static> {
-    guild_command("rate", "Rate anything out of 10.").add_option(text_option(
+pub(super) fn rate_definition() -> CreateCommandOption<'static> {
+    subcommand("rate", "Rate anything out of 10.").add_sub_option(text_option(
         "thing",
         "What to rate",
         100,
     ))
 }
 
-pub(super) fn choose_definition() -> CreateCommand<'static> {
-    guild_command("choose", "Choose between options.").add_option(text_option(
+pub(super) fn choose_definition() -> CreateCommandOption<'static> {
+    subcommand("choose", "Choose between options.").add_sub_option(text_option(
         "options",
         "Options separated by commas or |",
         500,
     ))
 }
 
-pub(super) fn reverse_definition() -> CreateCommand<'static> {
-    guild_command("reverse", "Reverse some text.").add_option(text_option(
+pub(super) fn reverse_definition() -> CreateCommandOption<'static> {
+    subcommand("reverse", "Reverse some text.").add_sub_option(text_option(
         "text",
         "Text to reverse",
         500,
@@ -53,7 +52,7 @@ pub(super) fn reverse_definition() -> CreateCommand<'static> {
     reason = "{thing} and {score} are literal template tokens"
 )]
 pub(super) async fn rate(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()> {
-    let mut options = parse_options(cx.interaction.data.options());
+    let mut options = parse_options(cx.options());
     let thing: &str = optional_option(&mut options, "thing")
         .ok_or(PartyError::MissingOption("thing"))?;
     let score = rate_score(thing, utc_today());
@@ -74,7 +73,7 @@ pub(super) async fn choose(
     state: &PartyState,
     cx: &InvocationCtx<'_>,
 ) -> Result<()> {
-    let mut options = parse_options(cx.interaction.data.options());
+    let mut options = parse_options(cx.options());
     let raw: &str = optional_option(&mut options, "options")
         .ok_or(PartyError::MissingOption("options"))?;
     let choices = parse_choices(raw)?;
@@ -105,7 +104,7 @@ pub(super) async fn reverse(
     state: &PartyState,
     cx: &InvocationCtx<'_>,
 ) -> Result<()> {
-    let mut options = parse_options(cx.interaction.data.options());
+    let mut options = parse_options(cx.options());
     let text: &str = optional_option(&mut options, "text")
         .ok_or(PartyError::MissingOption("text"))?;
     let embed = base_embed(state, state.voice.reverse_title)

@@ -1,4 +1,4 @@
-//! Guess matching for `/jellyfin guess`. Typos are forgiven; sequel numbers are
+//! Guess matching for `/play jellyfin guess`. Typos are forgiven; sequel numbers are
 //! not.
 
 use jellyfin::games::answer::matches;

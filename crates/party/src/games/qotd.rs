@@ -2,37 +2,34 @@ use jiff::Timestamp;
 use serenity::all::{
     ChannelType,
     CommandOptionType,
-    CreateCommand,
     CreateCommandOption,
     EditInteractionResponse,
     GenericInteractionChannel,
-    Permissions,
     ResolvedValue,
 };
 use zayden_core::{
     InvocationCtx,
     StaffLevel,
     as_i64,
-    guild_command,
     is_staff,
     optional_option,
     parse_options,
 };
 
+use super::subcommand;
 use crate::error::{PartyError, Result};
 use crate::kind::PromptKind;
 use crate::state::PartyState;
 use crate::{qotd, settings};
 
-pub(super) fn definition() -> CreateCommand<'static> {
-    guild_command("qotd", "Question of the day.")
-        .default_member_permissions(Permissions::MANAGE_GUILD)
-        .add_option(
-            CreateCommandOption::new(
-                CommandOptionType::SubCommand,
-                "setup",
-                "Post a daily question in a channel.",
-            )
+pub(super) fn definition() -> CreateCommandOption<'static> {
+    CreateCommandOption::new(
+        CommandOptionType::SubCommandGroup,
+        "qotd",
+        "Question of the day.",
+    )
+    .add_sub_option(
+        subcommand("setup", "Post a daily question in a channel.")
             .add_sub_option(
                 CreateCommandOption::new(
                     CommandOptionType::Channel,
@@ -52,17 +49,9 @@ pub(super) fn definition() -> CreateCommand<'static> {
                 .min_int_value(0)
                 .max_int_value(23),
             ),
-        )
-        .add_option(CreateCommandOption::new(
-            CommandOptionType::SubCommand,
-            "now",
-            "Post a question right now.",
-        ))
-        .add_option(CreateCommandOption::new(
-            CommandOptionType::SubCommand,
-            "skip",
-            "Skip today's question.",
-        ))
+    )
+    .add_sub_option(subcommand("now", "Post a question right now."))
+    .add_sub_option(subcommand("skip", "Skip today's question."))
 }
 
 pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()> {
@@ -74,8 +63,6 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
         return Err(PartyError::NotManager);
     }
     let (name, sub) = cx
-        .interaction
-        .data
         .options()
         .into_iter()
         .find_map(|option| {

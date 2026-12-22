@@ -1,3 +1,4 @@
+mod board;
 mod commands;
 pub mod custom_id;
 mod discord;
@@ -14,6 +15,7 @@ pub mod state;
 pub mod tasks;
 pub mod words;
 
+pub use board::ArcadeBoards;
 pub use discord::ArcadeModule;
 pub use error::{ArcadeError, Result};
 pub use game::Game;

@@ -1,18 +1,15 @@
 use serenity::all::{
     ChannelType,
     CommandOptionType,
-    CreateCommand,
     CreateCommandOption,
     EditInteractionResponse,
     GenericInteractionChannel,
-    Permissions,
     ResolvedValue,
 };
 use zayden_core::{
     InvocationCtx,
     StaffLevel,
     as_i64,
-    guild_command,
     is_staff,
     optional_option,
     parse_options,
@@ -38,47 +35,50 @@ fn channel_option(
         )
 }
 
-pub(super) fn definition() -> CreateCommand<'static> {
-    guild_command("discover-config", "Set up daily chess and free-game posts.")
-        .default_member_permissions(Permissions::MANAGE_GUILD)
-        .add_option(
-            channel_option("chess", "Post the daily chess puzzle in a channel.")
-                .add_sub_option(
-                    CreateCommandOption::new(
-                        CommandOptionType::Integer,
-                        "hour",
-                        "UTC hour to post (default 12)",
-                    )
-                    .min_int_value(0)
-                    .max_int_value(23),
-                ),
-        )
-        .add_option(CreateCommandOption::new(
-            CommandOptionType::SubCommand,
-            "chess-off",
-            "Turn the daily chess puzzle off.",
-        ))
-        .add_option(channel_option(
-            "freegames",
-            "Announce new free-game giveaways in a channel.",
-        ))
-        .add_option(CreateCommandOption::new(
-            CommandOptionType::SubCommand,
-            "freegames-off",
-            "Turn free-game announcements off.",
-        ))
-        .add_option(CreateCommandOption::new(
-            CommandOptionType::SubCommand,
-            "show",
-            "Show the discover settings.",
-        ))
+pub(crate) fn definition() -> CreateCommandOption<'static> {
+    CreateCommandOption::new(
+        CommandOptionType::SubCommandGroup,
+        "discover",
+        "Set up daily chess and free-game posts.",
+    )
+    .add_sub_option(
+        channel_option("chess", "Post the daily chess puzzle in a channel.")
+            .add_sub_option(
+                CreateCommandOption::new(
+                    CommandOptionType::Integer,
+                    "hour",
+                    "UTC hour to post (default 12)",
+                )
+                .min_int_value(0)
+                .max_int_value(23),
+            ),
+    )
+    .add_sub_option(CreateCommandOption::new(
+        CommandOptionType::SubCommand,
+        "chess-off",
+        "Turn the daily chess puzzle off.",
+    ))
+    .add_sub_option(channel_option(
+        "freegames",
+        "Announce new free-game giveaways in a channel.",
+    ))
+    .add_sub_option(CreateCommandOption::new(
+        CommandOptionType::SubCommand,
+        "freegames-off",
+        "Turn free-game announcements off.",
+    ))
+    .add_sub_option(CreateCommandOption::new(
+        CommandOptionType::SubCommand,
+        "show",
+        "Show the discover settings.",
+    ))
 }
 
 fn channel_mention(id: Option<i64>) -> String {
     id.map_or_else(|| "off".to_owned(), |id| format!("<#{id}>"))
 }
 
-pub(super) async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
+pub(crate) async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
     if !is_staff(
         cx.interaction.member.as_ref().and_then(|m| m.permissions),
@@ -87,8 +87,6 @@ pub(super) async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
         return Err(DiscoverError::NotManager);
     }
     let (name, sub) = cx
-        .interaction
-        .data
         .options()
         .into_iter()
         .find_map(|option| {

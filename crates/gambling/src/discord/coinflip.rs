@@ -1,8 +1,13 @@
-use std::borrow::Cow;
-
 use async_trait::async_trait;
-use serenity::all::CreateCommand;
-use zayden_core::{CommandMetadata, HandlerError, InvocationCtx, ModuleCommand};
+use contracts::umbrella::PLAY;
+use serenity::all::CreateCommandOption;
+use zayden_core::{
+    CommandFragment,
+    CommandMetadata,
+    HandlerError,
+    InvocationCtx,
+    Umbrella,
+};
 
 use super::GAME_COOLDOWN;
 use crate::Commands;
@@ -10,9 +15,13 @@ use crate::Commands;
 pub(super) struct Coinflip;
 
 #[async_trait]
-impl ModuleCommand for Coinflip {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed("coinflip")
+impl CommandFragment for Coinflip {
+    fn umbrella(&self) -> &'static Umbrella {
+        &PLAY
+    }
+
+    fn group(&self) -> Option<&'static str> {
+        Some("casino")
     }
 
     fn module(&self) -> Option<&'static str> {
@@ -26,12 +35,12 @@ impl ModuleCommand for Coinflip {
         }
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
+    fn definition(&self) -> CreateCommandOption<'static> {
         Commands::register_coinflip()
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        let options = cx.interaction.data.options();
+        let options = cx.options();
         Commands::coinflip(cx.ctx, cx.interaction, options, &cx.app.db, cx.me.slot)
             .await?;
         Ok(())

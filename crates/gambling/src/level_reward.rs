@@ -1,8 +1,9 @@
 use async_trait::async_trait;
 use contracts::{ContractError, LevelUp, LevelUpListener};
 use sqlx::PgConnection;
+use zayden_core::as_i64;
 
-use crate::{GamblingManager, level_up_reward};
+use crate::{GamblingManager, level_up_reward, members};
 
 pub struct CoinReward;
 
@@ -13,7 +14,8 @@ impl LevelUpListener for CoinReward {
         conn: &mut PgConnection,
         ev: &LevelUp,
     ) -> Result<(), ContractError> {
-        if ev.guild.is_some() {
+        if let Some(guild) = ev.guild {
+            members::seen(conn, ev.slot, guild, &[as_i64(ev.user.get())]).await?;
             return Ok(());
         }
 

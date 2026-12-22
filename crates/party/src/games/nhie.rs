@@ -1,18 +1,22 @@
-use serenity::all::{ButtonStyle, CreateCommand, CreateComponent, CreateEmbed};
+use serenity::all::{
+    ButtonStyle,
+    CreateCommandOption,
+    CreateComponent,
+    CreateEmbed,
+};
 use zayden_app::applications::Slot;
 use zayden_core::{
     ComponentCtx,
     InvocationCtx,
     button,
     button_row,
-    guild_command,
     mentions,
     reply,
     reply_component,
     update,
 };
 
-use super::{base_embed, guild_id};
+use super::{base_embed, guild_id, subcommand};
 use crate::custom_id::PartyId;
 use crate::draw;
 use crate::error::{Result, RoundError};
@@ -20,8 +24,8 @@ use crate::kind::PromptKind;
 use crate::round::tally::{Tally, TallyGame, TallyRound};
 use crate::state::PartyState;
 
-pub(super) fn definition() -> CreateCommand<'static> {
-    guild_command("nhie", "Never have I ever...")
+pub(super) fn definition() -> CreateCommandOption<'static> {
+    subcommand("nhie", "Never have I ever...")
 }
 
 fn render(

@@ -4,12 +4,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use contracts::BoardProvider;
+use contracts::umbrella::ME;
 use moka::future::Cache;
-use serenity::all::{Channel, CreateCommand, FullEvent, Http, Message};
+use serenity::all::{Channel, CreateCommandOption, FullEvent, Http, Message};
 use sqlx::PgPool;
 use tracing::warn;
 use zayden_app::config::GuildSettings;
 use zayden_core::{
+    CapabilityBuilder,
+    CommandFragment,
     ComponentCtx,
     EventCtx,
     EventKind,
@@ -17,15 +21,16 @@ use zayden_core::{
     IdMatch,
     InvocationCtx,
     Module,
-    ModuleCommand,
     ModuleComponent,
     OverlapError,
     RegistryBuilder,
+    Umbrella,
     as_i64,
     as_u64,
 };
 
 use crate::blocked;
+use crate::board::LevelsBoards;
 
 const CACHE_CAPACITY: u64 = 10_000;
 const PARENT_TTL: Duration = Duration::from_hours(1);
@@ -129,11 +134,12 @@ impl Module for LevelsModule {
     }
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
-        b.add_command(Levels)
-            .add_command(Rank)
-            .add_command(Xp)
-            .add_component(Levels)?;
+        b.add_component(Levels)?.add_fragment(Rank)?.add_fragment(Xp)?;
         Ok(())
+    }
+
+    fn provide(&self, caps: &mut CapabilityBuilder) {
+        caps.offer::<dyn BoardProvider>("levels", Arc::new(LevelsBoards));
     }
 
     fn events(&self) -> &'static [EventKind] {
@@ -162,24 +168,6 @@ impl Module for LevelsModule {
 struct Levels;
 
 #[async_trait]
-impl ModuleCommand for Levels {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed("levels")
-    }
-
-    fn definition(&self) -> CreateCommand<'static> {
-        crate::Levels::register()
-    }
-
-    async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        let options = cx.interaction.data.options();
-        crate::Levels::run(cx.ctx, cx.interaction, options, &cx.app.db, cx.me.slot)
-            .await?;
-        Ok(())
-    }
-}
-
-#[async_trait]
 impl ModuleComponent for Levels {
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed("levels"))
@@ -204,17 +192,17 @@ impl ModuleComponent for Levels {
 struct Rank;
 
 #[async_trait]
-impl ModuleCommand for Rank {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed("rank")
+impl CommandFragment for Rank {
+    fn umbrella(&self) -> &'static Umbrella {
+        &ME
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
+    fn definition(&self) -> CreateCommandOption<'static> {
         crate::Rank::register()
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        let options = cx.interaction.data.options();
+        let options = cx.options();
         crate::Rank::rank(
             &cx.ctx.http,
             cx.interaction,
@@ -230,17 +218,17 @@ impl ModuleCommand for Rank {
 struct Xp;
 
 #[async_trait]
-impl ModuleCommand for Xp {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed("xp")
+impl CommandFragment for Xp {
+    fn umbrella(&self) -> &'static Umbrella {
+        &ME
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
+    fn definition(&self) -> CreateCommandOption<'static> {
         crate::Xp::register()
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        let options = cx.interaction.data.options();
+        let options = cx.options();
         crate::Xp::xp(&cx.ctx.http, cx.interaction, options, &cx.app.db, cx.me.slot)
             .await?;
         Ok(())

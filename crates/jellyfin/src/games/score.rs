@@ -1,8 +1,10 @@
+use contracts::board::MAX_PAGE;
 use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
 use zayden_app::parents::{ensure_guild, ensure_user};
 use zayden_core::as_i64;
+use zayden_core::paginate::{PAGE_SIZE, Window};
 
 pub const POINTS_CORRECT: i32 = 10;
 
@@ -63,14 +65,16 @@ impl ScoreRow {
         Ok(())
     }
 
-    pub async fn leaderboard(
+    /// All games together when `game` is `None`; the flag is whether more follow.
+    pub async fn page(
         pool: &PgPool,
         slot: Slot,
         guild_id: GuildId,
         game: Option<&str>,
-        limit: i64,
-    ) -> sqlx::Result<Vec<Self>> {
-        sqlx::query_as!(
+        page: u32,
+    ) -> sqlx::Result<(Vec<Self>, bool)> {
+        let window = Window::new(page.min(MAX_PAGE), PAGE_SIZE);
+        let rows = sqlx::query_as!(
             Self,
             r#"
             SELECT user_id,
@@ -78,17 +82,48 @@ impl ScoreRow {
                    SUM(correct)::int AS "correct!",
                    SUM(played)::int AS "played!"
             FROM jellyfin_game_scores
-            WHERE slot = $4 AND guild_id = $1 AND ($2::text IS NULL OR game = $2)
+            WHERE slot = $5 AND guild_id = $1 AND ($2::text IS NULL OR game = $2)
             GROUP BY user_id
-            ORDER BY "points!" DESC
-            LIMIT $3
+            HAVING SUM(points) > 0
+            ORDER BY SUM(points) DESC, user_id
+            LIMIT $3 OFFSET $4
             "#,
             as_i64(guild_id.get()),
             game,
-            limit,
+            window.fetch_limit(),
+            window.offset(),
             slot.as_str()
         )
         .fetch_all(pool)
+        .await?;
+        Ok(window.split(rows))
+    }
+
+    /// 1-based position in the order of `page`.
+    pub async fn rank(
+        pool: &PgPool,
+        slot: Slot,
+        guild_id: GuildId,
+        game: Option<&str>,
+        user_id: UserId,
+    ) -> sqlx::Result<Option<i64>> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT position AS "position!" FROM (
+                SELECT user_id,
+                       ROW_NUMBER() OVER (ORDER BY SUM(points) DESC, user_id) AS position
+                FROM jellyfin_game_scores
+                WHERE slot = $4 AND guild_id = $1 AND ($2::text IS NULL OR game = $2)
+                GROUP BY user_id
+                HAVING SUM(points) > 0
+            ) ranked WHERE user_id = $3
+            "#,
+            as_i64(guild_id.get()),
+            game,
+            as_i64(user_id.get()),
+            slot.as_str()
+        )
+        .fetch_optional(pool)
         .await
     }
 }

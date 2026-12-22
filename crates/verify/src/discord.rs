@@ -1,27 +1,32 @@
 use std::borrow::Cow;
 
 use async_trait::async_trait;
+use contracts::umbrella::ADMIN;
 use serenity::all::{
     CommandOptionType,
-    CreateCommand,
     CreateCommandOption,
+    EditInteractionResponse,
     Permissions,
     User,
 };
 use zayden_core::{
+    CommandFragment,
+    CommandMetadata,
     ComponentCtx,
     CoreError,
     HandlerError,
     IdMatch,
     InvocationCtx,
     Module,
-    ModuleCommand,
     ModuleComponent,
     OverlapError,
     RegistryBuilder,
-    SubCommandOptions,
-    sole_option,
+    Umbrella,
+    parse_options,
+    required_option,
 };
+
+use crate::VerifyError;
 
 pub struct VerifyModule;
 
@@ -45,20 +50,37 @@ impl Module for VerifyModule {
     }
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
-        b.add_command(PanelCmd).add_command(ManVerify).add_component(PanelCmd)?;
+        b.add_fragment(PanelCmd)?
+            .add_fragment(ManVerify)?
+            .add_component(PanelCmd)?;
         Ok(())
+    }
+}
+
+fn administrator_metadata() -> CommandMetadata {
+    CommandMetadata {
+        required_perms: Permissions::ADMINISTRATOR,
+        ..CommandMetadata::default()
     }
 }
 
 struct PanelCmd;
 
 #[async_trait]
-impl ModuleCommand for PanelCmd {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed("panel")
+impl CommandFragment for PanelCmd {
+    fn umbrella(&self) -> &'static Umbrella {
+        &ADMIN
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
+    fn group(&self) -> Option<&'static str> {
+        Some("verify")
+    }
+
+    fn metadata(&self) -> CommandMetadata {
+        administrator_metadata()
+    }
+
+    fn definition(&self) -> CreateCommandOption<'static> {
         crate::Panel::register()
     }
 
@@ -92,33 +114,42 @@ impl ModuleComponent for PanelCmd {
 struct ManVerify;
 
 #[async_trait]
-impl ModuleCommand for ManVerify {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed("manverify")
+impl CommandFragment for ManVerify {
+    fn umbrella(&self) -> &'static Umbrella {
+        &ADMIN
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
-        CreateCommand::new("manverify")
-            .default_member_permissions(Permissions::ADMINISTRATOR)
-            .description("Manually verifies a user")
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::User,
-                    "user",
-                    "User to verify",
-                )
-                .required(true),
+    fn group(&self) -> Option<&'static str> {
+        Some("verify")
+    }
+
+    fn metadata(&self) -> CommandMetadata {
+        administrator_metadata()
+    }
+
+    fn definition(&self) -> CreateCommandOption<'static> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "manual",
+            "Manually verifies a user",
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::User,
+                "user",
+                "User to verify",
             )
+            .required(true),
+        )
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        let user: &User = {
-            let mut options = cx.interaction.data.options();
-            let options: SubCommandOptions<'_> = sole_option(&mut options)?;
-            sole_option(&mut options.into_vec())?
-        };
+        let mut options = parse_options(cx.options());
+        let user: &User = required_option(&mut options, "user")?;
 
         let guild_id = cx.interaction.guild_id.ok_or(CoreError::MissingGuildId)?;
+
+        cx.interaction.defer_ephemeral(&cx.ctx.http).await?;
 
         let role = crate::verified_role(&cx.app.settings.roles, guild_id).await?;
 
@@ -132,6 +163,15 @@ impl ModuleCommand for ManVerify {
                     "User manually verified by {}.",
                     cx.interaction.user.display_name()
                 )),
+            )
+            .await
+            .map_err(VerifyError::RoleNotGiven)?;
+
+        cx.interaction
+            .edit_response(
+                &cx.ctx.http,
+                EditInteractionResponse::new()
+                    .content(format!("Verified <@{}>.", user.id)),
             )
             .await?;
 

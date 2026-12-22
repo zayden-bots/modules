@@ -1,20 +1,32 @@
-use std::borrow::Cow;
-
 use async_trait::async_trait;
-use serenity::all::CreateCommand;
-use zayden_core::{HandlerError, InvocationCtx, ModuleCommand};
+use contracts::umbrella::ADMIN;
+use serenity::all::{CreateCommandOption, Permissions};
+use zayden_core::{
+    CommandFragment,
+    CommandMetadata,
+    HandlerError,
+    InvocationCtx,
+    Umbrella,
+};
 
 use crate::ReactionRoleCommand;
 
 pub(super) struct ReactionRoleCmd;
 
 #[async_trait]
-impl ModuleCommand for ReactionRoleCmd {
-    fn name(&self) -> Cow<'static, str> {
-        Cow::Borrowed("reaction_role")
+impl CommandFragment for ReactionRoleCmd {
+    fn umbrella(&self) -> &'static Umbrella {
+        &ADMIN
     }
 
-    fn definition(&self) -> CreateCommand<'static> {
+    fn metadata(&self) -> CommandMetadata {
+        CommandMetadata {
+            required_perms: Permissions::MANAGE_ROLES,
+            ..CommandMetadata::default()
+        }
+    }
+
+    fn definition(&self) -> CreateCommandOption<'static> {
         ReactionRoleCommand::register()
     }
 
@@ -23,6 +35,7 @@ impl ModuleCommand for ReactionRoleCmd {
             &cx.ctx.http,
             cx.me.user_id,
             cx.interaction,
+            cx.options(),
             &cx.app.db,
         )
         .await?;

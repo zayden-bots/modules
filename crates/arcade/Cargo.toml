@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
+contracts = { workspace = true }
 jiff = { workspace = true, features = ["std"] }
 moka = { workspace = true, features = ["future", "sync"] }
 rand = { workspace = true, features = ["thread_rng"] }

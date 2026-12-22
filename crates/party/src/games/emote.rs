@@ -34,6 +34,7 @@ use zayden_core::{
     parse_options,
 };
 
+use super::subcommand;
 use crate::action::{self, Style};
 use crate::blocklist::{self, GifReport};
 use crate::custom_id::PartyId;
@@ -41,30 +42,30 @@ use crate::error::{PartyError, Result};
 use crate::rating::Rating;
 use crate::state::PartyState;
 
+pub(crate) const REPORT_GIF: &str = "Report GIF";
 const REPORTED: &str = "Thanks. That GIF is blocked and queued for review.";
 
-pub(super) fn definition(rating: Rating) -> CreateCommand<'static> {
-    let command =
-        zayden_core::guild_command("emote", "Do something to someone, with a GIF")
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::String,
-                    "action",
-                    "What to do",
-                )
-                .required(true)
-                .set_autocomplete(true),
+pub(super) fn definition(rating: Rating) -> CreateCommandOption<'static> {
+    let command = subcommand("emote", "Do something to someone, with a GIF")
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::String,
+                "action",
+                "What to do",
             )
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::User,
-                    "user",
-                    "Who to do it to",
-                )
-                .required(true),
-            );
+            .required(true)
+            .set_autocomplete(true),
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::User,
+                "user",
+                "Who to do it to",
+            )
+            .required(true),
+        );
     if rating == Rating::Adult {
-        command.add_option(
+        command.add_sub_option(
             CreateCommandOption::new(
                 CommandOptionType::String,
                 "style",
@@ -78,8 +79,8 @@ pub(super) fn definition(rating: Rating) -> CreateCommand<'static> {
     }
 }
 
-pub(super) fn report_definition() -> CreateCommand<'static> {
-    CreateCommand::new("Report GIF")
+pub(crate) fn report_definition() -> CreateCommand<'static> {
+    CreateCommand::new(REPORT_GIF)
         .kind(CommandType::Message)
         .contexts(vec![InteractionContext::Guild].into())
 }
@@ -122,7 +123,7 @@ fn has_report_button(message: &Message) -> bool {
 
 pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()> {
     cx.interaction.guild_id.ok_or(PartyError::GuildOnly)?;
-    let options = parse_options(cx.interaction.data.options());
+    let options = parse_options(cx.options());
 
     let Some(ResolvedValue::String(name)) = options.get("action") else {
         return Err(PartyError::MissingOption("action"));
@@ -194,7 +195,7 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
     Ok(())
 }
 
-pub(super) async fn report_command(
+pub(crate) async fn report_command(
     state: &PartyState,
     cx: &InvocationCtx<'_>,
 ) -> Result<()> {
@@ -290,7 +291,7 @@ pub(crate) async fn autocomplete(
     let Some(focused) = cx.interaction.data.autocomplete() else {
         return Ok(());
     };
-    let style = match parse_options(cx.interaction.data.options()).get("style") {
+    let style = match parse_options(cx.options()).get("style") {
         Some(ResolvedValue::String(name)) => Style::from_name(name),
         _ => None,
     };

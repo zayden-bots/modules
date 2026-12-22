@@ -1,7 +1,6 @@
 use serenity::all::{
     CommandInteraction,
     CommandOptionType,
-    CreateCommand,
     CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
@@ -62,16 +61,19 @@ impl Stars {
         Ok(())
     }
 
-    pub fn register<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("stars")
-            .description("Get the number of stars a user has.")
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::User,
-                    "user",
-                    "The user to get the stars for.",
-                )
-                .required(false),
+    pub fn register<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "stars",
+            "Get the number of stars a user has.",
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::User,
+                "user",
+                "The user to get the stars for.",
             )
+            .required(false),
+        )
     }
 }

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE infractions SET created_at = now() - INTERVAL '7 months'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "daa15fd4a3079446999407efa62693b7ef24b02e4b15f94f3d0e74c7a00fcd8a"
+}

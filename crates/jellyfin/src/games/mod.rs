@@ -7,3 +7,7 @@ pub mod score;
 pub use reaper::JellyfinGameRoundReaperCron;
 pub use round::{NewRound, RoundRow};
 pub use score::ScoreRow;
+
+/// The values stored in `jellyfin_game_scores.game`.
+pub const GUESS: &str = "guess";
+pub const TRIVIA: &str = "trivia";

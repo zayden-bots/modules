@@ -5,7 +5,6 @@ use serenity::all::{
     CommandOptionType,
     Context,
     CreateButton,
-    CreateCommand,
     CreateCommandOption,
     CreateInteractionResponse,
     CreateInteractionResponseMessage,
@@ -112,17 +111,20 @@ impl Commands {
         Ok(())
     }
 
-    pub fn register_higher_lower<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("higherorlower")
-            .description("Play a game of higher or lower")
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::Integer,
-                    "bet",
-                    "The amount to stake on the run",
-                )
-                .required(true)
-                .min_int_value(1),
+    pub fn register_higher_lower<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "higherorlower",
+            "Play a game of higher or lower",
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::Integer,
+                "bet",
+                "The amount to stake on the run",
             )
+            .required(true)
+            .min_int_value(1),
+        )
     }
 }

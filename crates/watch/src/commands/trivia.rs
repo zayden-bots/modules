@@ -3,6 +3,7 @@ use std::hash::BuildHasher;
 use std::sync::Arc;
 
 use jellyfin::components::TRIVIA_ANSWER_PREFIX;
+use jellyfin::games::TRIVIA;
 use jellyfin::games::question::history::{self, Tier};
 use jellyfin::games::round::{NewRound, RoundRow};
 use jellyfin::identity::JellyfinLinkRow;
@@ -11,6 +12,7 @@ use serenity::all::{
     ButtonStyle,
     CreateActionRow,
     CreateButton,
+    CreateCommandOption,
     CreateComponent,
     CreateEmbed,
     EditInteractionResponse,
@@ -18,10 +20,25 @@ use serenity::all::{
 };
 use zayden_core::{InvocationCtx, optional_option, required_option};
 
+use super::{string, sub};
 use crate::embeds::COLOUR;
 use crate::error::{Result, WatchError};
 
-pub const GAME: &str = "trivia";
+pub fn definition() -> CreateCommandOption<'static> {
+    sub("trivia", "A question from watch history")
+        .add_sub_option(
+            string("scope", "Whose history to draw on")
+                .required(true)
+                .add_string_choice("Mine", "me")
+                .add_string_choice("The server's", "server"),
+        )
+        .add_sub_option(
+            string("tier", "How far back to look")
+                .add_string_choice("Last watched", "deep-dive")
+                .add_string_choice("Recent", "recent")
+                .add_string_choice("Everything", "yearly"),
+        )
+}
 
 pub async fn run<S: BuildHasher>(
     cx: &InvocationCtx<'_>,
@@ -67,7 +84,7 @@ pub async fn run<S: BuildHasher>(
         channel_id,
         started_by: cx.interaction.user.id,
         started_by_name: &cx.interaction.user.name,
-        game: GAME,
+        game: TRIVIA,
         kind: scope,
         answer: &question.answer,
         choices: Some(choices),

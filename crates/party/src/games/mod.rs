@@ -11,14 +11,18 @@ mod toys;
 pub(crate) mod trivia;
 mod wyr;
 
+use contracts::umbrella::{ADMIN, FUN, PLAY};
+pub(crate) use emote::{REPORT_GIF, report_command, report_definition};
 use serenity::all::{
-    CreateCommand,
+    CommandOptionType,
+    CreateCommandOption,
     CreateComponent,
     CreateEmbed,
     EditMessage,
     GenericChannelId,
     GuildId,
     MessageId,
+    Permissions,
 };
 use serenity::http::Http;
 use zayden_core::{
@@ -29,6 +33,7 @@ use zayden_core::{
     CooldownScope,
     InvocationCtx,
     ModalCtx,
+    Umbrella,
     as_i64,
     edit_if_present,
 };
@@ -41,76 +46,71 @@ use crate::state::PartyState;
 use crate::tasks::RoundMessage;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Command {
+pub(crate) enum Fragment {
     Tod,
     Nhie,
     Wyr,
     MostLikely,
     Trivia,
-    TriviaConfig,
-    Spin,
-    Ship,
     EightBall,
     Rate,
     Choose,
     Reverse,
-    PressF,
     Joke,
     Bored,
     Fortune,
-    Qotd,
+    Ship,
+    Spin,
     Emote,
-    ReportGif,
+    PressF,
+    TriviaConfig,
+    Qotd,
 }
 
-impl Command {
-    pub(crate) const ALL: [Self; 19] = [
+impl Fragment {
+    pub(crate) const ALL: [Self; 18] = [
         Self::Tod,
         Self::Nhie,
         Self::Wyr,
         Self::MostLikely,
         Self::Trivia,
-        Self::TriviaConfig,
-        Self::Spin,
-        Self::Ship,
         Self::EightBall,
         Self::Rate,
         Self::Choose,
         Self::Reverse,
-        Self::PressF,
         Self::Joke,
         Self::Bored,
         Self::Fortune,
-        Self::Qotd,
+        Self::Ship,
+        Self::Spin,
         Self::Emote,
-        Self::ReportGif,
+        Self::PressF,
+        Self::TriviaConfig,
+        Self::Qotd,
     ];
 
-    pub(crate) const fn name(self) -> &'static str {
+    /// The umbrella, and the shared group under it.
+    pub(crate) const fn location(self) -> (&'static Umbrella, Option<&'static str>) {
         match self {
-            Self::Tod => "tod",
-            Self::Nhie => "nhie",
-            Self::Wyr => "wyr",
-            Self::MostLikely => "mostlikely",
-            Self::Trivia => "trivia",
-            Self::TriviaConfig => "trivia-config",
-            Self::Spin => "spin",
-            Self::Ship => "ship",
-            Self::EightBall => "8ball",
-            Self::Rate => "rate",
-            Self::Choose => "choose",
-            Self::Reverse => "reverse",
-            Self::PressF => "pressf",
-            Self::Joke => "joke",
-            Self::Bored => "bored",
-            Self::Fortune => "fortune",
-            Self::Qotd => "qotd",
-            Self::Emote => "emote",
-            Self::ReportGif => "Report GIF",
+            Self::Tod | Self::Nhie | Self::Wyr | Self::MostLikely | Self::Trivia => {
+                (&PLAY, Some("party"))
+            },
+            Self::EightBall
+            | Self::Rate
+            | Self::Choose
+            | Self::Reverse
+            | Self::Joke
+            | Self::Bored
+            | Self::Fortune
+            | Self::Ship
+            | Self::Spin
+            | Self::Emote
+            | Self::PressF => (&FUN, None),
+            Self::TriviaConfig | Self::Qotd => (&ADMIN, None),
         }
     }
 
-    pub(crate) fn definition(self, rating: Rating) -> CreateCommand<'static> {
+    pub(crate) fn definition(self, rating: Rating) -> CreateCommandOption<'static> {
         match self {
             Self::Tod => tod::definition(),
             Self::Nhie => nhie::definition(),
@@ -130,7 +130,6 @@ impl Command {
             Self::Fortune => oracle::fortune_definition(),
             Self::Qotd => qotd::definition(),
             Self::Emote => emote::definition(rating),
-            Self::ReportGif => emote::report_definition(),
         }
     }
 
@@ -143,12 +142,15 @@ impl Command {
                 ),
                 ..CommandMetadata::default()
             },
+            Self::TriviaConfig | Self::Qotd => CommandMetadata {
+                required_perms: Permissions::MANAGE_GUILD,
+                ..CommandMetadata::default()
+            },
             Self::Tod
             | Self::Nhie
             | Self::Wyr
             | Self::MostLikely
             | Self::Trivia
-            | Self::TriviaConfig
             | Self::Spin
             | Self::Ship
             | Self::EightBall
@@ -158,46 +160,48 @@ impl Command {
             | Self::PressF
             | Self::Joke
             | Self::Bored
-            | Self::Fortune
-            | Self::Qotd
-            | Self::ReportGif => CommandMetadata::default(),
+            | Self::Fortune => CommandMetadata::default(),
         }
     }
 }
 
-pub(crate) async fn run_command(
-    cmd: Command,
+pub(crate) async fn run_fragment(
+    fragment: Fragment,
     state: &PartyState,
     cx: &InvocationCtx<'_>,
 ) -> Result<()> {
-    match cmd {
-        Command::Tod => tod::run(state, cx).await,
-        Command::Nhie => nhie::run(state, cx).await,
-        Command::Wyr => wyr::run(state, cx).await,
-        Command::MostLikely => most_likely::run(state, cx).await,
-        Command::Trivia => trivia::run(state, cx).await,
-        Command::TriviaConfig => trivia::config::run(state, cx).await,
-        Command::Spin => spin::run(state, cx).await,
-        Command::Ship => ship::run(state, cx).await,
-        Command::EightBall => oracle::eight_ball(state, cx).await,
-        Command::Rate => toys::rate(state, cx).await,
-        Command::Choose => toys::choose(state, cx).await,
-        Command::Reverse => toys::reverse(state, cx).await,
-        Command::PressF => press_f::run(state, cx).await,
-        Command::Joke => oracle::joke(state, cx).await,
-        Command::Bored => oracle::bored(state, cx).await,
-        Command::Fortune => oracle::fortune(state, cx).await,
-        Command::Qotd => qotd::run(state, cx).await,
-        Command::Emote => emote::run(state, cx).await,
-        Command::ReportGif => emote::report_command(state, cx).await,
+    match fragment {
+        Fragment::Tod => tod::run(state, cx).await,
+        Fragment::Nhie => nhie::run(state, cx).await,
+        Fragment::Wyr => wyr::run(state, cx).await,
+        Fragment::MostLikely => most_likely::run(state, cx).await,
+        Fragment::Trivia => trivia::play::run(state, cx, cx.options()).await,
+        Fragment::TriviaConfig => trivia::config::run(state, cx).await,
+        Fragment::Spin => spin::run(state, cx).await,
+        Fragment::Ship => ship::run(state, cx).await,
+        Fragment::EightBall => oracle::eight_ball(state, cx).await,
+        Fragment::Rate => toys::rate(state, cx).await,
+        Fragment::Choose => toys::choose(state, cx).await,
+        Fragment::Reverse => toys::reverse(state, cx).await,
+        Fragment::PressF => press_f::run(state, cx).await,
+        Fragment::Joke => oracle::joke(state, cx).await,
+        Fragment::Bored => oracle::bored(state, cx).await,
+        Fragment::Fortune => oracle::fortune(state, cx).await,
+        Fragment::Qotd => qotd::run(state, cx).await,
+        Fragment::Emote => emote::run(state, cx).await,
     }
 }
 
 pub(crate) async fn run_autocomplete(
+    fragment: Fragment,
     state: &PartyState,
     cx: &AutocompleteCtx<'_>,
 ) -> Result<()> {
-    emote::autocomplete(state, cx).await
+    if fragment == Fragment::Emote {
+        emote::autocomplete(state, cx).await
+    } else {
+        Ok(())
+    }
 }
 
 pub(crate) async fn run_component(
@@ -277,6 +281,13 @@ pub(crate) async fn run_modal(state: &PartyState, cx: &ModalCtx<'_>) -> Result<(
             cx.interaction.data.custom_id.to_string(),
         )),
     }
+}
+
+fn subcommand(
+    name: &'static str,
+    description: &'static str,
+) -> CreateCommandOption<'static> {
+    CreateCommandOption::new(CommandOptionType::SubCommand, name, description)
 }
 
 fn guild_id(guild: Option<GuildId>) -> Result<i64> {

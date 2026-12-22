@@ -6,7 +6,7 @@ use zayden_core::paginate::{self, PAGE_SIZE, Window};
 use crate::error::Result;
 use crate::game::Game;
 
-pub const MAX_PAGE: u32 = 10_000;
+pub const MAX_PAGE: u32 = contracts::board::MAX_PAGE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScoreRow {

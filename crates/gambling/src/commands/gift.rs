@@ -5,7 +5,6 @@ use serenity::all::{
     CommandInteraction,
     CommandOptionType,
     Context,
-    CreateCommand,
     CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
@@ -286,16 +285,19 @@ impl Commands {
         Ok(())
     }
 
-    pub fn register_gift<'a>() -> CreateCommand<'a> {
-        CreateCommand::new("gift")
-            .description("Send a free gift to a user!")
-            .add_option(
-                CreateCommandOption::new(
-                    CommandOptionType::User,
-                    "recipient",
-                    "The user to receive the free gift",
-                )
-                .required(true),
+    pub fn register_gift<'a>() -> CreateCommandOption<'a> {
+        CreateCommandOption::new(
+            CommandOptionType::SubCommand,
+            "gift",
+            "Send a free gift to a user!",
+        )
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::User,
+                "recipient",
+                "The user to receive the free gift",
             )
+            .required(true),
+        )
     }
 }

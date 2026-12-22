@@ -29,7 +29,8 @@ impl Module for MiscModule {
     }
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
-        b.add_command(Random).add_command(CustomMsg);
+        b.add_command(CustomMsg);
+        b.add_fragment(Random)?;
         Ok(())
     }
 }
