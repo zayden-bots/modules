@@ -1,19 +1,15 @@
 pub mod config;
-pub(crate) mod cron;
 pub mod grade;
 pub mod judge;
-pub mod leaderboard;
 pub mod question;
-pub mod roles;
+pub mod score;
 pub mod store;
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::str::FromStr;
 
-use jiff::civil::Date;
-use jiff::tz::TimeZone;
-use jiff::{Span, Timestamp};
+use jiff::Timestamp;
 use zayden_app::applications::Slot;
 
 use crate::error::{PartyError, Result};
@@ -155,72 +151,6 @@ pub struct Answer {
     pub user_id: i64,
     pub response: Response,
     pub verdict: Verdict,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Period {
-    All,
-    Week,
-    Month,
-}
-
-fn day_start(date: Date) -> Option<Timestamp> {
-    TimeZone::UTC.to_timestamp(date.at(0, 0, 0, 0)).ok()
-}
-
-pub(crate) fn utc_date(timestamp: Timestamp) -> Date {
-    TimeZone::UTC.to_datetime(timestamp).date()
-}
-
-impl Period {
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::All => "all",
-            Self::Week => "week",
-            Self::Month => "month",
-        }
-    }
-
-    #[must_use]
-    pub fn current_start(self, now: Timestamp) -> Option<Timestamp> {
-        let today = utc_date(now);
-        match self {
-            Self::All => None,
-            Self::Week => {
-                let offset = i64::from(today.weekday().to_monday_zero_offset());
-                let monday = today.checked_sub(Span::new().days(offset)).ok()?;
-                day_start(monday)
-            },
-            Self::Month => day_start(today.first_of_month()),
-        }
-    }
-
-    #[must_use]
-    pub fn previous(self, now: Timestamp) -> Option<(Timestamp, Timestamp)> {
-        let end = self.current_start(now)?;
-        let end_date = utc_date(end);
-        let start_date = match self {
-            Self::All => return None,
-            Self::Week => end_date.checked_sub(Span::new().days(7)).ok()?,
-            Self::Month => end_date.checked_sub(Span::new().months(1)).ok()?,
-        };
-        Some((day_start(start_date)?, end))
-    }
-}
-
-impl FromStr for Period {
-    type Err = PartyError;
-
-    fn from_str(s: &str) -> Result<Self> {
-        [Self::All, Self::Week, Self::Month]
-            .into_iter()
-            .find(|period| period.as_str() == s)
-            .ok_or_else(|| PartyError::UnknownValue {
-                field: "period",
-                value: s.to_owned(),
-            })
-    }
 }
 
 #[must_use]

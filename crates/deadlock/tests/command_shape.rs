@@ -59,7 +59,7 @@ fn every_option_is_a_subcommand_or_group() {
 }
 
 #[test]
-fn the_squad_group_holds_join_leave_and_leaderboard() {
+fn the_squad_group_holds_join_and_leave() {
     let definition = definition!();
     let options = options!(definition);
 
@@ -67,7 +67,7 @@ fn the_squad_group_holds_join_leave_and_leaderboard() {
     let names: Vec<&str> = options!(squad).iter().map(name_of).collect();
 
     assert_eq!(squad.get("type").and_then(Value::as_u64), Some(SUB_COMMAND_GROUP));
-    assert_eq!(names, ["join", "leave", "leaderboard"]);
+    assert_eq!(names, ["join", "leave"]);
 }
 
 #[test]

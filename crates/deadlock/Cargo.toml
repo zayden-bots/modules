@@ -11,6 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+contracts = { workspace = true }
 zayden-app = { workspace = true }
 zayden-core = { workspace = true }
 

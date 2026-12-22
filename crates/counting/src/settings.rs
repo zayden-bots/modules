@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
 use serenity::secrets::SecretString;
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, Transaction};
 use zayden_app::applications::Slot;
 use zayden_app::config::GuildSettings;
 use zayden_app::parents::ensure_guild;
+use zayden_app::role_grants::{self, RuleRef, Source};
 
 use crate::error::{CountingError, Result};
-use crate::holders;
 use crate::sequence::Sequence;
 use crate::system::NumberSystem;
 
@@ -491,10 +491,89 @@ pub async fn set_unique_role(
     .fetch_one(&mut *tx)
     .await?;
     if let Some(old) = old.filter(|old| Some(*old) != role_id) {
-        holders::release_if_unused(&mut tx, channel_id, old).await?;
+        release_if_unused(&mut tx, channel_id, old).await?;
     }
     tx.commit().await?;
     config_of(row).ok_or(CountingError::NotCountingChannel)
+}
+
+// Migration 0098 wrote the same text for the holders it copied.
+fn unique_rule(channel_id: i64, role_id: i64) -> String {
+    format!("unique:{channel_id}:{role_id}")
+}
+
+/// The guild and slot of the channel, and whether anything in it names the role.
+/// Locks the channel first, so granting and releasing a unique role can't overlap.
+async fn unique_role_use(
+    tx: &mut Transaction<'_, Postgres>,
+    channel_id: i64,
+    role_id: i64,
+) -> Result<Option<(i64, Slot, bool)>> {
+    let channel = sqlx::query!(
+        "SELECT guild_id, slot FROM counting_channels WHERE channel_id = $1
+        FOR NO KEY UPDATE",
+        channel_id
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(channel) = channel else {
+        return Ok(None);
+    };
+    let Ok(slot) = channel.slot.parse::<Slot>() else {
+        return Ok(None);
+    };
+    let used = sqlx::query_scalar!(
+        r#"SELECT EXISTS(
+            SELECT 1 FROM counting_rules
+            WHERE channel_id = $1 AND action_kind = 'unique_role' AND role_id = $2
+            UNION ALL
+            SELECT 1 FROM counting_channels
+            WHERE channel_id = $1 AND $2 IN (last_counter_role_id, ruiner_role_id)
+        ) AS "used!""#,
+        channel_id,
+        role_id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(Some((channel.guild_id, slot, used)))
+}
+
+/// Makes `user_id` the only holder of a channel's unique role, if the channel still
+/// has that role.
+pub async fn set_unique_holder(
+    pool: &PgPool,
+    channel_id: i64,
+    role_id: i64,
+    user_id: i64,
+) -> Result<()> {
+    let mut tx = pool.begin().await?;
+    let Some((guild, slot, true)) =
+        unique_role_use(&mut tx, channel_id, role_id).await?
+    else {
+        return Ok(());
+    };
+    let rule = unique_rule(channel_id, role_id);
+    let rule = RuleRef { guild, slot, source: Source::Counting, rule: &rule };
+    role_grants::set_holders(&mut tx, rule, role_id, &[user_id]).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Ends a unique role's grants once nothing in the channel names the role.
+pub(crate) async fn release_if_unused(
+    tx: &mut Transaction<'_, Postgres>,
+    channel_id: i64,
+    role_id: i64,
+) -> Result<()> {
+    let Some((guild, slot, false)) =
+        unique_role_use(tx, channel_id, role_id).await?
+    else {
+        return Ok(());
+    };
+    let rule = unique_rule(channel_id, role_id);
+    let rule = RuleRef { guild, slot, source: Source::Counting, rule: &rule };
+    role_grants::release(tx, rule).await?;
+    Ok(())
 }
 
 pub async fn set_timeout_role(

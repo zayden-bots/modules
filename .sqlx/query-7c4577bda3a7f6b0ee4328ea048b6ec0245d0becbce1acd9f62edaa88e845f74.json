@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.user_id, s.guild_id, s.slot\n        FROM party_trivia_answers a\n        JOIN party_trivia_rounds r ON r.id = a.round_id\n        JOIN party_trivia_sessions s ON s.id = r.session_id\n        WHERE a.round_id = $1 AND a.verdict = 'correct' AND NOT a.scored\n            AND r.revealed_at IS NOT NULL\n        ORDER BY a.user_id\n        FOR UPDATE OF a",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_answers",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "guild_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_sessions",
+            "name": "guild_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "slot",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_sessions",
+            "name": "slot"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7c4577bda3a7f6b0ee4328ea048b6ec0245d0becbce1acd9f62edaa88e845f74"
+}

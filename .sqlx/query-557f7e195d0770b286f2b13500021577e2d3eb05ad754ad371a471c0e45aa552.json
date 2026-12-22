@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO\n    gambling_stats (slot, user_id, higher_or_lower_score)\nVALUES\n    ($1, $2, $3) ON CONFLICT (slot, user_id)\nDO\nUPDATE\nSET\n    higher_or_lower_score = GREATEST(\n        gambling_stats.higher_or_lower_score,\n        EXCLUDED.higher_or_lower_score\n    );\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "557f7e195d0770b286f2b13500021577e2d3eb05ad754ad371a471c0e45aa552"
+}

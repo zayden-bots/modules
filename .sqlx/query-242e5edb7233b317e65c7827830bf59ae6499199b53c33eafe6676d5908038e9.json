@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO guild_presence (guild_id, application_id) VALUES (5, 200)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "242e5edb7233b317e65c7827830bf59ae6499199b53c33eafe6676d5908038e9"
+}

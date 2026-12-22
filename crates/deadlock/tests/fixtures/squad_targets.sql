@@ -1,14 +1,14 @@
 INSERT INTO guilds (id)
     VALUES (1), (2), (3), (4), (5), (6), (7);
 
-INSERT INTO deadlock_squad_channel (guild_id, channel_id, leaderboard)
+INSERT INTO deadlock_squad_channel (guild_id, channel_id)
     VALUES
-        (1, 101, TRUE),
-        (2, 102, FALSE),
-        (3, 103, TRUE),
-        (4, 104, TRUE),
-        (5, 105, TRUE),
-        (6, 106, TRUE);
+        (1, 101),
+        (2, 102),
+        (3, 103),
+        (4, 104),
+        (5, 105),
+        (6, 106);
 
 -- Member 10 is in every squad except guild 4; member 11 only in guild 1.
 INSERT INTO deadlock_guild_members (guild_id, discord_id, squad)

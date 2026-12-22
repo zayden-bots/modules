@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT period_start AS \"start!: jiff_sqlx::Date\"\n           FROM period_claims WHERE rule = $1 ORDER BY period_start",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "start!: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "period_claims",
+            "name": "period_start"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a402ab165aad5286e61e9269001e25421af397ef5c03b84ec7c51f8460458697"
+}

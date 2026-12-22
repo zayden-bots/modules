@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            COALESCE((SELECT coins FROM gambling WHERE slot = $1 AND user_id = $2), 0) AS \"sender!\",\n            COALESCE((SELECT coins FROM gambling WHERE slot = $1 AND user_id = $3), 0) AS \"recipient!\",\n            COALESCE((SELECT prestige FROM gambling_mine WHERE slot = $1 AND user_id = $2), 0) AS \"prestige!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sender!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "recipient!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "prestige!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "38eaf6bd1244a37e0dd771a2d0f96d61197327e554c45c2be9062b8e7ecdd2a2"
+}

@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT user_id, sent, received FROM gambling_transfers\n         WHERE slot = $1 AND user_id = ANY($2) AND day = $3\n         ORDER BY user_id\n         FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling_transfers",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "sent",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling_transfers",
+            "name": "sent"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "received",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling_transfers",
+            "name": "received"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8Array",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b9189fd7369a5fbd44a00d453b2b688758e13b8eb0bec1d6adfc071414bc7260"
+}

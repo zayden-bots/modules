@@ -10,7 +10,6 @@ use party::trivia::grade::{
 use party::trivia::judge::{JudgeReply, JudgeVerdict, parse_verdicts};
 use party::trivia::{
     Answer,
-    Period,
     Question,
     QuestionKey,
     Response,
@@ -20,16 +19,10 @@ use party::trivia::{
 };
 use zayden_app::applications::Slot;
 
+const JAN_01_2025: Timestamp = Timestamp::constant(1_735_689_600, 0);
+
 const KEY: QuestionKey =
     QuestionKey::Prompt { guild_id: 1, prompt_id: 1, revision: 0 };
-
-const DEC_01_2024: Timestamp = Timestamp::constant(1_733_011_200, 0);
-const DEC_30_2024: Timestamp = Timestamp::constant(1_735_516_800, 0);
-const JAN_01_2025: Timestamp = Timestamp::constant(1_735_689_600, 0);
-const JAN_01_2025_0030: Timestamp = Timestamp::constant(1_735_691_400, 0);
-const JAN_06_2025: Timestamp = Timestamp::constant(1_736_121_600, 0);
-const JAN_13_2025: Timestamp = Timestamp::constant(1_736_726_400, 0);
-const JAN_15_2025_NOON: Timestamp = Timestamp::constant(1_736_942_400, 0);
 
 fn choice_question() -> Question {
     Question {
@@ -228,31 +221,6 @@ fn parse_verdicts_handles_bad_indices() {
         ],
     };
     assert_eq!(parse_verdicts(3, reply), vec![Some(true), None, Some(false)]);
-}
-
-#[test]
-fn period_windows_mid_month() {
-    let now = JAN_15_2025_NOON;
-    assert_eq!(Period::All.current_start(now), None);
-    assert_eq!(Period::All.previous(now), None);
-    assert_eq!(Period::Week.current_start(now), Some(JAN_13_2025));
-    assert_eq!(Period::Week.previous(now), Some((JAN_06_2025, JAN_13_2025)));
-    assert_eq!(Period::Month.current_start(now), Some(JAN_01_2025));
-    assert_eq!(Period::Month.previous(now), Some((DEC_01_2024, JAN_01_2025)));
-}
-
-#[test]
-fn period_week_on_monday_midnight() {
-    let now = JAN_13_2025;
-    assert_eq!(Period::Week.current_start(now), Some(now));
-    assert_eq!(Period::Week.previous(now), Some((JAN_06_2025, now)));
-}
-
-#[test]
-fn period_month_previous_crosses_year() {
-    let now = JAN_01_2025_0030;
-    assert_eq!(Period::Month.previous(now), Some((DEC_01_2024, JAN_01_2025)));
-    assert_eq!(Period::Week.current_start(now), Some(DEC_30_2024));
 }
 
 #[test]

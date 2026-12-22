@@ -93,11 +93,6 @@ impl Command {
             CommandOptionType::SubCommand,
             "leave",
             "Stop posting my rank changes and streaks here",
-        ))
-        .add_sub_option(CreateCommandOption::new(
-            CommandOptionType::SubCommand,
-            "leaderboard",
-            "Show this server's squad leaderboard",
         ));
 
         CreateCommand::new("deadlock")
@@ -126,7 +121,7 @@ impl Command {
             "briefing" => {
                 briefing::run(cx, &cx.app.db, parse_options(sub_options)).await
             },
-            "squad" => squad::run(cx, &cx.app.db, api, sub_options).await,
+            "squad" => squad::run(cx, &cx.app.db, sub_options).await,
             _ => Err(DeadlockError::InvalidOption(name.to_string())),
         }
     }

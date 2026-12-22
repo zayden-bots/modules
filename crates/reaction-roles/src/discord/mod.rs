@@ -60,6 +60,7 @@ impl Module for ReactionRolesModule {
                     &cx.ctx.http,
                     add_reaction,
                     &cx.app.db,
+                    cx.me,
                 )
                 .await?;
             },
@@ -68,6 +69,7 @@ impl Module for ReactionRolesModule {
                     &cx.ctx.http,
                     removed_reaction,
                     &cx.app.db,
+                    cx.me,
                 )
                 .await?;
             },

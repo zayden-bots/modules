@@ -1,7 +1,9 @@
 use async_trait::async_trait;
+use jiff::civil::Date;
 use serenity::all::{GenericChannelId, GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
+pub use zayden_app::stats::StatPeriod as BoardPeriod;
 
 use crate::ContractError;
 
@@ -12,6 +14,17 @@ pub enum ScopeKind {
     Server,
     Channel,
     Global,
+}
+
+impl ScopeKind {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Server => "server",
+            Self::Channel => "channel",
+            Self::Global => "global",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,13 +54,6 @@ impl Place {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BoardPeriod {
-    All,
-    Week,
-    Month,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unit {
     None,
     /// A word after the value, such as `pts`.
@@ -57,7 +63,7 @@ pub enum Unit {
     AppEmoji(&'static str),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 pub struct BoardDef {
     /// Unique across every provider; 1-32 characters of `[a-z0-9._]`.
     pub key: &'static str,
@@ -81,6 +87,14 @@ pub struct BoardDef {
     pub ranks_users: bool,
 }
 
+impl PartialEq for BoardDef {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key
+    }
+}
+
+impl Eq for BoardDef {}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BoardGroup {
     pub name: &'static str,
@@ -95,6 +109,8 @@ pub struct BoardQuery {
     pub board: &'static BoardDef,
     pub place: Place,
     pub period: BoardPeriod,
+    /// The first day of a closed week or month; `None` for the running one.
+    pub start: Option<Date>,
     /// 1-based.
     pub page: u32,
 }
@@ -111,6 +127,8 @@ pub struct Entry {
     pub subject: Subject,
     pub value: i64,
     pub extra: Vec<i64>,
+    /// Shown instead of the value and its unit, such as the name of a rank.
+    pub text: Option<String>,
     /// The value is still changing, such as a run in progress.
     pub live: bool,
 }

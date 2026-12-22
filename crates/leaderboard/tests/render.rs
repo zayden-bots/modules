@@ -12,7 +12,7 @@ use contracts::{
     Subject,
     Unit,
 };
-use leaderboard::render::render;
+use leaderboard::render::{LiveText, live, render};
 use serde_json::Value;
 use serenity::all::{EmojiId, GenericChannelId, GuildId, UserId};
 use zayden_app::applications::Slot;
@@ -44,6 +44,8 @@ static MISSING_EMOJI: BoardDef = BoardDef { unit: Unit::AppEmoji("gone"), ..BASE
 static LEVELS: BoardDef =
     BoardDef { prefix: "Level ", extra: &["XP", "Messages"], ..BASE };
 static CHANNELS: BoardDef = BoardDef { ranks_users: false, note: None, ..BASE };
+static RANKS: BoardDef =
+    BoardDef { prefix: "Rank ", unit: Unit::Text("pts"), ..BASE };
 
 const fn query(board: &'static BoardDef) -> BoardQuery {
     BoardQuery {
@@ -51,6 +53,7 @@ const fn query(board: &'static BoardDef) -> BoardQuery {
         board,
         place: Place::Server(GUILD),
         period: BoardPeriod::All,
+        start: None,
         page: 1,
     }
 }
@@ -62,6 +65,7 @@ fn page(values: &[i64]) -> BoardPage {
             subject: Subject::User(UserId::new(9)),
             value: *value,
             extra: Vec::new(),
+            text: None,
             live: false,
         })
         .collect();
@@ -214,4 +218,53 @@ fn nav_buttons_stop_at_both_ends() {
     let q = BoardQuery { page: MAX_PAGE, ..query(&PLAIN) };
     let (_, max) = rendered(&q, &page(&[1]));
     assert!(disabled(&max[2]));
+}
+
+#[test]
+fn an_entrys_text_replaces_prefix_value_and_unit() {
+    let mut page = page(&[7]);
+    assert_eq!(body(&RANKS, &page), "🥇 u1 — Rank 7 pts");
+
+    page.entries[0].text = Some("Gold".to_owned());
+
+    assert_eq!(body(&RANKS, &page), "🥇 u1 — Gold");
+}
+
+fn live_text(q: &BoardQuery, values: &[i64]) -> LiveText {
+    let entries = page(values).entries;
+    let labels: Vec<_> = (1..=entries.len()).map(|n| format!("u{n}")).collect();
+    live(q, &entries, &labels, &EmojiCache::default())
+}
+
+fn in_channel(period: BoardPeriod) -> BoardQuery {
+    let place = Place::Channel { guild: GUILD, channel: GenericChannelId::new(2) };
+    BoardQuery { place, period, ..query(&PLAIN) }
+}
+
+#[test]
+fn an_unchanged_live_board_gives_the_same_text_again() {
+    let q = query(&PLAIN);
+
+    let first = live_text(&q, &[5, 3]);
+
+    assert_eq!(first, live_text(&q, &[5, 3]));
+    assert_eq!(first.title, "🏁 Points · This server");
+    assert_eq!(first.description, "🥇 u1 — 5\n🥈 u2 — 3");
+}
+
+#[test]
+fn a_live_channel_board_names_its_channel() {
+    let text = live_text(&in_channel(BoardPeriod::Week), &[5]);
+
+    assert_eq!(text.title, "🏁 Points · This week");
+    assert_eq!(text.description, "<#2>\n🥇 u1 — 5");
+}
+
+#[test]
+fn an_empty_live_board_shows_the_boards_empty_text() {
+    let server = live_text(&query(&PLAIN), &[]);
+    let channel = live_text(&in_channel(BoardPeriod::All), &[]);
+
+    assert_eq!(server.description, "No scores yet.");
+    assert_eq!(channel.description, "<#2>\nNo scores yet.");
 }

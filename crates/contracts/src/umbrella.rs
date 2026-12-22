@@ -52,5 +52,8 @@ pub static ADMIN: Umbrella = Umbrella {
     name: "admin",
     description: "Set up this server's features.",
     default_permissions: Some(Permissions::MANAGE_GUILD),
-    groups: &[GroupDef { name: "verify", description: "Member verification." }],
+    groups: &[
+        GroupDef { name: "verify", description: "Member verification." },
+        GroupDef { name: "milestones", description: "Roles for reaching a goal." },
+    ],
 };

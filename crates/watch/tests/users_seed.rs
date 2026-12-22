@@ -17,12 +17,11 @@
 //! migrated database, so `DATABASE_URL` must point at a throwaway server.
 
 use jellyfin::LibraryItemRow;
-use jellyfin::games::{NewRound, RoundRow, ScoreRow};
+use jellyfin::games::{NewRound, RoundRow};
 use jiff::{Span, Timestamp};
 use serenity::all::{GenericChannelId, GuildId, UserId};
 use sqlx::PgPool;
 use watch::party::{PartyGuestRow, PartyRow};
-use zayden_app::applications::Slot;
 
 const GUILD: GuildId = GuildId::new(1_089_479_616_209_539_112);
 const CHANNEL: GenericChannelId = GenericChannelId::new(1_089_479_616_209_539_113);
@@ -150,43 +149,6 @@ async fn claims_a_round_for_a_solver_who_has_no_users_row_yet(pool: PgPool) {
     );
 }
 
-/// Catches reverting the seed in `ScoreRow::record`, which runs on every
-/// settled answer — including the player's very first.
-#[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn records_a_score_for_a_player_who_has_no_users_row_yet(pool: PgPool) {
-    assert_eq!(
-        username_of(&pool, NEWCOMER).await.expect("users lookup failed"),
-        None,
-        "the fixture must not pre-seed the actor, or the test proves nothing"
-    );
-
-    ScoreRow::record(
-        &pool,
-        Slot::Zayden,
-        GUILD,
-        NEWCOMER,
-        "player-name",
-        "guess",
-        true,
-    )
-    .await
-    .expect("a first-time player must not hit the username NOT NULL constraint");
-
-    assert_eq!(
-        username_of(&pool, NEWCOMER).await.expect("users lookup failed").as_deref(),
-        Some("player-name"),
-        "the parent row carries the Discord username, not a placeholder"
-    );
-
-    let (board, _) = ScoreRow::page(&pool, Slot::Zayden, GUILD, Some("guess"), 1)
-        .await
-        .expect("leaderboard lookup failed");
-    let row = board.first().expect("the score row was written");
-    assert_eq!(row.user(), NEWCOMER);
-    assert_eq!(row.correct, 1);
-    assert_eq!(row.played, 1);
-}
-
 /// Catches reverting the seed in `PartyGuestRow::join`: a guest joining a
 /// party is the likeliest actor in the whole module to be new to the bot.
 #[sqlx::test(migrator = "schema::MIGRATOR")]
@@ -258,17 +220,6 @@ async fn keeps_the_username_an_existing_users_row_already_has(pool: PgPool) {
         .await
         .expect("claiming the round failed")
         .expect("an open, unexpired round is claimable");
-    ScoreRow::record(
-        &pool,
-        Slot::Zayden,
-        GUILD,
-        NEWCOMER,
-        "stale-name",
-        "guess",
-        true,
-    )
-    .await
-    .expect("recording the score failed");
 
     assert_eq!(
         username_of(&pool, NEWCOMER).await.expect("users lookup failed").as_deref(),

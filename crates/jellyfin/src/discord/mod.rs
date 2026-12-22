@@ -5,16 +5,17 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use command::{Guess, Jellyfin};
-use contracts::BoardProvider;
+use contracts::{BoardProvider, StatSource};
 use zayden_core::ctx::ComponentCtx;
 use zayden_core::error::HandlerError;
 use zayden_core::module::ModuleComponent;
 use zayden_core::scope::IdMatch;
 use zayden_core::{CapabilityBuilder, Module, OverlapError, RegistryBuilder};
 
+use crate::board::JELLYFIN_STATS;
 use crate::components::link_cancel;
 use crate::quick_connect::CANCEL_PREFIX;
-use crate::{JellyfinBoards, JellyfinError, JellyfinRuntime};
+use crate::{JELLYFIN_BOARDS, JellyfinError, JellyfinRuntime};
 
 #[derive(Clone)]
 pub struct RuntimeHandle(Option<Arc<JellyfinRuntime>>);
@@ -92,6 +93,7 @@ impl Module for JellyfinModule {
     }
 
     fn provide(&self, caps: &mut CapabilityBuilder) {
-        caps.offer::<dyn BoardProvider>("jellyfin", Arc::new(JellyfinBoards));
+        caps.offer::<dyn BoardProvider>("jellyfin", Arc::new(JELLYFIN_BOARDS));
+        caps.offer::<dyn StatSource>("jellyfin", Arc::new(JELLYFIN_STATS));
     }
 }

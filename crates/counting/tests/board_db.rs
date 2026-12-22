@@ -17,6 +17,9 @@ use counting::leaderboard::{Board, Period};
 use counting::settings::{self, RulesPatch};
 use counting::state::CountingState;
 use counting::{CountingBoards, CountingError};
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ToSpan};
 use serenity::all::{GenericChannelId, GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
@@ -35,11 +38,29 @@ fn boards() -> CountingBoards {
 
 fn query(key: &str, place: Place, period: BoardPeriod) -> Option<BoardQuery> {
     let board = boards().boards().iter().find(|board| board.key == key)?;
-    Some(BoardQuery { slot: Slot::Zayden, board, place, period, page: 1 })
+    Some(BoardQuery {
+        slot: Slot::Zayden,
+        board,
+        place,
+        period,
+        start: None,
+        page: 1,
+    })
 }
 
 fn all(key: &str, place: Place) -> Option<BoardQuery> {
     query(key, place, BoardPeriod::All)
+}
+
+/// The first day of the UTC month `months` before this one.
+fn month_start(months: i32) -> Date {
+    let today = TimeZone::UTC.to_datetime(Timestamp::now()).date();
+    today.first_of_month().saturating_sub(months.months())
+}
+
+fn closed(key: &str, place: Place, months: i32) -> Option<BoardQuery> {
+    let q = query(key, place, BoardPeriod::Month)?;
+    Some(BoardQuery { start: Some(month_start(months)), ..q })
 }
 
 async fn channel(
@@ -330,6 +351,7 @@ async fn channel_boards_skip_channels_without_a_count(pool: PgPool) -> TestResul
         subject: Subject::Channel(GenericChannelId::new(11)),
         value: 7,
         extra: Vec::new(),
+        text: None,
         live: false,
     });
     assert_eq!(rows(&show("counting.current", CHANNEL, ever).await?), []);
@@ -445,5 +467,74 @@ async fn unserved_counting_queries_are_errors(pool: PgPool) -> TestResult {
         boards.page(&pool, &q).await,
         Err(ContractError::UnsupportedQuery("other.users"))
     ));
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_closed_month_is_served_by_users_and_total(pool: PgPool) -> TestResult {
+    seed(&pool).await?;
+    counts(&pool, (1, 11), 5, 8, 8, 1).await?;
+    counts(&pool, (1, 10), 5, 3, 3, 2).await?;
+    let boards = boards();
+    let show = async |key, place, months| {
+        let q = closed(key, place, months).unwrap();
+        entries(&pool, &boards, q).await.map(|found| rows(&found))
+    };
+
+    let users = show("counting.users", SERVER, 1).await?;
+    assert_eq!(users, [(5, 8), (6, 5), (12, 5), (18, 5), (24, 5)]);
+    let q = closed("counting.users", SERVER, 1).unwrap();
+    for ((user, _), position) in users.iter().zip(1..) {
+        let rank = boards.rank_of(&pool, &q, UserId::new(*user)).await?;
+        assert_eq!(rank, Some(position), "{user}");
+    }
+    assert_eq!(boards.rank_of(&pool, &q, UserId::new(1)).await?, None);
+
+    let channel = show("counting.users", CHANNEL, 1).await?;
+    assert_eq!(channel, [(6, 5), (12, 5), (18, 5), (24, 5)]);
+    let q = closed("counting.users", CHANNEL, 1).unwrap();
+    assert_eq!(boards.rank_of(&pool, &q, UserId::new(5)).await?, None);
+    assert_eq!(boards.rank_of(&pool, &q, UserId::new(12)).await?, Some(2));
+
+    assert_eq!(show("counting.total", SERVER, 1).await?, [(10, 20), (11, 8)]);
+    assert_eq!(show("counting.total", CHANNEL, 1).await?, [(10, 20)]);
+    assert_eq!(show("counting.users", SERVER, 2).await?, [(5, 3)]);
+    assert_eq!(show("counting.total", SERVER, 2).await?, [(10, 3)]);
+    assert_eq!(show("counting.users", Place::Server(AWAY), 1).await?, []);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn other_closed_queries_are_errors(pool: PgPool) -> TestResult {
+    let boards = boards();
+    let user = UserId::new(1);
+    let ever = BoardQuery {
+        start: Some(month_start(1)),
+        ..all("counting.users", SERVER).unwrap()
+    };
+    let queries = [
+        ever,
+        closed("counting.users", Place::Global, 1).unwrap(),
+        closed("counting.total", Place::Global, 1).unwrap(),
+        closed("counting.high", SERVER, 1).unwrap(),
+        closed("counting.current", SERVER, 1).unwrap(),
+    ];
+
+    for q in queries {
+        assert!(
+            matches!(
+                boards.page(&pool, &q).await,
+                Err(ContractError::UnsupportedQuery(key)) if key == q.board.key
+            ),
+            "{q:?}"
+        );
+        assert!(
+            matches!(
+                boards.rank_of(&pool, &q, user).await,
+                Err(ContractError::UnsupportedQuery(key)) if key == q.board.key
+            ),
+            "{q:?}"
+        );
+    }
     Ok(())
 }

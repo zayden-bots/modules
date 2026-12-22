@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO role_placements (guild_id, user_id, role_id, slot, state)\n        VALUES ($1, $2, $3, 'zayden', 'adding')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f6b4808920a80c4535650065661c667123d62b7e8fc48e0527f963ce50c35b67"
+}

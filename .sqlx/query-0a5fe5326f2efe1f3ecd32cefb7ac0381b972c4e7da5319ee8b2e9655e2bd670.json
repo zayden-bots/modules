@@ -1,0 +1,113 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            p.guild_id,\n            p.disabled_kinds,\n            p.qotd_channel_id,\n            p.qotd_hour_utc,\n            p.qotd_last_posted AS \"qotd_last_posted: jiff_sqlx::Date\",\n            p.trivia_reveal_secs,\n            p.trivia_review_channel_id,\n            p.trivia_review_correct\n        FROM party_settings p\n        WHERE p.slot = $1\n            AND p.qotd_channel_id IS NOT NULL\n            AND p.qotd_hour_utc IS NOT NULL\n            AND serving_application(p.guild_id, $1) = $2\n            AND NOT EXISTS (\n                SELECT 1 FROM guild_slot_modules m\n                WHERE m.guild_id = p.guild_id AND m.slot = $1\n                    AND m.module = 'party' AND NOT m.enabled\n            )\n        ORDER BY p.guild_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guild_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_settings",
+            "name": "guild_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "disabled_kinds",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "party_settings",
+            "name": "disabled_kinds"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "qotd_channel_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_settings",
+            "name": "qotd_channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "qotd_hour_utc",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "party_settings",
+            "name": "qotd_hour_utc"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "qotd_last_posted: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "party_settings",
+            "name": "qotd_last_posted"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "trivia_reveal_secs",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "party_settings",
+            "name": "trivia_reveal_secs"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "trivia_review_channel_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_settings",
+            "name": "trivia_review_channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "trivia_review_correct",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "party_settings",
+            "name": "trivia_review_correct"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "0a5fe5326f2efe1f3ecd32cefb7ac0381b972c4e7da5319ee8b2e9655e2bd670"
+}

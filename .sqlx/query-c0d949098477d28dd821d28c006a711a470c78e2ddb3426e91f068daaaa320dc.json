@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO deadlock_squad_channel (guild_id, channel_id)\n        VALUES ($1, $2)\n        ON CONFLICT (guild_id) DO UPDATE\n        SET channel_id = EXCLUDED.channel_id,\n            updated_at = now()\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c0d949098477d28dd821d28c006a711a470c78e2ddb3426e91f068daaaa320dc"
+}

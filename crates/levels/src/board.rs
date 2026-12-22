@@ -95,6 +95,7 @@ impl BoardProvider for LevelsBoards {
                 subject: Subject::User(UserId::new(as_u64(row.user_id))),
                 value: i64::from(row.level),
                 extra: vec![row.total_xp, row.message_count],
+                text: None,
                 live: false,
             })
             .collect();

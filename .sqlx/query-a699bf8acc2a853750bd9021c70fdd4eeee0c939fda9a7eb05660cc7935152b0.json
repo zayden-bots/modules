@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.user_id AS \"user_id!\", s.value AS \"value!\"\n            FROM (\n                SELECT user_id, coins AS value, NULL::timestamptz AS reached_at FROM gambling\n                WHERE slot = $1 AND $2::text = 'coins'\n                UNION ALL\n                SELECT user_id, gems, NULL FROM gambling\n                WHERE slot = $1 AND $2 = 'gems'\n                UNION ALL\n                SELECT user_id, quantity, NULL FROM gambling_inventory\n                WHERE slot = $1 AND item_id = $3\n                UNION ALL\n                SELECT user_id, value, reached_at FROM stat_values\n                WHERE slot = $1 AND stat = $4 AND guild_id = 0 AND period = $5\n                  AND bucket = COALESCE($6::date, '-infinity'::date)\n            ) s\n            WHERE s.value > 0 AND ($7::bigint IS NULL OR EXISTS (\n                SELECT 1 FROM gambling_guild_members m\n                WHERE m.slot = $1 AND m.guild_id = $7 AND m.user_id = s.user_id\n            ))\n            ORDER BY s.value DESC, s.reached_at, s.user_id\n            LIMIT $8 OFFSET $9",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Date",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "a699bf8acc2a853750bd9021c70fdd4eeee0c939fda9a7eb05660cc7935152b0"
+}

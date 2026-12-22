@@ -1,24 +1,49 @@
-use async_trait::async_trait;
 use contracts::{
     BoardDef,
     BoardGroup,
-    BoardPage,
     BoardPeriod,
-    BoardProvider,
-    BoardQuery,
-    ContractError,
-    Entry,
-    Place,
+    BoardStats,
+    LedgerBoards,
+    LedgerStats,
     ScopeKind,
-    Subject,
+    StatDef,
+    StatInfo,
     Unit,
 };
-use serenity::all::{GuildId, UserId};
-use sqlx::PgPool;
 
-use crate::games::{GUESS, ScoreRow, TRIVIA};
+use crate::games::{GUESS, TRIVIA};
 
 const ALL: &str = "all";
+
+const GUESS_POINTS: StatDef = StatDef::counter("jellyfin.guess");
+const GUESS_CORRECT: StatDef = StatDef::counter("jellyfin.guess.correct");
+const GUESS_PLAYED: StatDef = StatDef::counter("jellyfin.guess.played");
+const TRIVIA_POINTS: StatDef = StatDef::counter("jellyfin.trivia");
+const TRIVIA_CORRECT: StatDef = StatDef::counter("jellyfin.trivia.correct");
+const TRIVIA_PLAYED: StatDef = StatDef::counter("jellyfin.trivia.played");
+
+/// The stats one settled answer adds to.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GameStats {
+    pub(crate) points: StatDef,
+    pub(crate) correct: StatDef,
+    pub(crate) played: StatDef,
+}
+
+static STATS: [StatInfo; 2] = [
+    StatInfo {
+        key: GUESS_POINTS.key,
+        label: "Guess the title",
+        prefix: "",
+        suffix: " points in Guess the title",
+    },
+    StatInfo {
+        key: TRIVIA_POINTS.key,
+        label: "Watch trivia",
+        prefix: "",
+        suffix: " points in Watch trivia",
+    },
+];
 
 static GROUP: BoardGroup = BoardGroup {
     name: "jellyfin",
@@ -31,6 +56,26 @@ static BOARDS: [BoardDef; 3] = [
     board("jellyfin.guess", GUESS, "Guess the title", "🖼️"),
     board("jellyfin.trivia", TRIVIA, "Watch trivia", "🍿"),
 ];
+
+static BOARD_STATS: [BoardStats; 3] = [
+    BoardStats {
+        value: &[GUESS_POINTS, TRIVIA_POINTS],
+        extra: &[&[GUESS_CORRECT, TRIVIA_CORRECT], &[GUESS_PLAYED, TRIVIA_PLAYED]],
+    },
+    BoardStats {
+        value: &[GUESS_POINTS],
+        extra: &[&[GUESS_CORRECT], &[GUESS_PLAYED]],
+    },
+    BoardStats {
+        value: &[TRIVIA_POINTS],
+        extra: &[&[TRIVIA_CORRECT], &[TRIVIA_PLAYED]],
+    },
+];
+
+pub static JELLYFIN_STATS: LedgerStats = LedgerStats(&STATS);
+
+pub static JELLYFIN_BOARDS: LedgerBoards =
+    LedgerBoards { group: &GROUP, boards: &BOARDS, stats: &BOARD_STATS };
 
 const fn board(
     key: &'static str,
@@ -48,63 +93,25 @@ const fn board(
         unit: Unit::Text("pts"),
         extra: &["Correct", "Played"],
         scopes: &[ScopeKind::Server],
-        periods: &[BoardPeriod::All],
+        periods: &[BoardPeriod::All, BoardPeriod::Week, BoardPeriod::Month],
         note: None,
         empty: "No scores yet.",
         ranks_users: true,
     }
 }
 
-/// The guild, and the game to filter by.
-fn target(q: &BoardQuery) -> Result<(GuildId, Option<&'static str>), ContractError> {
-    match (q.place, q.period) {
-        (Place::Server(guild), BoardPeriod::All) if BOARDS.contains(q.board) => {
-            Ok((guild, Some(q.board.choice).filter(|game| *game != ALL)))
-        },
-        _ => Err(ContractError::UnsupportedQuery(q.board.key)),
-    }
-}
-
-pub struct JellyfinBoards;
-
-#[async_trait]
-impl BoardProvider for JellyfinBoards {
-    fn group(&self) -> &'static BoardGroup {
-        &GROUP
-    }
-
-    fn boards(&self) -> &'static [BoardDef] {
-        &BOARDS
-    }
-
-    async fn page(
-        &self,
-        pool: &PgPool,
-        q: &BoardQuery,
-    ) -> Result<BoardPage, ContractError> {
-        let (guild, game) = target(q)?;
-        let (rows, has_next) =
-            ScoreRow::page(pool, q.slot, guild, game, q.page).await?;
-        let entries = rows
-            .into_iter()
-            .map(|row| Entry {
-                subject: Subject::User(row.user()),
-                value: i64::from(row.points),
-                extra: vec![i64::from(row.correct), i64::from(row.played)],
-                live: false,
-            })
-            .collect();
-        Ok(BoardPage { entries, has_next })
-    }
-
-    async fn rank_of(
-        &self,
-        pool: &PgPool,
-        q: &BoardQuery,
-        user: UserId,
-    ) -> Result<Option<u64>, ContractError> {
-        let (guild, game) = target(q)?;
-        let rank = ScoreRow::rank(pool, q.slot, guild, game, user).await?;
-        Ok(rank.map(i64::unsigned_abs))
+pub(crate) fn game_stats(game: &str) -> Option<GameStats> {
+    match game {
+        GUESS => Some(GameStats {
+            points: GUESS_POINTS,
+            correct: GUESS_CORRECT,
+            played: GUESS_PLAYED,
+        }),
+        TRIVIA => Some(GameStats {
+            points: TRIVIA_POINTS,
+            correct: TRIVIA_CORRECT,
+            played: TRIVIA_PLAYED,
+        }),
+        _ => None,
     }
 }

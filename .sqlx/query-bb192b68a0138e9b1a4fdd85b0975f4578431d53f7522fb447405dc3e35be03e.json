@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            guild_id,\n            chess_channel_id,\n            chess_hour_utc,\n            chess_last_posted AS \"chess_last_posted: jiff_sqlx::Date\",\n            freegames_channel_id,\n            freegames_seen_ids\n        FROM discover_settings\n        WHERE freegames_channel_id IS NOT NULL\n            AND serving_application(guild_id, 'zayden') = $1\n        ORDER BY guild_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guild_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "discover_settings",
+            "name": "guild_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "chess_channel_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "discover_settings",
+            "name": "chess_channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "chess_hour_utc",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "discover_settings",
+            "name": "chess_hour_utc"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "chess_last_posted: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "discover_settings",
+            "name": "chess_last_posted"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "freegames_channel_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "discover_settings",
+            "name": "freegames_channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "freegames_seen_ids",
+        "type_info": "Int8Array",
+        "origin": {
+          "Table": {
+            "table": "discover_settings",
+            "name": "freegames_seen_ids"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "bb192b68a0138e9b1a4fdd85b0975f4578431d53f7522fb447405dc3e35be03e"
+}

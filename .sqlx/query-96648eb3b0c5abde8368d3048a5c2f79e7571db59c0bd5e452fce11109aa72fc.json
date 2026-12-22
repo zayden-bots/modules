@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\",\n                  COALESCE(bool_or(board = $3 AND channel_id IS NOT DISTINCT FROM $4\n                      AND period = $5 AND role_id IS NOT DISTINCT FROM $6), FALSE) AS \"exists!\"\n           FROM podium_rules WHERE guild_id = $1 AND slot = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "exists!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "96648eb3b0c5abde8368d3048a5c2f79e7571db59c0bd5e452fce11109aa72fc"
+}

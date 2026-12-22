@@ -5,7 +5,6 @@ use deadlock_api::{DeadlockApiError, DeadlockClient};
 use jiff::Timestamp;
 use sqlx::PgPool;
 use tracing::{debug, error, info, warn};
-use zayden_app::tasks::{PLATFORM_STALE_AFTER, ScheduledTasks};
 use zayden_core::{CronCtx, WorkerJob, WorkerJobResult};
 
 use crate::announce::announce_ready;
@@ -17,7 +16,7 @@ use crate::match_poll::{self, PollMode, SummaryJob};
 use crate::patch_watch::{self, WatchOutcome};
 use crate::rank_poll::{self, SquadEvent};
 use crate::report_fetch::SteamLedger;
-use crate::{gc, report_fetch, squad_deliver, tasks};
+use crate::{gc, report_fetch, squad_deliver};
 
 pub struct DeadlockPatchCron;
 
@@ -196,29 +195,6 @@ async fn announce_squad(
     }
 }
 
-pub struct DeadlockLeaderboardCron;
-
-impl DeadlockLeaderboardCron {
-    pub fn cron_job(api: Arc<DeadlockApi>) -> WorkerJobResult {
-        WorkerJob::new("deadlock_leaderboard", "0 0 18 * * Sun *").map(|job| {
-            job.set_action(move |cx| {
-                let api = Arc::clone(&api);
-
-                async move {
-                    post_leaderboards(cx, api).await;
-                }
-            })
-        })
-    }
-}
-
-async fn post_leaderboards(cx: CronCtx, api: Arc<DeadlockApi>) {
-    match squad_deliver::post_leaderboards(&cx, &api).await {
-        Ok(posts) => debug!(posts, "deadlock: squad leaderboards posted"),
-        Err(e) => error!(error = ?e, "deadlock: failed to post squad leaderboards"),
-    }
-}
-
 pub struct DeadlockBriefingCron;
 
 impl DeadlockBriefingCron {
@@ -250,21 +226,6 @@ impl DeadlockCacheGcCron {
                 match gc::run(&cx.db, Timestamp::now()).await {
                     Ok(outcome) => info!(?outcome, "deadlock: cache gc finished"),
                     Err(e) => error!(error = ?e, "deadlock: cache gc failed"),
-                }
-
-                match ScheduledTasks::purge_unclaimed(
-                    &cx.db,
-                    &[tasks::LEADERBOARD],
-                    PLATFORM_STALE_AFTER,
-                )
-                .await
-                {
-                    Ok(purged) => {
-                        info!(purged, "deadlock: stale leaderboard tasks purged");
-                    },
-                    Err(e) => {
-                        error!(error = ?e, "deadlock: leaderboard task gc failed");
-                    },
                 }
             })
         })

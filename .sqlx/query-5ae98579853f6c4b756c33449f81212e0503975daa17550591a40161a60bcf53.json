@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT serving_application(5, 'zayden') AS \"application!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "application!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5ae98579853f6c4b756c33449f81212e0503975daa17550591a40161a60bcf53"
+}

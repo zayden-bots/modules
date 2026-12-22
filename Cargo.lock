@@ -4760,6 +4760,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "punishment"
+version = "1.0.0"
+dependencies = [
+ "async-trait",
+ "contracts",
+ "jiff 1.1.1",
+ "jiff-sqlx",
+ "moka",
+ "schema",
+ "serenity",
+ "sqlx",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "zayden-app",
+ "zayden-core",
+]
+
+[[package]]
 name = "pxfm"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6609,7 +6628,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.4",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -7954,7 +7973,7 @@ dependencies = [
 [[package]]
 name = "zayden-app"
 version = "1.0.0"
-source = "git+https://github.com/zayden-bots/platform#7922090f019ede4cc8401884eec35476219775f2"
+source = "git+https://github.com/zayden-bots/platform#0f2874804847fcad42a78f1cd5766dcc1fcd4b08"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -7978,11 +7997,10 @@ dependencies = [
 [[package]]
 name = "zayden-core"
 version = "1.0.0"
-source = "git+https://github.com/zayden-bots/platform#7922090f019ede4cc8401884eec35476219775f2"
+source = "git+https://github.com/zayden-bots/platform#0f2874804847fcad42a78f1cd5766dcc1fcd4b08"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
- "dashmap",
  "futures",
  "jiff 1.1.1",
  "jiff-cron",
@@ -8003,7 +8021,7 @@ dependencies = [
 [[package]]
 name = "zayden-graphics"
 version = "1.0.0"
-source = "git+https://github.com/zayden-bots/platform#7922090f019ede4cc8401884eec35476219775f2"
+source = "git+https://github.com/zayden-bots/platform#0f2874804847fcad42a78f1cd5766dcc1fcd4b08"
 dependencies = [
  "png",
  "resvg",

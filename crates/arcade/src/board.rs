@@ -1,24 +1,30 @@
-use async_trait::async_trait;
 use contracts::{
     BoardDef,
     BoardGroup,
-    BoardPage,
     BoardPeriod,
-    BoardProvider,
-    BoardQuery,
-    ContractError,
-    Entry,
-    Place,
+    BoardStats,
+    LedgerBoards,
+    LedgerStats,
     ScopeKind,
-    Subject,
+    StatDef,
+    StatInfo,
     Unit,
 };
-use serenity::all::UserId;
-use sqlx::PgPool;
-use zayden_core::{as_i64, as_u64};
 
 use crate::game::Game;
-use crate::scores;
+
+const PIE: StatDef = StatDef::counter("arcade.pie");
+const HANGMAN: StatDef = StatDef::counter("arcade.hangman");
+const SCRAMBLE: StatDef = StatDef::counter("arcade.scramble");
+const PIE_BEST: StatDef = StatDef::max("arcade.pie.best");
+const HANGMAN_BEST: StatDef = StatDef::max("arcade.hangman.best");
+const SCRAMBLE_BEST: StatDef = StatDef::max("arcade.scramble.best");
+
+static STATS: [StatInfo; 3] = [
+    stat(PIE, Game::Pie, " points in Pie Catch"),
+    stat(HANGMAN, Game::Hangman, " points in Hangman"),
+    stat(SCRAMBLE, Game::Scramble, " points in Word Scramble"),
+];
 
 static GROUP: BoardGroup =
     BoardGroup { name: "arcade", description: "Arcade scores.", option: "game" };
@@ -28,6 +34,21 @@ static BOARDS: [BoardDef; 3] = [
     board("arcade.hangman", Game::Hangman, "🪢"),
     board("arcade.scramble", Game::Scramble, "🔤"),
 ];
+
+static BOARD_STATS: [BoardStats; 3] = [
+    BoardStats { value: &[PIE], extra: &[&[PIE_BEST]] },
+    BoardStats { value: &[HANGMAN], extra: &[&[HANGMAN_BEST]] },
+    BoardStats { value: &[SCRAMBLE], extra: &[&[SCRAMBLE_BEST]] },
+];
+
+pub static ARCADE_STATS: LedgerStats = LedgerStats(&STATS);
+
+pub static ARCADE_BOARDS: LedgerBoards =
+    LedgerBoards { group: &GROUP, boards: &BOARDS, stats: &BOARD_STATS };
+
+const fn stat(def: StatDef, game: Game, suffix: &'static str) -> StatInfo {
+    StatInfo { key: def.key, label: game.label(), prefix: "", suffix }
+}
 
 const fn board(key: &'static str, game: Game, emoji: &'static str) -> BoardDef {
     BoardDef {
@@ -40,66 +61,18 @@ const fn board(key: &'static str, game: Game, emoji: &'static str) -> BoardDef {
         unit: Unit::Text("pts"),
         extra: &["Best"],
         scopes: &[ScopeKind::Server, ScopeKind::Global],
-        periods: &[BoardPeriod::All],
+        periods: &[BoardPeriod::All, BoardPeriod::Week, BoardPeriod::Month],
         note: None,
         empty: "No scores yet.",
         ranks_users: true,
     }
 }
 
-/// The game, and the guild to filter by.
-fn target(q: &BoardQuery) -> Result<(Game, Option<i64>), ContractError> {
-    let unsupported = ContractError::UnsupportedQuery(q.board.key);
-    let guild = match q.place {
-        Place::Server(guild) => Some(as_i64(guild.get())),
-        Place::Global => None,
-        Place::Channel { .. } => return Err(unsupported),
-    };
-    let game = Game::parse(q.board.choice).ok_or(unsupported)?;
-    Ok((game, guild))
-}
-
-pub struct ArcadeBoards;
-
-#[async_trait]
-impl BoardProvider for ArcadeBoards {
-    fn group(&self) -> &'static BoardGroup {
-        &GROUP
-    }
-
-    fn boards(&self) -> &'static [BoardDef] {
-        &BOARDS
-    }
-
-    async fn page(
-        &self,
-        pool: &PgPool,
-        q: &BoardQuery,
-    ) -> Result<BoardPage, ContractError> {
-        let (game, guild) = target(q)?;
-        let page = scores::page(pool, q.slot, game, guild, q.page).await?;
-        let entries = page
-            .rows
-            .into_iter()
-            .map(|row| Entry {
-                subject: Subject::User(UserId::new(as_u64(row.user_id))),
-                value: row.score,
-                extra: vec![i64::from(row.best)],
-                live: false,
-            })
-            .collect();
-        Ok(BoardPage { entries, has_next: page.has_next })
-    }
-
-    async fn rank_of(
-        &self,
-        pool: &PgPool,
-        q: &BoardQuery,
-        user: UserId,
-    ) -> Result<Option<u64>, ContractError> {
-        let (game, guild) = target(q)?;
-        let rank =
-            scores::rank(pool, q.slot, game, guild, as_i64(user.get())).await?;
-        Ok(rank.map(i64::unsigned_abs))
+/// The total of a game's points, and its best single award.
+pub(crate) const fn game_stats(game: Game) -> (StatDef, StatDef) {
+    match game {
+        Game::Pie => (PIE, PIE_BEST),
+        Game::Hangman => (HANGMAN, HANGMAN_BEST),
+        Game::Scramble => (SCRAMBLE, SCRAMBLE_BEST),
     }
 }

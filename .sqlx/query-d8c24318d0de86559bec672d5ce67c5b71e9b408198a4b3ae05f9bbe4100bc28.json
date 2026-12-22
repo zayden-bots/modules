@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(SUM(correct), 0)::bigint AS \"value!\"\n        FROM (\n            SELECT s.correct\n            FROM counting_user_stats s\n            JOIN counting_channels c ON c.channel_id = s.channel_id\n            WHERE s.guild_id = $1 AND c.slot = $2 AND s.user_id = $3\n            ORDER BY s.channel_id\n            FOR UPDATE OF s\n        ) AS locked",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d8c24318d0de86559bec672d5ce67c5b71e9b408198a4b3ae05f9bbe4100bc28"
+}

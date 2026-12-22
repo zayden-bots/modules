@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO application_guilds (guild_id, slot, application_id, attached_by)\n         VALUES ($1, 'zayden', $2, 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4782c1fcbecfe578aeba5009e48485ae5c961ffb3275cc62acc4971a4c80c07e"
+}

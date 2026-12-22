@@ -17,27 +17,11 @@ pub(crate) const fn scope_label(scope: ScopeKind) -> &'static str {
     }
 }
 
-const fn scope_value(scope: ScopeKind) -> &'static str {
-    match scope {
-        ScopeKind::Server => "server",
-        ScopeKind::Channel => "channel",
-        ScopeKind::Global => "global",
-    }
-}
-
 pub(crate) const fn period_label(period: BoardPeriod) -> &'static str {
     match period {
         BoardPeriod::All => "All time",
         BoardPeriod::Week => "This week",
         BoardPeriod::Month => "This month",
-    }
-}
-
-const fn period_value(period: BoardPeriod) -> &'static str {
-    match period {
-        BoardPeriod::All => "all",
-        BoardPeriod::Week => "week",
-        BoardPeriod::Month => "month",
     }
 }
 
@@ -65,12 +49,12 @@ pub fn definition(
     let scopes: Vec<_> = SCOPES
         .into_iter()
         .filter(|scope| boards.iter().any(|board| board.scopes.contains(scope)))
-        .map(|scope| (scope_label(scope), scope_value(scope)))
+        .map(|scope| (scope_label(scope), scope.as_str()))
         .collect();
     let periods: Vec<_> = PERIODS
         .into_iter()
         .filter(|period| boards.iter().any(|board| board.periods.contains(period)))
-        .map(|period| (period_label(period), period_value(period)))
+        .map(|period| (period_label(period), period.as_str()))
         .collect();
     let user = boards.iter().any(|board| board.ranks_users).then(|| {
         CreateCommandOption::new(
@@ -124,15 +108,13 @@ pub fn parse<'a>(
     let scope = optional_option::<&str, _>(&mut options, "scope")
         .map_or_else(
             || board.scopes.first().copied(),
-            |value| SCOPES.into_iter().find(|scope| scope_value(*scope) == value),
+            |value| SCOPES.into_iter().find(|scope| scope.as_str() == value),
         )
         .ok_or(LeaderboardError::OutOfDate)?;
     let period = optional_option::<&str, _>(&mut options, "period")
         .map_or_else(
             || board.periods.first().copied(),
-            |value| {
-                PERIODS.into_iter().find(|period| period_value(*period) == value)
-            },
+            |value| PERIODS.into_iter().find(|period| period.as_str() == value),
         )
         .ok_or(LeaderboardError::OutOfDate)?;
     let user = optional_option::<&User, _>(&mut options, "user");

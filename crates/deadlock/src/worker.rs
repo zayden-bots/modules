@@ -6,7 +6,6 @@ use zayden_core::{ModuleError, WorkerJobResult, WorkerModule, WorkerModuleCtx};
 use crate::cron::{
     DeadlockBriefingCron,
     DeadlockCacheGcCron,
-    DeadlockLeaderboardCron,
     DeadlockMatchCron,
     DeadlockPatchCron,
     DeadlockRankCron,
@@ -58,7 +57,6 @@ impl WorkerModule for DeadlockWorker {
                 Arc::clone(&self.report_client),
             ),
             DeadlockRankCron::cron_job(Arc::clone(&self.api)),
-            DeadlockLeaderboardCron::cron_job(Arc::clone(&self.api)),
             DeadlockBriefingCron::cron_job(),
             DeadlockCacheGcCron::cron_job(),
         ]

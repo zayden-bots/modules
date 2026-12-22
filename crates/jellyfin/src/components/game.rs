@@ -16,7 +16,7 @@ use crate::embeds::COLOUR;
 use crate::error::{JellyfinError, Result};
 use crate::games::answer;
 use crate::games::round::RoundRow;
-use crate::games::score::ScoreRow;
+use crate::games::score::{Play, ScoreRow};
 
 pub async fn trivia_answer(cx: &ComponentCtx<'_>, suffix: &str) -> Result<()> {
     let (round_id, index) = suffix.split_once(':').ok_or_else(|| {
@@ -68,15 +68,14 @@ async fn settle(
     };
 
     let correct = answer.eq_ignore_ascii_case(picked.trim());
-    ScoreRow::record(
-        &cx.app.db,
-        cx.me.slot,
-        guild_id,
-        user_id,
+    ScoreRow::record(&cx.app.db, &cx.caps, Play {
+        slot: cx.me.slot,
+        guild: guild_id,
+        user: user_id,
         username,
-        &round.game,
+        game: &round.game,
         correct,
-    )
+    })
     .await?;
 
     if correct {
@@ -147,15 +146,14 @@ pub async fn guess_submit(cx: &ModalCtx<'_>, suffix: &str) -> Result<()> {
     };
 
     let correct = answer::matches(&answer, &guess);
-    ScoreRow::record(
-        &cx.app.db,
-        cx.me.slot,
-        guild_id,
-        user_id,
+    ScoreRow::record(&cx.app.db, &cx.caps, Play {
+        slot: cx.me.slot,
+        guild: guild_id,
+        user: user_id,
         username,
-        &round.game,
+        game: &round.game,
         correct,
-    )
+    })
     .await?;
 
     if !correct {

@@ -20,7 +20,7 @@ pub mod stats;
 pub mod transport;
 mod worker;
 
-pub use board::JellyfinBoards;
+pub use board::{JELLYFIN_BOARDS, JELLYFIN_STATS};
 pub use cache::JellyfinCaches;
 pub use commands::Jellyfin;
 pub use cron::{JellyfinIndexRefreshCron, JellyfinRollupCron};

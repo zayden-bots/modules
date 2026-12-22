@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use jiff::SignedDuration;
 use serenity::all::{
     CreateAllowedMentions,
     CreateAttachment,
@@ -22,7 +21,7 @@ use sqlx::PgPool;
 use tokio::sync::Mutex;
 use zayden_app::entitlement::{Feature, Tier};
 use zayden_app::state::AppState;
-use zayden_core::{EventCtx, Identity, after_now, as_i64, as_u64, feature_tier};
+use zayden_core::{EventCtx, Identity, as_i64, feature_tier};
 
 use crate::attempt::{self, Attempt};
 use crate::automation::{self, CountEvent, FREE_RULES, PRO_RULES};
@@ -34,9 +33,8 @@ use crate::milestone::milestone;
 use crate::render;
 use crate::settings::{self, ChannelConfig};
 use crate::state::CountingState;
-use crate::store::{self, FailRole, Submission, Verdict};
+use crate::store::{self, Submission, Verdict};
 use crate::system::NumberSystem;
-use crate::tasks::{self, FailRolePayload};
 use crate::webhook::{self, RepostJob};
 
 const ECHO_TIMEOUT: Duration = Duration::from_secs(2);
@@ -171,15 +169,14 @@ pub(crate) async fn screen(
     if !counting_enabled(cx, guild_id).await {
         return Ok(());
     }
-    let app = cx.me.application_i64();
 
     let message_id = msg.id;
     let author = msg.author.id;
     let http = Arc::clone(&cx.ctx.http);
 
-    let roles: Vec<i64> = msg.member.as_ref().map_or_else(Vec::new, |member| {
-        member.roles.iter().map(|role| as_i64(role.get())).collect()
-    });
+    let held: Vec<RoleId> =
+        msg.member.as_ref().map_or_else(Vec::new, |member| member.roles.to_vec());
+    let roles: Vec<i64> = held.iter().map(|role| as_i64(role.get())).collect();
     if engine::is_bypass(&msg.content, &roles, &config.bypass_role_ids) {
         return Ok(());
     }
@@ -389,22 +386,24 @@ pub(crate) async fn screen(
         | Verdict::Ignored => None,
     };
 
+    let me = cx.me;
     let plan = build_plan(&PlanInput {
         verdict: applied.verdict,
         config: &config,
         automation: &automation,
         pro,
+        me,
         guild_id,
         channel_id,
         author,
-        bot_user: cx.me.user_id,
         message_id: (!delete_user && !queued).then_some(message_id),
-        member_roles: roles,
+        member_roles: &held,
         system,
         content: &msg.content,
     });
 
     let pool = cx.app.db.clone();
+    let caps = Arc::clone(&cx.caps);
     let state = Arc::clone(state);
     tokio::spawn(async move {
         if delete_user {
@@ -432,37 +431,15 @@ pub(crate) async fn screen(
                 tracing::debug!(?error, "counting notice failed");
             }
         }
-        if let Some(FailRole { role_id, secs }) = fail_role {
-            let role = RoleId::new(as_u64(role_id));
-            if let Err(error) = http
-                .add_member_role(guild_id, author, role, Some("Ruined the count"))
-                .await
-            {
-                tracing::warn!(?error, "counting fail role add failed");
-            }
-            if secs > 0 {
-                let payload = FailRolePayload {
-                    guild_id: guild_id.get(),
-                    user_id: author.get(),
-                    role_id: role.get(),
-                };
-                let scheduled = tasks::schedule(
-                    &pool,
-                    app,
-                    payload,
-                    after_now(SignedDuration::from_secs(i64::from(secs))),
-                )
+        if let Some(role) = fail_role {
+            effects::give_fail_role(&http, &pool, me, guild_id, author, &held, role)
                 .await;
-                if let Err(error) = scheduled {
-                    tracing::warn!(?error, "counting fail role schedule failed");
-                }
-            }
         }
         if let Some(goal) = goal {
             reach_goal(&state, &http, &pool, channel_id, author, goal).await;
         }
         if let Some(plan) = plan {
-            effects::run(state, http, pool, app, plan).await;
+            effects::run(state, http, pool, caps, plan).await;
         }
     });
     Ok(())
@@ -499,12 +476,12 @@ struct PlanInput<'a> {
     config: &'a ChannelConfig,
     automation: &'a Automation,
     pro: bool,
+    me: Identity,
     guild_id: GuildId,
     channel_id: GenericChannelId,
     author: UserId,
-    bot_user: UserId,
     message_id: Option<MessageId>,
-    member_roles: Vec<i64>,
+    member_roles: &'a [RoleId],
     system: NumberSystem,
     content: &'a str,
 }
@@ -551,12 +528,12 @@ fn build_plan(input: &PlanInput<'_>) -> Option<Plan> {
         CountEvent::Failed => Vec::new(),
     };
     Some(Plan {
+        me: input.me,
         guild_id: input.guild_id,
         channel_id: input.channel_id,
         user_id: input.author,
-        bot_user: input.bot_user,
         message_id: input.message_id,
-        member_roles: input.member_roles.clone(),
+        member_roles: input.member_roles.to_vec(),
         rules: automation::fired(&input.automation.rules, event, limit)
             .into_iter()
             .cloned()
@@ -565,7 +542,8 @@ fn build_plan(input: &PlanInput<'_>) -> Option<Plan> {
         timeout,
         notify,
         vars,
-        sync: input.automation.liveboard || input.automation.position_roles,
+        counted: matches!(event, CountEvent::Counted { .. }),
+        sync: input.automation.liveboard,
         topic: input.config.topic,
         set_count_guard: match input.verdict {
             Verdict::Counted { value, idx, .. } => Some((idx, value)),

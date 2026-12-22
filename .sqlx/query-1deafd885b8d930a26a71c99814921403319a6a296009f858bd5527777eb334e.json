@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM gambling_transfers\n         WHERE slot = $1 AND user_id = ANY($2) AND day < $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8Array",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1deafd885b8d930a26a71c99814921403319a6a296009f858bd5527777eb334e"
+}

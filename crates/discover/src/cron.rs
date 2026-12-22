@@ -51,7 +51,7 @@ pub(crate) fn freegames_job(state: Arc<DiscoverState>, me: Identity) -> CronResu
     })
 }
 
-async fn enabled(app: &AppState, guild: i64, _application: i64) -> bool {
+async fn enabled(app: &AppState, guild: i64) -> bool {
     // Discover runs only in the Zayden binary.
     match app.modules.states(guild, Slot::Zayden).await {
         Ok(states) => states.get("discover") != Some(&false),
@@ -77,7 +77,7 @@ async fn chess_tick(
         tracing::debug!("discover chess tick before start");
         return;
     };
-    let rows = match settings::list_chess(pool).await {
+    let rows = match settings::list_chess(pool, application).await {
         Ok(rows) => rows,
         Err(error) => {
             tracing::error!(?error, "discover chess row query failed");
@@ -86,7 +86,7 @@ async fn chess_tick(
     };
     let mut due = Vec::new();
     for row in rows.iter().filter(|row| chess::is_due(row, now)) {
-        if enabled(app, row.guild_id, application).await {
+        if enabled(app, row.guild_id).await {
             due.push(row);
         }
     }
@@ -166,7 +166,7 @@ async fn freegames_tick(
         tracing::debug!("discover free-games tick before start");
         return;
     };
-    let rows = match settings::list_freegames(pool).await {
+    let rows = match settings::list_freegames(pool, application).await {
         Ok(rows) => rows,
         Err(error) => {
             tracing::error!(?error, "discover free-games row query failed");
@@ -184,7 +184,7 @@ async fn freegames_tick(
         },
     };
     for row in &rows {
-        if !enabled(app, row.guild_id, application).await {
+        if !enabled(app, row.guild_id).await {
             continue;
         }
         post_freegames(http, pool, row, &items).await;

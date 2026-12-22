@@ -1,0 +1,101 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, board, channel_id, period, places, role_id, announce_channel_id\n         FROM podium_rules\n         WHERE guild_id = $1 AND slot = $2\n         ORDER BY board, period, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "podium_rules",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "board",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "podium_rules",
+            "name": "board"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "channel_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "podium_rules",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "period",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "podium_rules",
+            "name": "period"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "places",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "podium_rules",
+            "name": "places"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "podium_rules",
+            "name": "role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "announce_channel_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "podium_rules",
+            "name": "announce_channel_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "4ee84bed4511d666323be45f8af02cae807418981ebce91d9f283cab2169c2ea"
+}

@@ -73,9 +73,16 @@ pub(crate) async fn screen(
             tracing::warn!(?error, "arcade scramble close cancel failed");
         }
         let pts = points(round.word.len());
-        if let Err(error) =
-            scores::award(&cx.app.db, cx.me.slot, guild, user, Game::Scramble, pts)
-                .await
+        if let Err(error) = scores::award(
+            &cx.app.db,
+            &cx.caps,
+            cx.me.slot,
+            guild,
+            user,
+            Game::Scramble,
+            pts,
+        )
+        .await
         {
             tracing::error!(?error, guild, user, "arcade scramble award failed");
         }

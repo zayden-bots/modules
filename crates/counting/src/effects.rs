@@ -14,8 +14,22 @@ use serenity::all::{
 };
 use serenity::small_fixed_array::FixedString;
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
+use zayden_app::role_grants::{RuleRef, Source};
 use zayden_app::tasks::{NewTask, ScheduledTasks};
-use zayden_core::{DM_TASK, DmPayload, after_now, as_i64, as_u64};
+use zayden_core::{
+    Capabilities,
+    DM_TASK,
+    DmPayload,
+    Give,
+    Identity,
+    RoleError,
+    after_now,
+    as_i64,
+    as_u64,
+    grant_now,
+    strip_now,
+};
 
 use crate::automation::{
     self,
@@ -32,9 +46,58 @@ use crate::state::CountingState;
 use crate::store::{self, FailRole};
 use crate::system::NumberSystem;
 use crate::tasks::{self, FailRolePayload};
-use crate::{automation_store, engine, holders, lock};
+use crate::{automation_store, engine, lock, settings, stats};
 
 const RULE_REASON: &str = "Counting rule";
+
+// Per guild, so a rule in one channel can take away what another channel's rule
+// gave.
+const ACTION_RULE: &str = "rule";
+pub(crate) const FAIL_RULE: &str = "fail";
+
+pub(crate) const fn rule_ref(guild: GuildId, slot: Slot, rule: &str) -> RuleRef<'_> {
+    RuleRef { guild: as_i64(guild.get()), slot, source: Source::Counting, rule }
+}
+
+pub(crate) fn log_role_error(error: &RoleError, what: &str) {
+    if matches!(error, RoleError::Refused(_)) {
+        tracing::debug!(%error, what, "counting role change refused");
+    } else {
+        tracing::warn!(?error, what, "counting role change failed");
+    }
+}
+
+/// Gives a fail or timeout role and, when it expires, queues its removal.
+pub(crate) async fn give_fail_role(
+    http: &Http,
+    pool: &PgPool,
+    me: Identity,
+    guild: GuildId,
+    user: UserId,
+    held: &[RoleId],
+    fail: FailRole,
+) {
+    let role = RoleId::new(as_u64(fail.role_id));
+    let rule = rule_ref(guild, me.slot, FAIL_RULE);
+    let give = Give { user, role, held: Some(held), reason: None };
+    if let Err(error) = grant_now(http, pool, me, rule, give).await {
+        log_role_error(&error, "fail role");
+        return;
+    }
+    if fail.secs <= 0 {
+        return;
+    }
+    let payload = FailRolePayload {
+        guild_id: guild.get(),
+        user_id: user.get(),
+        role_id: role.get(),
+    };
+    let run_at = after_now(SignedDuration::from_secs(i64::from(fail.secs)));
+    log_db(
+        tasks::schedule(pool, me.application_i64(), payload, run_at).await,
+        "fail role expiry",
+    );
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct OwnedVars {
@@ -45,17 +108,18 @@ pub(crate) struct OwnedVars {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Plan {
+    pub me: Identity,
     pub guild_id: GuildId,
     pub channel_id: GenericChannelId,
     pub user_id: UserId,
-    pub bot_user: UserId,
     pub message_id: Option<MessageId>,
-    pub member_roles: Vec<i64>,
+    pub member_roles: Vec<RoleId>,
     pub rules: Vec<Rule>,
     pub unique_roles: Vec<i64>,
     pub timeout: Option<FailRole>,
     pub notify: Vec<Notification>,
     pub vars: OwnedVars,
+    pub counted: bool,
     pub sync: bool,
     pub topic: bool,
     pub set_count_guard: Option<(i64, i64)>,
@@ -116,25 +180,29 @@ impl Runner<'_> {
     }
 
     fn has_role(&self, role: i64) -> bool {
-        self.plan.member_roles.contains(&role)
+        self.plan.member_roles.contains(&RoleId::new(as_u64(role)))
     }
 
     async fn add_role(&mut self, role: i64) {
         if self.has_role(role) || !self.budget.take("add role") {
             return;
         }
-        let role_id = RoleId::new(as_u64(role));
-        if let Err(error) = self
-            .http
-            .add_member_role(
-                self.plan.guild_id,
-                self.plan.user_id,
-                role_id,
-                Some(RULE_REASON),
-            )
-            .await
-        {
-            log_discord(&error, "add role");
+        let plan = self.plan;
+        let granted = grant_now(
+            self.http,
+            self.pool,
+            plan.me,
+            rule_ref(plan.guild_id, plan.me.slot, ACTION_RULE),
+            Give {
+                user: plan.user_id,
+                role: RoleId::new(as_u64(role)),
+                held: Some(&plan.member_roles),
+                reason: None,
+            },
+        )
+        .await;
+        if let Err(error) = granted {
+            log_role_error(&error, "add role");
         }
     }
 
@@ -142,117 +210,34 @@ impl Runner<'_> {
         if !self.has_role(role) || !self.budget.take("remove role") {
             return;
         }
-        let role_id = RoleId::new(as_u64(role));
-        if let Err(error) = self
-            .http
-            .remove_member_role(
-                self.plan.guild_id,
-                self.plan.user_id,
-                role_id,
-                Some(RULE_REASON),
-            )
-            .await
-        {
-            log_discord(&error, "remove role");
+        let plan = self.plan;
+        let stripped = strip_now(
+            self.http,
+            self.pool,
+            rule_ref(plan.guild_id, plan.me.slot, ACTION_RULE),
+            plan.user_id,
+            RoleId::new(as_u64(role)),
+        )
+        .await;
+        if let Err(error) = stripped {
+            log_role_error(&error, "remove role");
         }
     }
 
     async fn unique_role(&mut self, role: i64) {
-        let (channel, user) = (self.channel(), self.user());
-        let previous =
-            match holders::swap_unique(self.pool, channel, role, user).await {
-                Ok(previous) => previous,
-                Err(error) => {
-                    tracing::warn!(?error, "counting unique role swap failed");
-                    return;
-                },
-            };
-        let has = self.has_role(role);
-        if previous.is_empty() && has {
+        if !self.budget.take("unique role") {
             return;
         }
-        let role_id = RoleId::new(as_u64(role));
-        for holder in previous {
-            if !self.budget.take("unique role removal") {
-                log_db(
-                    holders::restore_holder(self.pool, channel, role, holder).await,
-                    "restore holder",
-                );
-                continue;
-            }
-            let removed = self
-                .http
-                .remove_member_role(
-                    self.plan.guild_id,
-                    UserId::new(as_u64(holder)),
-                    role_id,
-                    Some(RULE_REASON),
-                )
-                .await;
-            if let Err(error) = removed {
-                log_discord(&error, "unique role removal");
-                if !gone(&error) {
-                    log_db(
-                        holders::restore_holder(self.pool, channel, role, holder)
-                            .await,
-                        "restore holder",
-                    );
-                }
-            }
-        }
-        if has {
-            return;
-        }
-        if !self.budget.take("unique role add") {
-            log_db(
-                holders::remove_holder(self.pool, channel, role, user).await,
-                "drop holder",
-            );
-            return;
-        }
-        let added = self
-            .http
-            .add_member_role(
-                self.plan.guild_id,
-                self.plan.user_id,
-                role_id,
-                Some(RULE_REASON),
+        log_db(
+            settings::set_unique_holder(
+                self.pool,
+                self.channel(),
+                role,
+                self.user(),
             )
-            .await;
-        match added {
-            Ok(()) => self.heal(role, role_id).await,
-            Err(error) => {
-                log_discord(&error, "unique role add");
-                if !gone(&error) {
-                    log_db(
-                        holders::remove_holder(self.pool, channel, role, user).await,
-                        "drop holder",
-                    );
-                }
-            },
-        }
-    }
-
-    async fn heal(&self, role: i64, role_id: RoleId) {
-        match holders::is_holder(self.pool, self.channel(), role, self.user()).await
-        {
-            Ok(true) => {},
-            Ok(false) => {
-                if let Err(error) = self
-                    .http
-                    .remove_member_role(
-                        self.plan.guild_id,
-                        self.plan.user_id,
-                        role_id,
-                        Some(RULE_REASON),
-                    )
-                    .await
-                {
-                    log_discord(&error, "unique role heal");
-                }
-            },
-            Err(error) => tracing::warn!(?error, "counting holder check failed"),
-        }
+            .await,
+            "unique role",
+        );
     }
 
     async fn pin(&mut self) {
@@ -318,7 +303,7 @@ impl Runner<'_> {
             self.http,
             self.plan.guild_id,
             self.plan.channel_id.expect_channel(),
-            self.plan.bot_user,
+            self.plan.me.user_id,
             RULE_REASON,
         )
         .await;
@@ -373,33 +358,6 @@ impl Runner<'_> {
         {
             log_discord(&error, "set count notice");
         }
-    }
-
-    async fn timeout(&self, role: FailRole) {
-        let role_id = RoleId::new(as_u64(role.role_id));
-        if let Err(error) = self
-            .http
-            .add_member_role(
-                self.plan.guild_id,
-                self.plan.user_id,
-                role_id,
-                Some("Too many ruined counts"),
-            )
-            .await
-        {
-            log_discord(&error, "timeout role");
-            return;
-        }
-        let payload = FailRolePayload {
-            guild_id: self.plan.guild_id.get(),
-            user_id: self.plan.user_id.get(),
-            role_id: role_id.get(),
-        };
-        let run_at = after_now(SignedDuration::from_secs(i64::from(role.secs)));
-        log_db(
-            tasks::schedule(self.pool, self.app, payload, run_at).await,
-            "timeout role expiry",
-        );
     }
 
     async fn notify(&self) -> Result<()> {
@@ -473,9 +431,10 @@ pub(crate) async fn run(
     state: Arc<CountingState>,
     http: Arc<Http>,
     pool: PgPool,
-    app: i64,
+    caps: Arc<Capabilities>,
     plan: Plan,
 ) {
+    let app = plan.me.application_i64();
     let mut runner = Runner {
         state: &state,
         http: &http,
@@ -500,9 +459,31 @@ pub(crate) async fn run(
         }
     }
     if let Some(role) = plan.timeout {
-        runner.timeout(role).await;
+        give_fail_role(
+            &http,
+            &pool,
+            plan.me,
+            plan.guild_id,
+            plan.user_id,
+            &plan.member_roles,
+            role,
+        )
+        .await;
     }
     log_db(runner.notify().await, "notifications");
+    if plan.counted {
+        log_db(
+            stats::notify_counts(
+                &pool,
+                &caps,
+                plan.me.slot,
+                plan.guild_id,
+                plan.user_id,
+            )
+            .await,
+            "count stat",
+        );
+    }
 
     let guild = plan.guild_id.get();
     let channel = plan.channel_id.get();

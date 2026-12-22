@@ -4,12 +4,12 @@ mod command;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use contracts::BoardProvider;
 use serenity::all::FullEvent;
 use tracing::debug;
-use zayden_app::tasks::Task;
-use zayden_core::ctx::TaskCtx;
 use zayden_core::error::HandlerError;
 use zayden_core::{
+    CapabilityBuilder,
     EventCtx,
     EventKind,
     Module,
@@ -21,7 +21,7 @@ use zayden_core::{
 };
 
 use crate::worker::api_from_config;
-use crate::{DeadlockApi, tasks};
+use crate::{DeadlockApi, DeadlockBoards};
 
 pub struct DeadlockModule {
     api: Arc<DeadlockApi>,
@@ -37,6 +37,11 @@ impl DeadlockModule {
 impl Module for DeadlockModule {
     fn id(&self) -> &'static str {
         "deadlock"
+    }
+
+    fn provide(&self, caps: &mut CapabilityBuilder) {
+        let boards = DeadlockBoards::new(Arc::clone(&self.api));
+        caps.offer::<dyn BoardProvider>("deadlock", Arc::new(boards));
     }
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
@@ -70,17 +75,5 @@ impl Module for DeadlockModule {
         }
 
         Ok(())
-    }
-
-    fn task_kinds(&self) -> &'static [&'static str] {
-        &[tasks::LEADERBOARD]
-    }
-
-    async fn run_task(
-        &self,
-        cx: &TaskCtx<'_>,
-        task: &Task,
-    ) -> Result<(), HandlerError> {
-        tasks::run(&cx.ctx.http, &cx.app.db, task).await.map_err(HandlerError::new)
     }
 }

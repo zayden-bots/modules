@@ -1,7 +1,6 @@
 use deadlock_api::rank::Badge;
 
 pub const STREAK_MILESTONES: [i32; 3] = [3, 5, 10];
-pub const LEADERBOARD_LIMIT: usize = 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RankChange {
@@ -68,12 +67,11 @@ fn ranked(entry: &LeaderboardEntry) -> Option<Badge> {
     entry.badge.filter(|badge| badge.is_ranked())
 }
 
-pub fn order_leaderboard(entries: &mut Vec<LeaderboardEntry>) {
+pub fn order_leaderboard(entries: &mut [LeaderboardEntry]) {
     entries.sort_by(|a, b| {
         ranked(b)
             .cmp(&ranked(a))
             .then_with(|| b.streak.cmp(&a.streak))
             .then_with(|| a.discord_id.cmp(&b.discord_id))
     });
-    entries.truncate(LEADERBOARD_LIMIT);
 }

@@ -110,6 +110,7 @@ async fn coin_board(
         board,
         place: Place::Server(guild),
         period: BoardPeriod::All,
+        start: None,
         page: 1,
     };
     let page = GamblingBoards.page(pool, &q).await?;

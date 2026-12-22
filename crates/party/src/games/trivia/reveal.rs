@@ -13,6 +13,7 @@ use zayden_app::entitlement::Tier;
 use zayden_app::state::AppState;
 use zayden_app::tasks::Task;
 use zayden_core::{
+    Capabilities,
     ComponentCtx,
     StaffLevel,
     TaskCtx,
@@ -36,20 +37,12 @@ use crate::state::PartyState;
 use crate::tasks::{self, TriviaClose};
 use crate::trivia::grade::{self, PendingGroup};
 use crate::trivia::judge::{AnswerJudge, JudgeQuestion, ModelJudge};
-use crate::trivia::{Grader, Response, Round, Verdict, roles, store};
+use crate::trivia::{Grader, Response, Round, Verdict, store};
 
-async fn sync_tiers(
-    http: &Http,
-    pool: &PgPool,
-    round: &Round,
-    users: impl IntoIterator<Item = i64>,
-) {
-    for user in users {
-        if let Err(error) =
-            roles::sync_tier(http, pool, round.guild_id, round.slot, user).await
-        {
-            tracing::warn!(?error, user_id = user, "trivia tier sync failed");
-        }
+/// A failure is only logged; the hourly sweep counts the round later.
+async fn score(pool: &PgPool, caps: &Capabilities, round_id: i64) {
+    if let Err(error) = store::score_round(pool, caps, round_id).await {
+        tracing::warn!(?error, round_id, "trivia scoring failed");
     }
 }
 
@@ -140,6 +133,7 @@ pub(crate) async fn reveal_round(
     state: &PartyState,
     http: &Http,
     app: &AppState,
+    caps: &Capabilities,
     round: &Round,
 ) -> Result<bool> {
     let pool = &app.db;
@@ -159,12 +153,7 @@ pub(crate) async fn reveal_round(
     }
 
     let answers = store::answers(pool, round.id).await?;
-    let winners: Vec<i64> = answers
-        .iter()
-        .filter(|answer| answer.verdict == Verdict::Correct)
-        .map(|answer| answer.user_id)
-        .collect();
-    sync_tiers(http, pool, round, winners).await;
+    score(pool, caps, round.id).await;
     review::announce_winners(state, http, round, &answers).await;
     Ok(true)
 }
@@ -189,7 +178,7 @@ pub(crate) async fn reveal_button(
         .create_response(&cx.ctx.http, CreateInteractionResponse::Acknowledge)
         .await?;
 
-    if reveal_round(state, &cx.ctx.http, &cx.app, &round).await? {
+    if reveal_round(state, &cx.ctx.http, &cx.app, &cx.caps, &round).await? {
         tasks::cancel_trivia(pool, cx.me.application_i64(), round.id).await?;
     }
 
@@ -223,7 +212,7 @@ pub(crate) async fn run_task(
         .await;
     }
 
-    reveal_round(state, &cx.ctx.http, &cx.app, &round).await?;
+    reveal_round(state, &cx.ctx.http, &cx.app, &cx.caps, &round).await?;
 
     let round = reload(pool, close.round_id).await?;
     let Some(message_id) = round.message_id else {
@@ -329,12 +318,12 @@ pub(crate) async fn mark(
         })
         .collect();
 
-    let (changed, newly) =
+    let (changed, _) =
         store::set_verdicts(pool, round.id, Grader::Staff, &group).await?;
     let (shown_correct, already) = if changed > 0 {
         state.verdicts.remember(round.key(), normalized, correct);
         if round.revealed_at.is_some() {
-            sync_tiers(&cx.ctx.http, pool, &round, newly).await;
+            score(pool, &cx.caps, round.id).await;
         }
 
         if round.revealed_at.is_some()

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE board_posts\n             SET message_id = $2, content_hash = $3, refreshed_at = now()\n             WHERE id = $1 AND message_id IS NOT DISTINCT FROM $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "587095e7dbcfceab7e53e3408bdfdc4c7da9a00b6d0169ca287d2b7ce3d1e364"
+}

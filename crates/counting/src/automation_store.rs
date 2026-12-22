@@ -17,14 +17,13 @@ use crate::automation::{
     Trigger,
 };
 use crate::error::{CountingError, Result};
-use crate::holders;
+use crate::settings;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Automation {
     pub rules: Vec<Rule>,
     pub notifications: Vec<Notification>,
     pub liveboard: bool,
-    pub position_roles: bool,
 }
 
 struct RuleRow {
@@ -98,12 +97,6 @@ async fn load(pool: &PgPool, channel_id: i64) -> Result<Automation> {
     )
     .fetch_one(pool)
     .await?;
-    let position_roles = sqlx::query_scalar!(
-        r#"SELECT EXISTS(SELECT 1 FROM counting_position_roles WHERE channel_id = $1) AS "exists!""#,
-        channel_id
-    )
-    .fetch_one(pool)
-    .await?;
     Ok(Automation {
         rules: rules.into_iter().filter_map(RuleRow::into_rule).collect(),
         notifications: notifications
@@ -111,7 +104,6 @@ async fn load(pool: &PgPool, channel_id: i64) -> Result<Automation> {
             .filter_map(NotificationRow::into_notification)
             .collect(),
         liveboard,
-        position_roles,
     })
 }
 
@@ -247,7 +239,7 @@ pub async fn remove_rule(
     if removed.action_kind == "unique_role"
         && let Some(role_id) = removed.role_id
     {
-        holders::release_if_unused(&mut tx, channel_id, role_id).await?;
+        settings::release_if_unused(&mut tx, channel_id, role_id).await?;
     }
     tx.commit().await?;
     Ok(true)
@@ -365,18 +357,10 @@ pub async fn delete_fired_at(pool: &PgPool, ids: &[i64]) -> Result<Vec<i64>> {
     Ok(deleted)
 }
 
-pub const POSITION_ROLE_CAP: i64 = 5;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Liveboard {
     pub target_channel_id: i64,
     pub message_id: Option<i64>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PositionRole {
-    pub role_id: i64,
-    pub top_n: i16,
 }
 
 pub async fn liveboard(pool: &PgPool, channel_id: i64) -> Result<Option<Liveboard>> {
@@ -465,91 +449,4 @@ pub async fn delete_liveboard(
     .fetch_optional(pool)
     .await?;
     Ok(old)
-}
-
-pub async fn add_position_role(
-    pool: &PgPool,
-    guild_id: i64,
-    channel_id: i64,
-    role_id: i64,
-    top_n: i16,
-) -> Result<()> {
-    let mut tx = pool.begin().await?;
-    sqlx::query_scalar!(
-        "SELECT channel_id FROM counting_channels
-        WHERE channel_id = $1 AND guild_id = $2 AND enabled FOR UPDATE",
-        channel_id,
-        guild_id
-    )
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(CountingError::NotCountingChannel)?;
-    let others = sqlx::query_scalar!(
-        r#"SELECT COUNT(*) AS "count!" FROM counting_position_roles
-        WHERE channel_id = $1 AND role_id <> $2"#,
-        channel_id,
-        role_id
-    )
-    .fetch_one(&mut *tx)
-    .await?;
-    if others >= POSITION_ROLE_CAP {
-        return Err(CountingError::PositionRoleLimit);
-    }
-    sqlx::query!(
-        "INSERT INTO counting_position_roles (channel_id, role_id, top_n)
-        VALUES ($1, $2, $3)
-        ON CONFLICT (channel_id, role_id) DO UPDATE SET top_n = EXCLUDED.top_n",
-        channel_id,
-        role_id,
-        top_n
-    )
-    .execute(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(())
-}
-
-pub async fn remove_position_role(
-    pool: &PgPool,
-    guild_id: i64,
-    channel_id: i64,
-    role_id: i64,
-) -> Result<bool> {
-    let mut tx = pool.begin().await?;
-    let removed = sqlx::query_scalar!(
-        "DELETE FROM counting_position_roles p USING counting_channels c
-        WHERE p.channel_id = $2 AND p.role_id = $3
-            AND c.channel_id = p.channel_id AND c.guild_id = $1
-        RETURNING p.role_id",
-        guild_id,
-        channel_id,
-        role_id
-    )
-    .fetch_optional(&mut *tx)
-    .await?;
-    if removed.is_none() {
-        return Ok(false);
-    }
-    holders::release_if_unused(&mut tx, channel_id, role_id).await?;
-    tx.commit().await?;
-    Ok(true)
-}
-
-pub async fn list_position_roles(
-    pool: &PgPool,
-    guild_id: i64,
-    channel_id: i64,
-) -> Result<Vec<PositionRole>> {
-    let rows = sqlx::query_as!(
-        PositionRole,
-        "SELECT p.role_id, p.top_n FROM counting_position_roles p
-        JOIN counting_channels c ON c.channel_id = p.channel_id
-        WHERE p.channel_id = $2 AND c.guild_id = $1
-        ORDER BY p.role_id",
-        guild_id,
-        channel_id
-    )
-    .fetch_all(pool)
-    .await?;
-    Ok(rows)
 }

@@ -14,12 +14,7 @@ use serenity::all::{
     UserId,
 };
 use sqlx::PgPool;
-use zayden_core::{
-    can_manage_roles,
-    is_grantable,
-    required_option,
-    role_below_member,
-};
+use zayden_core::{check_assignable, required_option};
 
 use super::ReactionRoleCommand;
 use crate::{ReactionRole, ReactionRoleError, Result};
@@ -37,22 +32,7 @@ impl ReactionRoleCommand {
         let guild_id = invoker.guild_id;
         let role: &Role = required_option(&mut options, "role")?;
 
-        if !can_manage_roles(invoker.permissions) {
-            return Err(ReactionRoleError::MissingManageRoles);
-        }
-
-        if !is_grantable(role) {
-            return Err(ReactionRoleError::UnsafeRole);
-        }
-
-        if !role_below_member(http, guild_id, invoker, role).await? {
-            return Err(ReactionRoleError::RoleAboveYou);
-        }
-
-        let bot = guild_id.member(http, bot_id).await?;
-        if !role_below_member(http, guild_id, &bot, role).await? {
-            return Err(ReactionRoleError::RoleAboveBot);
-        }
+        check_assignable(http, guild_id, bot_id, invoker, role.id).await?;
 
         let message_id = match options.remove("message_id") {
             Some(ResolvedValue::String(id)) => {

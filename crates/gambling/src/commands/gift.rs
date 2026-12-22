@@ -20,6 +20,7 @@ use zayden_app::applications::Slot;
 use zayden_core::{FormatNum, RuntimeState, as_i64};
 
 use crate::events::{Dispatch, Event, SendEvent};
+use crate::transfer::reserve;
 use crate::{
     Coins,
     GamblingError,
@@ -73,8 +74,11 @@ impl GiftManager {
         sender: UserId,
         recipient: UserId,
         amount: i64,
-    ) -> sqlx::Result<bool> {
+    ) -> Result<bool> {
         let mut tx = pool.begin().await?;
+
+        let now = jiff::Timestamp::now();
+        reserve(&mut tx, slot, sender, recipient, amount, now).await?;
 
         let claim = sqlx::query!(
             "INSERT INTO gambling (slot, user_id, gift)
@@ -200,12 +204,15 @@ impl Commands {
         let Some(option) = options.first() else {
             return Err(GamblingError::InvalidAmount);
         };
-        let ResolvedValue::User(recipient, _) = option.value else {
+        let ResolvedValue::User(recipient, member) = option.value else {
             return Err(GamblingError::InvalidAmount);
         };
 
         if recipient == &interaction.user {
             return Err(GamblingError::SelfGift);
+        }
+        if member.is_none() {
+            return Err(GamblingError::NotInServer);
         }
 
         let mut user_row = GiftManager::sender(pool, slot, interaction.user.id)

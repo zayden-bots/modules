@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE counting_user_stats SET correct = correct + 1\n        WHERE channel_id = 10 AND user_id = 7",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "063a8b5bb78b69ffabf5ed5cf1825ca45c59c8a49c04e556265a4b695a2eb8ce"
+}

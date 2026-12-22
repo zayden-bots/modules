@@ -1,6 +1,7 @@
 pub mod analysis;
 pub mod announce;
 pub mod autocomplete;
+pub mod board;
 pub mod briefing;
 pub mod client;
 pub mod commands;
@@ -23,9 +24,9 @@ pub mod report_fetch;
 pub mod squad;
 pub mod squad_deliver;
 pub mod summary;
-pub mod tasks;
 mod worker;
 
+pub use board::DeadlockBoards;
 pub use client::DeadlockApi;
 pub use discord::DeadlockModule;
 pub use error::{DeadlockError, ProxyError, Result};

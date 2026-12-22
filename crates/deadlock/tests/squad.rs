@@ -1,5 +1,4 @@
 use deadlock::squad::{
-    LEADERBOARD_LIMIT,
     LeaderboardEntry,
     RankChange,
     next_announcement,
@@ -115,15 +114,4 @@ fn unranked_and_unseen_players_sort_last() {
     order_leaderboard(&mut entries);
 
     assert_eq!(ids(&entries), [3, 1, 2]);
-}
-
-#[test]
-fn the_leaderboard_is_cut_to_its_limit() {
-    let mut entries: Vec<LeaderboardEntry> =
-        (0..30).map(|id| entry(id, Some(badge!(3, 1)), 0)).collect();
-
-    order_leaderboard(&mut entries);
-
-    assert_eq!(entries.len(), LEADERBOARD_LIMIT);
-    assert_eq!(entries.first().map(|entry| entry.discord_id), Some(0));
 }

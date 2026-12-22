@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, board AS payout, channel_id FROM board_posts\n         WHERE guild_id = $1 AND slot = $2 AND kind = $3\n         ORDER BY board, period",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "board_posts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "payout",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "board_posts",
+            "name": "board"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "channel_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "board_posts",
+            "name": "channel_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "2348817a81efcf3c7cf2eccdfc8b04acea0c693382fd2f59c66d0d5df08f30e7"
+}

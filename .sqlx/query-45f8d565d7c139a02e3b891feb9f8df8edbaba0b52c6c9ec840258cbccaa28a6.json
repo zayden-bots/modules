@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pg_sleep(0.2)::text AS \"slept\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "slept",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "45f8d565d7c139a02e3b891feb9f8df8edbaba0b52c6c9ec840258cbccaa28a6"
+}

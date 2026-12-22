@@ -38,29 +38,44 @@ impl Label {
     }
 }
 
-pub(crate) struct Names {
+pub struct Names {
     cache: Cache<NameKey, Arc<str>>,
 }
 
+impl Default for Names {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Names {
-    pub(crate) fn new() -> Self {
+    #[must_use]
+    pub fn new() -> Self {
         Self {
             cache: Cache::builder().max_capacity(CAPACITY).time_to_live(TTL).build(),
         }
     }
 
     /// One text per entry, in order; names missing from the cache are fetched.
-    pub(crate) async fn resolve(
+    pub async fn resolve(
         &self,
         http: &Http,
         place: Place,
         entries: &[Entry],
     ) -> Vec<Arc<str>> {
-        join_all(entries.iter().map(async |entry| {
-            match Label::of(place, entry.subject) {
-                Label::Mention(mention) => mention,
-                Label::Name(key) => self.cache.get_with(key, fetch(http, key)).await,
-            }
+        let subjects = entries.iter().map(|entry| entry.subject);
+        self.label(http, place, subjects).await
+    }
+
+    pub async fn label(
+        &self,
+        http: &Http,
+        place: Place,
+        subjects: impl Iterator<Item = Subject> + Send,
+    ) -> Vec<Arc<str>> {
+        join_all(subjects.map(async |subject| match Label::of(place, subject) {
+            Label::Mention(mention) => mention,
+            Label::Name(key) => self.cache.get_with(key, fetch(http, key)).await,
         }))
         .await
     }

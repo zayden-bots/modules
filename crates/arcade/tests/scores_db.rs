@@ -1,118 +1,161 @@
-use arcade::Game;
-use arcade::scores::{self, ScoreRow};
-use sqlx::PgPool;
+mod caps;
+
+use std::sync::{Arc, Mutex, PoisonError};
+
+use arcade::{Game, scores};
+use async_trait::async_trait;
+use contracts::{ContractError, StatChange, StatListener};
+use serenity::all::{GuildId, UserId};
+use sqlx::{PgConnection, PgPool};
 use zayden_app::applications::Slot;
+use zayden_core::{Capabilities, CapabilityBuilder};
 
-#[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn award_sums_score_and_keeps_best(pool: PgPool) {
-    scores::award(&pool, Slot::Zayden, 1, 10, Game::Hangman, 3).await.unwrap();
-    scores::award(&pool, Slot::Zayden, 1, 10, Game::Hangman, 2).await.unwrap();
-    scores::award(&pool, Slot::Zayden, 1, 10, Game::Hangman, 0).await.unwrap();
+const GUILD: GuildId = GuildId::new(1);
+const USER: UserId = UserId::new(10);
 
-    let page =
-        scores::page(&pool, Slot::Zayden, Game::Hangman, Some(1), 1).await.unwrap();
-    assert_eq!(page.rows, [ScoreRow { user_id: 10, score: 6, best: 3 }]);
-    assert!(!page.has_next);
+#[derive(Default)]
+struct Spy {
+    seen: Mutex<Vec<StatChange>>,
 }
 
-#[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn pagination(pool: PgPool) {
-    for user in 1..=25 {
-        scores::award(&pool, Slot::Zayden, 1, user, Game::Pie, 1).await.unwrap();
+impl Spy {
+    fn seen(&self) -> Vec<(String, i64)> {
+        self.seen
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .map(|change| (change.stat.clone(), change.value))
+            .collect()
     }
-    let first =
-        scores::page(&pool, Slot::Zayden, Game::Pie, Some(1), 1).await.unwrap();
-    assert_eq!(first.rows.len(), 10);
-    assert!(first.has_next);
-    let last =
-        scores::page(&pool, Slot::Zayden, Game::Pie, Some(1), 3).await.unwrap();
-    assert_eq!(last.rows.len(), 5);
-    assert!(!last.has_next);
-    let beyond =
-        scores::page(&pool, Slot::Zayden, Game::Pie, Some(1), 4).await.unwrap();
-    assert_eq!(beyond.rows, []);
 }
 
-#[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn ordering_is_score_then_best_then_user(pool: PgPool) {
-    scores::award(&pool, Slot::Zayden, 1, 5, Game::Pie, 2).await.unwrap();
-    scores::award(&pool, Slot::Zayden, 1, 4, Game::Pie, 1).await.unwrap();
-    scores::award(&pool, Slot::Zayden, 1, 4, Game::Pie, 1).await.unwrap();
-    scores::award(&pool, Slot::Zayden, 1, 3, Game::Pie, 2).await.unwrap();
-    scores::award(&pool, Slot::Zayden, 1, 9, Game::Pie, 5).await.unwrap();
-
-    let page =
-        scores::page(&pool, Slot::Zayden, Game::Pie, Some(1), 1).await.unwrap();
-    let users: Vec<i64> = page.rows.iter().map(|row| row.user_id).collect();
-    assert_eq!(users, [9, 3, 5, 4]);
-}
-
-#[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn global_sums_across_guilds(pool: PgPool) {
-    scores::award(&pool, Slot::Zayden, 1, 10, Game::Scramble, 2).await.unwrap();
-    scores::award(&pool, Slot::Zayden, 2, 10, Game::Scramble, 3).await.unwrap();
-    scores::award(&pool, Slot::Zayden, 2, 11, Game::Scramble, 1).await.unwrap();
-    scores::award(&pool, Slot::Zayden, 2, 10, Game::Pie, 9).await.unwrap();
-
-    let global =
-        scores::page(&pool, Slot::Zayden, Game::Scramble, None, 1).await.unwrap();
-    assert_eq!(global.rows, [
-        ScoreRow { user_id: 10, score: 5, best: 3 },
-        ScoreRow { user_id: 11, score: 1, best: 1 },
-    ]);
-    let local =
-        scores::page(&pool, Slot::Zayden, Game::Scramble, Some(1), 1).await.unwrap();
-    assert_eq!(local.rows, [ScoreRow { user_id: 10, score: 2, best: 2 }]);
-}
-
-#[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn rank_and_unranked(pool: PgPool) {
-    for user in 1..=12 {
-        scores::award(
-            &pool,
-            Slot::Zayden,
-            1,
-            user,
-            Game::Hangman,
-            20 - i32::try_from(user).unwrap(),
-        )
-        .await
-        .unwrap();
+#[async_trait]
+impl StatListener for Spy {
+    async fn watches(&self, _slot: Slot, _guild: GuildId, _stat: &str) -> bool {
+        true
     }
-    assert_eq!(
-        scores::rank(&pool, Slot::Zayden, Game::Hangman, Some(1), 1).await.unwrap(),
-        Some(1)
-    );
-    assert_eq!(
-        scores::rank(&pool, Slot::Zayden, Game::Hangman, Some(1), 12).await.unwrap(),
-        Some(12)
-    );
-    assert_eq!(
-        scores::rank(&pool, Slot::Zayden, Game::Hangman, None, 11).await.unwrap(),
-        Some(11)
-    );
-    assert_eq!(
-        scores::rank(&pool, Slot::Zayden, Game::Hangman, Some(1), 99).await.unwrap(),
-        None
-    );
-    assert_eq!(
-        scores::rank(&pool, Slot::Zayden, Game::Pie, Some(1), 1).await.unwrap(),
-        None
-    );
+
+    async fn on_stat(
+        &self,
+        _conn: &mut PgConnection,
+        ev: &StatChange,
+    ) -> Result<(), ContractError> {
+        self.seen.lock().unwrap_or_else(PoisonError::into_inner).push(ev.clone());
+        Ok(())
+    }
+}
+
+/// Fails on a database error, which would poison the transaction without a
+/// savepoint.
+struct Failing;
+
+#[async_trait]
+impl StatListener for Failing {
+    async fn watches(&self, _slot: Slot, _guild: GuildId, _stat: &str) -> bool {
+        true
+    }
+
+    async fn on_stat(
+        &self,
+        conn: &mut PgConnection,
+        _ev: &StatChange,
+    ) -> Result<(), ContractError> {
+        sqlx::query_scalar!(r#"SELECT 1 / $1::int AS "n!""#, 0)
+            .fetch_one(conn)
+            .await?;
+        Ok(())
+    }
+}
+
+fn listening(pool: &PgPool, listener: Arc<dyn StatListener>) -> Capabilities {
+    let mut builder = CapabilityBuilder::new();
+    builder.offer::<dyn StatListener>("spy", listener);
+    builder.build(caps::app(pool))
+}
+
+async fn award(
+    pool: &PgPool,
+    caps: &Capabilities,
+    points: i32,
+) -> arcade::Result<()> {
+    scores::award(
+        pool,
+        caps,
+        Slot::Zayden,
+        GUILD.get().cast_signed(),
+        USER.get().cast_signed(),
+        Game::Hangman,
+        points,
+    )
+    .await
+}
+
+async fn score_row(pool: &PgPool) -> sqlx::Result<(i64, i32)> {
+    let row = sqlx::query!(
+        "SELECT score, best FROM arcade_scores
+        WHERE slot = 'zayden' AND guild_id = $1 AND user_id = $2 AND game = 'hangman'",
+        GUILD.get().cast_signed(),
+        USER.get().cast_signed()
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok((row.score, row.best))
+}
+
+/// The value in every period, as `(period, value)`.
+async fn stat(pool: &PgPool, key: &str) -> sqlx::Result<Vec<(String, i64)>> {
+    let rows = sqlx::query!(
+        "SELECT period, value FROM stat_values
+        WHERE stat = $1 AND slot = 'zayden' AND guild_id = $2 AND user_id = $3
+        ORDER BY period",
+        key,
+        GUILD.get().cast_signed(),
+        USER.get().cast_signed()
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|row| (row.period, row.value)).collect())
+}
+
+fn every_period(value: i64) -> [(String, i64); 3] {
+    ["all", "month", "week"].map(|period| (period.to_owned(), value))
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn scores_are_isolated_by_slot(pool: PgPool) {
-    scores::award(&pool, Slot::Zayden, 1, 10, Game::Pie, 3).await.unwrap();
-    scores::award(&pool, Slot::Maria, 1, 10, Game::Pie, 2).await.unwrap();
+async fn award_writes_both_tables(pool: PgPool) {
+    let caps = caps::caps(&pool);
+    for points in [3, 2, 0] {
+        award(&pool, &caps, points).await.unwrap();
+    }
 
-    let zayden =
-        scores::page(&pool, Slot::Zayden, Game::Pie, Some(1), 1).await.unwrap();
-    assert_eq!(zayden.rows, [ScoreRow { user_id: 10, score: 3, best: 3 }]);
-    let maria = scores::page(&pool, Slot::Maria, Game::Pie, None, 1).await.unwrap();
-    assert_eq!(maria.rows, [ScoreRow { user_id: 10, score: 2, best: 2 }]);
-    assert_eq!(
-        scores::rank(&pool, Slot::Maria, Game::Hangman, None, 10).await.unwrap(),
-        None
-    );
+    assert_eq!(score_row(&pool).await.unwrap(), (6, 3));
+    assert_eq!(stat(&pool, "arcade.hangman").await.unwrap(), every_period(6));
+    assert_eq!(stat(&pool, "arcade.hangman.best").await.unwrap(), every_period(3));
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_failing_listener_leaves_the_score(pool: PgPool) {
+    let caps = listening(&pool, Arc::new(Failing));
+    award(&pool, &caps, 3).await.unwrap();
+
+    assert_eq!(score_row(&pool).await.unwrap(), (3, 3));
+    assert_eq!(stat(&pool, "arcade.hangman").await.unwrap(), every_period(3));
+    assert_eq!(stat(&pool, "arcade.hangman.best").await.unwrap(), every_period(3));
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_watching_listener_sees_the_new_total(pool: PgPool) {
+    let spy = Arc::new(Spy::default());
+    let caps = listening(&pool, Arc::<Spy>::clone(&spy));
+    award(&pool, &caps, 3).await.unwrap();
+    award(&pool, &caps, 2).await.unwrap();
+
+    let expected = [
+        ("arcade.hangman", 3),
+        ("arcade.hangman.best", 3),
+        ("arcade.hangman", 5),
+        ("arcade.hangman.best", 3),
+    ]
+    .map(|(stat, value)| (stat.to_owned(), value));
+    assert_eq!(spy.seen(), expected);
 }

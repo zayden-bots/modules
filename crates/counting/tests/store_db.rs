@@ -27,7 +27,7 @@ use counting::store::{
     Verdict,
 };
 use counting::system::NumberSystem;
-use counting::{CountingError, automation_store, filter, holders};
+use counting::{CountingError, automation_store, filter};
 use serenity::all::UserId;
 use sqlx::{PgConnection, PgPool};
 use zayden_app::applications::Slot;
@@ -801,13 +801,13 @@ async fn users_board_orders_and_pages(pool: PgPool) -> TestResult {
 
     let scope = Scope { guild_id: 1, channel_id: None };
     let first =
-        leaderboard::page(&pool, Board::Users, scope, Period::All, 1).await?;
+        leaderboard::page(&pool, Board::Users, scope, Period::All, None, 1).await?;
     assert_eq!(first.rows.len(), 10);
     assert!(first.has_next);
     assert_eq!(first.rows.first(), Some(&Row { id: 3, value: 2, live: false }));
 
     let second =
-        leaderboard::page(&pool, Board::Users, scope, Period::All, 2).await?;
+        leaderboard::page(&pool, Board::Users, scope, Period::All, None, 2).await?;
     assert_eq!(second.rows.len(), 1);
     assert!(!second.has_next);
     Ok(())
@@ -822,7 +822,8 @@ async fn high_board_includes_live_run(pool: PgPool) -> TestResult {
     count(&pool, 10, 1, 103, 1).await?;
 
     let scope = Scope { guild_id: 1, channel_id: Some(10) };
-    let page = leaderboard::page(&pool, Board::High, scope, Period::All, 1).await?;
+    let page =
+        leaderboard::page(&pool, Board::High, scope, Period::All, None, 1).await?;
     assert_eq!(page.rows, vec![Row { id: 10, value: 2, live: false }, Row {
         id: 10,
         value: 1,
@@ -962,47 +963,90 @@ async fn pro_wrong_count_refills_before_saving(pool: PgPool) -> TestResult {
     Ok(())
 }
 
-#[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn unique_swaps_leave_one_holder(pool: PgPool) -> TestResult {
-    setup(&pool, 1, 10).await?;
-    assert_eq!(holders::swap_unique(&pool, 10, 5, 1).await?, Vec::<i64>::new());
-    assert_eq!(holders::swap_unique(&pool, 10, 5, 2).await?, vec![1]);
-    assert_eq!(holders::swap_unique(&pool, 10, 5, 2).await?, Vec::<i64>::new());
-    assert_eq!(holders::holders(&pool, 10, 5).await?, vec![2]);
-    assert!(holders::is_holder(&pool, 10, 5, 2).await?);
-    assert!(!holders::is_holder(&pool, 10, 5, 1).await?);
+/// Every counting grant as `(rule, role, holder)`, for guild 1 and the Zayden slot.
+async fn grants(pool: &PgPool) -> sqlx::Result<Vec<(String, i64, i64)>> {
+    let rows = sqlx::query!(
+        "SELECT rule, role_id, user_id FROM role_grants
+        WHERE guild_id = 1 AND slot = 'zayden' AND source = 'counting'
+        ORDER BY rule, user_id"
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|row| (row.rule, row.role_id, row.user_id)).collect())
+}
 
-    holders::restore_holder(&pool, 10, 5, 1).await?;
-    assert_eq!(holders::holders(&pool, 10, 5).await?, vec![1, 2]);
-    holders::remove_holder(&pool, 10, 5, 2).await?;
-    assert_eq!(holders::holders(&pool, 10, 5).await?, vec![1]);
-    holders::replace_holders(&pool, 10, 5, &[3, 4]).await?;
-    assert_eq!(holders::holders(&pool, 10, 5).await?, vec![3, 4]);
+fn unique(channel: i64, role: i64, user: i64) -> (String, i64, i64) {
+    (format!("unique:{channel}:{role}"), role, user)
+}
+
+async fn hold(pool: &PgPool, role: i64, user: i64) -> Result<(), CountingError> {
+    settings::set_unique_holder(pool, 10, role, user).await
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_second_counter_takes_the_unique_role_over(pool: PgPool) -> TestResult {
+    setup(&pool, 1, 10).await?;
+    settings::set_unique_role(&pool, 1, 10, UniqueRoleKind::LastCounter, Some(5))
+        .await?;
+    hold(&pool, 5, 1).await?;
+    assert_eq!(grants(&pool).await?, [unique(10, 5, 1)]);
+
+    hold(&pool, 5, 2).await?;
+    hold(&pool, 5, 2).await?;
+    assert_eq!(grants(&pool).await?, [unique(10, 5, 2)]);
     Ok(())
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn changing_a_unique_role_drops_old_holders(pool: PgPool) -> TestResult {
+async fn unique_roles_of_a_channel_keep_their_own_holders(
+    pool: PgPool,
+) -> TestResult {
     setup(&pool, 1, 10).await?;
-    let config = settings::set_unique_role(
+    settings::set_unique_role(&pool, 1, 10, UniqueRoleKind::LastCounter, Some(5))
+        .await?;
+    settings::set_unique_role(&pool, 1, 10, UniqueRoleKind::Ruiner, Some(6)).await?;
+    hold(&pool, 5, 1).await?;
+    hold(&pool, 6, 1).await?;
+    hold(&pool, 6, 2).await?;
+    assert_eq!(grants(&pool).await?, [unique(10, 5, 1), unique(10, 6, 2)]);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_unique_role_is_released_once_nothing_names_it(
+    pool: PgPool,
+) -> TestResult {
+    setup(&pool, 1, 10).await?;
+    let rule = automation_store::add_rule(
         &pool,
         1,
         10,
-        UniqueRoleKind::LastCounter,
-        Some(5),
+        &Trigger::At(5),
+        &Action::UniqueRole(5),
+        FREE_RULES,
     )
     .await?;
-    assert_eq!(config.last_counter_role_id, Some(5));
-    holders::swap_unique(&pool, 10, 5, 1).await?;
-    settings::set_unique_role(&pool, 1, 10, UniqueRoleKind::Ruiner, Some(5)).await?;
+    for kind in [UniqueRoleKind::LastCounter, UniqueRoleKind::Ruiner] {
+        settings::set_unique_role(&pool, 1, 10, kind, Some(5)).await?;
+    }
+    hold(&pool, 5, 1).await?;
+    let held = [unique(10, 5, 1)];
+
+    assert!(automation_store::remove_rule(&pool, 1, 10, rule).await?);
+    assert_eq!(grants(&pool).await?, held);
     settings::set_unique_role(&pool, 1, 10, UniqueRoleKind::LastCounter, Some(6))
         .await?;
-    assert_eq!(holders::holders(&pool, 10, 5).await?, vec![1]);
+    assert_eq!(grants(&pool).await?, held);
     let config =
         settings::set_unique_role(&pool, 1, 10, UniqueRoleKind::Ruiner, None)
             .await?;
     assert_eq!(config.ruiner_role_id, None);
-    assert_eq!(holders::holders(&pool, 10, 5).await?, Vec::<i64>::new());
+    assert_eq!(grants(&pool).await?, []);
+
+    // A count that was still being handled when the role was removed.
+    hold(&pool, 5, 2).await?;
+    assert_eq!(grants(&pool).await?, []);
+
     assert!(matches!(
         settings::set_unique_role(&pool, 2, 10, UniqueRoleKind::Ruiner, None).await,
         Err(CountingError::NotCountingChannel)
@@ -1078,23 +1122,22 @@ async fn rules_enforce_limits_and_clean_up(pool: PgPool) -> TestResult {
     assert_eq!(rules.first().map(|rule| &rule.trigger), Some(&Trigger::At(1)));
     assert_eq!(automation_store::list_rules(&pool, 2, 10).await?.len(), 0);
 
-    holders::swap_unique(&pool, 10, 5, 1).await?;
+    hold(&pool, 5, 1).await?;
     let [first, second, third] = ids.as_slice() else {
         return Err("expected three ids".into());
     };
     assert!(!automation_store::remove_rule(&pool, 2, 10, *first).await?);
     assert!(automation_store::remove_rule(&pool, 1, 10, *first).await?);
     assert!(automation_store::remove_rule(&pool, 1, 10, *second).await?);
-    assert_eq!(holders::holders(&pool, 10, 5).await?, vec![1]);
+    assert_eq!(grants(&pool).await?, [unique(10, 5, 1)]);
     assert!(automation_store::remove_rule(&pool, 1, 10, *third).await?);
-    assert_eq!(holders::holders(&pool, 10, 5).await?, Vec::<i64>::new());
+    assert_eq!(grants(&pool).await?, []);
     assert!(!automation_store::remove_rule(&pool, 1, 10, *third).await?);
 
     let cache = automation_store::AutomationCache::new();
     let loaded = cache.get(&pool, 10).await?;
     assert_eq!(loaded.rules.len(), 1);
     assert!(!loaded.liveboard);
-    assert!(!loaded.position_roles);
     Ok(())
 }
 
@@ -1263,36 +1306,6 @@ async fn liveboard_rejects_foreign_guild(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
     let result = automation_store::upsert_liveboard(&pool, 2, 10, 500).await;
     assert!(matches!(result, Err(CountingError::NotCountingChannel)));
-    Ok(())
-}
-
-#[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn position_roles_cap_at_five_and_allow_updates(pool: PgPool) -> TestResult {
-    setup(&pool, 1, 10).await?;
-    for role in 100..105 {
-        automation_store::add_position_role(&pool, 1, 10, role, 3).await?;
-    }
-    let sixth = automation_store::add_position_role(&pool, 1, 10, 105, 3).await;
-    assert!(matches!(sixth, Err(CountingError::PositionRoleLimit)));
-    automation_store::add_position_role(&pool, 1, 10, 100, 7).await?;
-    let roles = automation_store::list_position_roles(&pool, 1, 10).await?;
-    assert_eq!(roles.len(), 5);
-    assert_eq!(roles.first().map(|r| r.top_n), Some(7));
-    assert_eq!(automation_store::list_position_roles(&pool, 2, 10).await?.len(), 0);
-    let foreign = automation_store::add_position_role(&pool, 2, 10, 106, 3).await;
-    assert!(matches!(foreign, Err(CountingError::NotCountingChannel)));
-    Ok(())
-}
-
-#[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn removing_position_role_clears_its_holders(pool: PgPool) -> TestResult {
-    setup(&pool, 1, 10).await?;
-    automation_store::add_position_role(&pool, 1, 10, 100, 3).await?;
-    holders::replace_holders(&pool, 10, 100, &[7, 8]).await?;
-    assert!(!automation_store::remove_position_role(&pool, 2, 10, 100).await?);
-    assert!(automation_store::remove_position_role(&pool, 1, 10, 100).await?);
-    assert_eq!(holders::holders(&pool, 10, 100).await?, Vec::<i64>::new());
-    assert!(!automation_store::remove_position_role(&pool, 1, 10, 100).await?);
     Ok(())
 }
 

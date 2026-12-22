@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use contracts::ContractError;
 use zayden_core::error::{HandlerError, Respond};
 
 use crate::kind::PromptKind;
@@ -112,24 +113,10 @@ pub enum PartyError {
     InvalidAnswer,
     #[error("Reveal time must be between 10 seconds and 1 week.")]
     InvalidRevealSecs,
-    #[error("A server can have at most 10 trivia tiers.")]
-    TooManyTiers,
-    #[error("That role is already used by another tier.")]
-    TierRoleTaken,
     #[error(
         "Use either wrong choices (multiple choice) or extra accepted answers (open-ended), not both."
     )]
     OpenWithChoices,
-    #[error("That role can't be used.")]
-    InvalidRole,
-    #[error(
-        "Each trivia role must be different: tiers, weekly and monthly can't share a role."
-    )]
-    RoleOverlap,
-    #[error("You need Manage Roles to set trivia roles.")]
-    NeedsManageRoles,
-    #[error("That role is above your highest role.")]
-    RoleTooHigh,
     #[error(
         "Questions need 1–500 characters and an answer; use up to 3 wrong choices, or up to 10 accepted answers of 1–100 characters."
     )]
@@ -140,6 +127,8 @@ pub enum PartyError {
     CustomNeedsReview,
     #[error(transparent)]
     Ai(#[from] ai::Error),
+    #[error(transparent)]
+    Contract(#[from] ContractError),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -187,18 +176,13 @@ impl Respond for PartyError {
             | Self::NotStaff
             | Self::InvalidAnswer
             | Self::InvalidRevealSecs
-            | Self::TooManyTiers
-            | Self::TierRoleTaken
             | Self::OpenWithChoices
-            | Self::InvalidRole
-            | Self::RoleOverlap
-            | Self::NeedsManageRoles
-            | Self::RoleTooHigh
             | Self::InvalidQuestion
             | Self::CustomNeedsReview
             | Self::NotFound => Some(Cow::Owned(self.to_string())),
             Self::Database(_)
             | Self::Ai(_)
+            | Self::Contract(_)
             | Self::Discord(_)
             | Self::Json(_)
             | Self::Seed { .. }

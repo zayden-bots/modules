@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(SUM(s.correct), 0)::bigint AS \"value!\"\n            FROM counting_user_stats s\n            JOIN counting_channels c ON c.channel_id = s.channel_id\n            WHERE s.guild_id = $1 AND c.slot = $2 AND s.user_id = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5d4380d11dd56b5cc6e71fa2760aaad03a79df334e2c123b3f73c8a2205695ab"
+}

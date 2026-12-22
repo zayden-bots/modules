@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use contracts::BoardProvider;
+use contracts::{BoardProvider, StatSource};
 use serenity::all::{CreateCommand, FullEvent, GuildId, Message, RoleId, UserId};
 use zayden_app::tasks::Task;
 use zayden_core::{
@@ -19,12 +19,15 @@ use zayden_core::{
     Screen,
     TaskCtx,
     as_i64,
+    strip_now,
 };
 
 use crate::board::CountingBoards;
 use crate::commands::{self, Command};
+use crate::effects::{self, FAIL_RULE};
 use crate::error::Result;
 use crate::state::CountingState;
+use crate::stats::CountingStats;
 use crate::tasks::{self, FAIL_ROLE_EXPIRE, FailRolePayload, SYNC, TOPIC};
 use crate::{events, screen, settings, sync, topic};
 
@@ -45,6 +48,22 @@ impl Default for CountingModule {
     }
 }
 
+/// Failures are only logged: the platform finishes interrupted removals itself.
+async fn expire_fail_role(cx: &TaskCtx<'_>, payload: FailRolePayload) {
+    let guild = GuildId::new(payload.guild_id);
+    let stripped = strip_now(
+        &cx.ctx.http,
+        &cx.app.db,
+        effects::rule_ref(guild, cx.me.slot, FAIL_RULE),
+        UserId::new(payload.user_id),
+        RoleId::new(payload.role_id),
+    )
+    .await;
+    if let Err(error) = stripped {
+        effects::log_role_error(&error, "fail role expiry");
+    }
+}
+
 async fn run_task(
     state: &CountingState,
     cx: &TaskCtx<'_>,
@@ -54,29 +73,8 @@ async fn run_task(
         SYNC => sync::run(state, cx, &task.key, task.payload()?).await,
         TOPIC => topic::run(state, cx, &task.key, task.payload()?).await,
         FAIL_ROLE_EXPIRE => {
-            let payload: FailRolePayload = task.payload()?;
-            let removed = cx
-                .ctx
-                .http
-                .remove_member_role(
-                    GuildId::new(payload.guild_id),
-                    UserId::new(payload.user_id),
-                    RoleId::new(payload.role_id),
-                    Some("Fail role expired"),
-                )
-                .await;
-            match removed {
-                Ok(()) => Ok(()),
-                Err(serenity::Error::Http(error))
-                    if error.status_code().is_some_and(|status| {
-                        matches!(status.as_u16(), 403 | 404)
-                    }) =>
-                {
-                    tracing::debug!(?error, "counting fail role already gone");
-                    Ok(())
-                },
-                Err(error) => Err(error.into()),
-            }
+            expire_fail_role(cx, task.payload()?).await;
+            Ok(())
         },
         _ => Ok(()),
     }
@@ -103,6 +101,7 @@ impl Module for CountingModule {
             "counting",
             Arc::new(CountingBoards::new(Arc::clone(&self.state))),
         );
+        caps.offer::<dyn StatSource>("counting", Arc::new(CountingStats));
     }
 
     fn events(&self) -> &'static [EventKind] {

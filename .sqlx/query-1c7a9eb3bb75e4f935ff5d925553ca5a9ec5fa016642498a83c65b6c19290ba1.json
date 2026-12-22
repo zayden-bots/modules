@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rule, period_start AS \"start!: jiff_sqlx::Date\"\n           FROM period_claims WHERE rule LIKE 'fake.%'\n           ORDER BY rule, period_start",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rule",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "period_claims",
+            "name": "rule"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "start!: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "period_claims",
+            "name": "period_start"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "1c7a9eb3bb75e4f935ff5d925553ca5a9ec5fa016642498a83c65b6c19290ba1"
+}

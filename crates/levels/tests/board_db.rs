@@ -10,10 +10,12 @@ use contracts::{
     Entry,
     Place,
     ScopeKind,
+    StatRef,
+    StatSource,
     Subject,
     Unit,
 };
-use levels::{LevelsBoards, LevelsModule};
+use levels::{LevelsBoards, LevelsModule, LevelsStats};
 use serenity::all::{GenericChannelId, GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
@@ -28,7 +30,14 @@ fn board() -> Option<&'static BoardDef> {
 }
 
 const fn query(board: &'static BoardDef, place: Place, page: u32) -> BoardQuery {
-    BoardQuery { slot: Slot::Zayden, board, place, period: BoardPeriod::All, page }
+    BoardQuery {
+        slot: Slot::Zayden,
+        board,
+        place,
+        period: BoardPeriod::All,
+        start: None,
+        page,
+    }
 }
 
 fn entry(user: u64, level: i64, total_xp: i64, messages: i64) -> Entry {
@@ -36,6 +45,7 @@ fn entry(user: u64, level: i64, total_xp: i64, messages: i64) -> Entry {
         subject: Subject::User(UserId::new(user)),
         value: level,
         extra: vec![total_xp, messages],
+        text: None,
         live: false,
     }
 }
@@ -240,4 +250,76 @@ async fn channels_and_periods_are_not_supported(pool: PgPool) {
             Err(ContractError::UnsupportedQuery("levels.xp"))
         ));
     }
+}
+
+const fn level_of(slot: Slot, guild: GuildId) -> StatRef<'static> {
+    StatRef { slot, guild, stat: "levels.level" }
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn the_module_offers_the_level_stat(pool: PgPool) {
+    let mut builder = CapabilityBuilder::new();
+    LevelsModule::new().provide(&mut builder);
+    let caps = builder.build(app(&pool));
+
+    let sources = caps.offered::<dyn StatSource>();
+    let (module, source) = sources.first().unwrap();
+    assert_eq!(*module, "levels");
+    let described: Vec<_> =
+        source.stats().iter().map(|stat| (stat.key, stat.describe(5))).collect();
+    assert_eq!(described, [("levels.level", "Level 5".to_owned())]);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_level_is_read_per_guild_and_slot(pool: PgPool) {
+    let user = UserId::new(11);
+    for (slot, guild, level) in
+        [(Slot::Zayden, HOME, 2), (Slot::Zayden, AWAY, 4), (Slot::Maria, HOME, 7)]
+    {
+        seed_guild_row(&pool, slot, guild, user, 0, level, 100).await.unwrap();
+    }
+    let mut conn = pool.acquire().await.unwrap();
+
+    for (of, level) in [
+        (level_of(Slot::Zayden, HOME), 2),
+        (level_of(Slot::Zayden, AWAY), 4),
+        (level_of(Slot::Maria, HOME), 7),
+        (level_of(Slot::Maria, AWAY), 0),
+        (StatRef { stat: "levels.xp", ..level_of(Slot::Zayden, HOME) }, 0),
+    ] {
+        let value = LevelsStats.value(&mut conn, of, user).await.unwrap();
+        assert_eq!(value, level, "{of:?}");
+    }
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn members_at_a_level_are_paged_by_id(pool: PgPool) {
+    for (user, level) in [(5, 3), (2, 3), (9, 8), (7, 2), (4, 4)] {
+        let user = UserId::new(user);
+        seed_guild_row(&pool, Slot::Zayden, HOME, user, 0, level, 100)
+            .await
+            .unwrap();
+    }
+    for (slot, guild) in [(Slot::Zayden, AWAY), (Slot::Maria, HOME)] {
+        seed_guild_row(&pool, slot, guild, UserId::new(3), 0, 9, 100).await.unwrap();
+    }
+    let mut conn = pool.acquire().await.unwrap();
+    let of = level_of(Slot::Zayden, HOME);
+    let members = |rows: &[(u64, i64)]| -> Vec<(UserId, i64)> {
+        rows.iter().map(|&(user, level)| (UserId::new(user), level)).collect()
+    };
+
+    let first = LevelsStats.at_least(&mut conn, of, 3, 0, 2).await.unwrap();
+    assert_eq!(first, members(&[(2, 3), (4, 4)]));
+    let second = LevelsStats.at_least(&mut conn, of, 3, 4, 2).await.unwrap();
+    assert_eq!(second, members(&[(5, 3), (9, 8)]));
+    let done = LevelsStats.at_least(&mut conn, of, 3, 9, 2).await.unwrap();
+    assert_eq!(done, []);
+
+    let maria = level_of(Slot::Maria, HOME);
+    let found = LevelsStats.at_least(&mut conn, maria, 3, 0, 10).await.unwrap();
+    assert_eq!(found, members(&[(3, 9)]));
+    let unknown = StatRef { stat: "levels.xp", ..of };
+    let found = LevelsStats.at_least(&mut conn, unknown, 0, 0, 10).await.unwrap();
+    assert_eq!(found, []);
 }

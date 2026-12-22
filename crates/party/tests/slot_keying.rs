@@ -1,12 +1,14 @@
+mod caps;
+
+use contracts::{BoardPeriod, BoardProvider, BoardQuery, Place, Subject};
 use jiff::Timestamp;
-use jiff::civil::date;
 use party::settings::{self, PartySettings};
-use party::trivia::config::{self, Tier};
-use party::trivia::roles::{self, StaleChampion};
-use party::trivia::{Period, Question, leaderboard, store};
-use party::{PromptKind, Trivia, TriviaSettings};
+use party::trivia::{Question, store};
+use party::{PARTY_BOARDS, PromptKind, Trivia};
+use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
+use zayden_core::as_u64;
 
 const GUILD: i64 = 1;
 const DEFAULT_APP: i64 = 100;
@@ -120,115 +122,12 @@ async fn qotd_selector_skips_guild_with_party_disabled(pool: PgPool) {
     assert_eq!(got.len(), 0);
 }
 
-async fn champion_fixture(pool: &PgPool) -> party::Result<()> {
-    roles::claim_champion(
-        pool,
-        GUILD,
-        Slot::Zayden,
-        Period::Week,
-        date(2025, 1, 6),
-        55,
-    )
-    .await?;
-    roles::set_champion(pool, GUILD, Slot::Zayden, Period::Week, Some(9), Some(55))
-        .await?;
-    Ok(())
-}
-
-#[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn champion_selectors_skip_non_serving_app(pool: PgPool) {
-    seed_defaults(&pool).await.unwrap();
-    seed_custom_serving(&pool).await.unwrap();
-    champion_fixture(&pool).await.unwrap();
-    let weekly =
-        TriviaSettings { weekly_role_id: Some(77), ..TriviaSettings::default() };
-    config::save(&pool, GUILD, Slot::Zayden, &weekly).await.unwrap();
-
-    let stale =
-        roles::stale_champions(&pool, Slot::Zayden, CUSTOM_APP).await.unwrap();
-    assert_eq!(stale, vec![StaleChampion {
-        guild_id: GUILD,
-        period: Period::Week,
-        user_id: 9,
-        role_id: 55,
-        current_role_id: Some(77),
-    }]);
-    assert_eq!(
-        roles::stale_champions(&pool, Slot::Zayden, DEFAULT_APP)
-            .await
-            .unwrap()
-            .len(),
-        0
-    );
-
-    let custom =
-        config::period_role_guilds(&pool, Slot::Zayden, CUSTOM_APP).await.unwrap();
-    assert_eq!(custom.len(), 1);
-    let default =
-        config::period_role_guilds(&pool, Slot::Zayden, DEFAULT_APP).await.unwrap();
-    assert_eq!(default.len(), 0);
-}
-
-#[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn champion_selectors_skip_guild_with_party_disabled(pool: PgPool) {
-    seed_defaults(&pool).await.unwrap();
-    champion_fixture(&pool).await.unwrap();
-    let weekly =
-        TriviaSettings { weekly_role_id: Some(77), ..TriviaSettings::default() };
-    config::save(&pool, GUILD, Slot::Zayden, &weekly).await.unwrap();
-    assert_eq!(
-        roles::stale_champions(&pool, Slot::Zayden, DEFAULT_APP)
-            .await
-            .unwrap()
-            .len(),
-        1
-    );
-    assert_eq!(
-        config::period_role_guilds(&pool, Slot::Zayden, DEFAULT_APP)
-            .await
-            .unwrap()
-            .len(),
-        1
-    );
-
-    disable_party(&pool, Slot::Zayden).await.unwrap();
-    assert_eq!(
-        roles::stale_champions(&pool, Slot::Zayden, DEFAULT_APP)
-            .await
-            .unwrap()
-            .len(),
-        0
-    );
-    assert_eq!(
-        config::period_role_guilds(&pool, Slot::Zayden, DEFAULT_APP)
-            .await
-            .unwrap()
-            .len(),
-        0
-    );
-}
-
-#[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn tiers_are_keyed_by_slot(pool: PgPool) {
-    seed_defaults(&pool).await.unwrap();
-    config::add_tier(&pool, GUILD, Slot::Zayden, Tier { points: 5, role_id: 100 })
-        .await
-        .unwrap();
-    config::add_tier(&pool, GUILD, Slot::Maria, Tier { points: 5, role_id: 100 })
-        .await
-        .unwrap();
-    assert_eq!(config::tiers(&pool, GUILD, Slot::Zayden).await.unwrap().len(), 1);
-    assert!(config::remove_tier(&pool, GUILD, Slot::Maria, 5).await.unwrap());
-    assert_eq!(config::tiers(&pool, GUILD, Slot::Zayden).await.unwrap().len(), 1);
-    assert_eq!(config::tiers(&pool, GUILD, Slot::Maria).await.unwrap().len(), 0);
-}
-
 async fn answered_round(
     pool: &PgPool,
     slot: Slot,
     app: i64,
     user: i64,
-) -> party::Result<()> {
+) -> party::Result<i64> {
     let session = store::create_session(pool, GUILD, slot, app, 3, 4, 30).await?;
     let question = Question {
         prompt_id: None,
@@ -253,27 +152,35 @@ async fn answered_round(
     )
     .execute(pool)
     .await?;
-    Ok(())
+    Ok(round.id)
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn leaderboard_isolates_slots(pool: PgPool) {
+async fn scores_are_isolated_by_slot(pool: PgPool) {
     seed_defaults(&pool).await.unwrap();
-    answered_round(&pool, Slot::Zayden, DEFAULT_APP, 10).await.unwrap();
-    answered_round(&pool, Slot::Maria, MARIA_APP, 11).await.unwrap();
+    let caps = caps::caps(&pool);
+    for (slot, app, user) in
+        [(Slot::Zayden, DEFAULT_APP, 10), (Slot::Maria, MARIA_APP, 11)]
+    {
+        let round = answered_round(&pool, slot, app, user).await.unwrap();
+        assert_eq!(store::score_round(&pool, &caps, round).await.unwrap(), 1);
+    }
 
-    let zayden =
-        leaderboard::page(&pool, GUILD, Slot::Zayden, None, None, 0).await.unwrap();
-    assert_eq!(zayden.entries.len(), 1);
-    assert_eq!(zayden.entries[0].user_id, 10);
-    let maria =
-        leaderboard::page(&pool, GUILD, Slot::Maria, None, None, 0).await.unwrap();
-    assert_eq!(maria.entries.len(), 1);
-    assert_eq!(maria.entries[0].user_id, 11);
-    assert_eq!(
-        leaderboard::points(&pool, GUILD, Slot::Zayden, 11).await.unwrap(),
-        0
-    );
+    let board = PARTY_BOARDS.boards().first().unwrap();
+    for (slot, user) in [(Slot::Zayden, 10), (Slot::Maria, 11)] {
+        let query = BoardQuery {
+            slot,
+            board,
+            place: Place::Server(GuildId::new(as_u64(GUILD))),
+            period: BoardPeriod::All,
+            start: None,
+            page: 1,
+        };
+        let page = PARTY_BOARDS.page(&pool, &query).await.unwrap();
+        let listed: Vec<_> =
+            page.entries.iter().map(|entry| entry.subject).collect();
+        assert_eq!(listed, [Subject::User(UserId::new(user))]);
+    }
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]

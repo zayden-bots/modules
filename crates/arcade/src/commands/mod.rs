@@ -144,6 +144,7 @@ async fn catch_pie(
     let guild = guild_id(cx.interaction.guild_id)?;
     scores::award(
         &cx.app.db,
+        &cx.caps,
         cx.me.slot,
         guild,
         as_i64(user.get()),

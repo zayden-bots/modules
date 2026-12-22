@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use contracts::BoardProvider;
+use contracts::{BoardProvider, StatSource};
 use serenity::all::{CreateCommand, CreateCommandOption};
 use zayden_app::tasks::Task;
 use zayden_core::{
@@ -28,10 +28,11 @@ use zayden_core::{
     Umbrella,
 };
 
-use crate::board::PartyBoards;
+use crate::board::{PARTY_BOARDS, PARTY_STATS};
 use crate::games::{self, Fragment, most_likely, trivia};
 use crate::rating::Rating;
 use crate::state::PartyState;
+use crate::trivia::score;
 use crate::{custom_id, qotd, seed, tasks};
 
 pub struct PartyModule {
@@ -65,7 +66,8 @@ impl Module for PartyModule {
     }
 
     fn provide(&self, caps: &mut CapabilityBuilder) {
-        caps.offer::<dyn BoardProvider>("party", Arc::new(PartyBoards));
+        caps.offer::<dyn BoardProvider>("party", Arc::new(PARTY_BOARDS));
+        caps.offer::<dyn StatSource>("party", Arc::new(PARTY_STATS));
     }
 
     fn task_kinds(&self) -> &'static [&'static str] {
@@ -84,6 +86,7 @@ impl Module for PartyModule {
             tasks::TRIVIA_CLOSE => {
                 trivia::reveal::run_task(&self.state, cx, task).await?;
             },
+            tasks::TRIVIA_SCORE => score::run_task(cx, task).await?,
             _ => {},
         }
         Ok(())
@@ -92,7 +95,7 @@ impl Module for PartyModule {
     fn entity_jobs(&self, me: Identity) -> Vec<CronResult> {
         vec![
             qotd::cron::cron_job(Arc::clone(&self.state), me),
-            crate::trivia::cron::cron_job(me),
+            score::cron_job(me),
             // Temporary: remove with backfill.rs in the next update.
             trivia::backfill::cron_job(Arc::clone(&self.state), me),
         ]

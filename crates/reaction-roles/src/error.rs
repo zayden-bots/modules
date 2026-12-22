@@ -1,77 +1,31 @@
 use std::borrow::Cow;
 
 use serenity::all::ReactionConversionError;
-use zayden_core::CoreError;
 use zayden_core::error::{HandlerError, Respond};
+use zayden_core::{CoreError, RoleError};
 
 pub type Result<T> = std::result::Result<T, ReactionRoleError>;
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum ReactionRoleError {
+    #[error("{}", CoreError::MissingGuildId)]
     MissingGuildId,
+    #[error("Reaction is missing user ID")]
     MissingUserId,
+    #[error("Invalid message ID: {0}")]
     InvalidMessageId(String),
+    #[error("{0} is already mapped on that message")]
     DuplicateMapping(String),
-    MissingManageRoles,
-    UnsafeRole,
-    RoleAboveYou,
-    RoleAboveBot,
+    #[error(transparent)]
+    Role(#[from] RoleError),
+    #[error("internal error: {0}")]
     Internal(String),
-    ReactionConversionError(ReactionConversionError),
-    Serenity(serenity::Error),
-    Sqlx(sqlx::Error),
-}
-
-impl std::fmt::Display for ReactionRoleError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::MissingGuildId => CoreError::MissingGuildId.fmt(f),
-            Self::MissingUserId => write!(f, "Reaction is missing user ID"),
-            Self::InvalidMessageId(id) => write!(f, "Invalid message ID: {id}"),
-            Self::DuplicateMapping(emoji) => {
-                write!(f, "{emoji} is already mapped on that message")
-            },
-            Self::MissingManageRoles => {
-                write!(f, "You need the Manage Roles permission to do that.")
-            },
-            Self::UnsafeRole => write!(
-                f,
-                "That role can't be used for reaction roles: it is managed, \
-                 is @everyone, or has elevated permissions."
-            ),
-            Self::RoleAboveYou => {
-                write!(f, "That role is not below your highest role.")
-            },
-            Self::RoleAboveBot => {
-                write!(f, "That role is not below my highest role.")
-            },
-            Self::ReactionConversionError(_) => {
-                write!(f, "Failed to convert emoji to reaction")
-            },
-            Self::Internal(msg) => write!(f, "internal error: {msg}"),
-            Self::Serenity(e) => write!(f, "serenity: {e:?}"),
-            Self::Sqlx(e) => write!(f, "sqlx: {e:?}"),
-        }
-    }
-}
-
-impl std::error::Error for ReactionRoleError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::ReactionConversionError(e) => Some(e),
-            Self::Serenity(e) => Some(e),
-            Self::Sqlx(e) => Some(e),
-            Self::MissingGuildId
-            | Self::MissingUserId
-            | Self::InvalidMessageId(_)
-            | Self::DuplicateMapping(_)
-            | Self::MissingManageRoles
-            | Self::UnsafeRole
-            | Self::RoleAboveYou
-            | Self::RoleAboveBot
-            | Self::Internal(_) => None,
-        }
-    }
+    #[error("Failed to convert emoji to reaction")]
+    ReactionConversionError(#[from] ReactionConversionError),
+    #[error("serenity: {0:?}")]
+    Serenity(#[from] serenity::Error),
+    #[error("sqlx: {0:?}")]
+    Sqlx(#[from] sqlx::Error),
 }
 
 impl Respond for ReactionRoleError {
@@ -81,33 +35,12 @@ impl Respond for ReactionRoleError {
             | Self::Serenity(_)
             | Self::Sqlx(_)
             | Self::Internal(_) => None,
+            Self::Role(error) => error.user_message(),
             Self::MissingGuildId
             | Self::MissingUserId
             | Self::InvalidMessageId(_)
-            | Self::DuplicateMapping(_)
-            | Self::MissingManageRoles
-            | Self::UnsafeRole
-            | Self::RoleAboveYou
-            | Self::RoleAboveBot => Some(Cow::Owned(self.to_string())),
+            | Self::DuplicateMapping(_) => Some(Cow::Owned(self.to_string())),
         }
-    }
-}
-
-impl From<ReactionConversionError> for ReactionRoleError {
-    fn from(err: ReactionConversionError) -> Self {
-        Self::ReactionConversionError(err)
-    }
-}
-
-impl From<serenity::Error> for ReactionRoleError {
-    fn from(value: serenity::Error) -> Self {
-        Self::Serenity(value)
-    }
-}
-
-impl From<sqlx::Error> for ReactionRoleError {
-    fn from(value: sqlx::Error) -> Self {
-        Self::Sqlx(value)
     }
 }
 

@@ -21,11 +21,9 @@ use zayden_core::{
     StaffLevel,
     as_i64,
     as_u64,
-    can_manage_roles,
+    check_assignable,
     feature_tier,
     guild_command,
-    guild_owner,
-    is_safe_role,
     is_staff,
     optional_option,
     parse_options,
@@ -60,17 +58,7 @@ use crate::settings::{
 use crate::state::CountingState;
 use crate::store::{self, ChannelRow};
 use crate::system::NumberSystem;
-use crate::{
-    automation_store,
-    engine,
-    filter,
-    lock,
-    roles,
-    saves,
-    sync,
-    tasks,
-    webhook,
-};
+use crate::{automation_store, engine, filter, lock, saves, sync, tasks, webhook};
 
 const COUNT_BOUND: i64 = 1_000_000_000_000;
 const MESSAGE_CHARS: usize = 2000;
@@ -379,32 +367,6 @@ pub(super) fn definition() -> CreateCommand<'static> {
                     .channel_types(vec![ChannelType::Text, ChannelType::News]),
                 ),
         )
-        .add_option(position_role_group())
-}
-
-fn position_role_group() -> CreateCommandOption<'static> {
-    CreateCommandOption::new(
-        CommandOptionType::SubCommandGroup,
-        "position-role",
-        "Give roles to the top counters (Pro).",
-    )
-    .add_sub_option(
-        role_sub("add", "Give a role to the top N counters.").add_sub_option(
-            CreateCommandOption::new(
-                CommandOptionType::Integer,
-                "top",
-                "How many top counters get it (1-25)",
-            )
-            .required(true)
-            .min_int_value(1)
-            .max_int_value(25),
-        ),
-    )
-    .add_sub_option(role_sub("remove", "Stop managing a position role."))
-    .add_sub_option(
-        sub("list", "List a channel's position roles.")
-            .add_sub_option(channel_option(true)),
-    )
 }
 
 fn optional_role_sub(
@@ -644,25 +606,12 @@ fn rule_text(rule: &Rule) -> String {
     )
 }
 
-async fn check_role(cx: &InvocationCtx<'_>, guild: i64, role: &Role) -> Result<()> {
-    if !can_manage_roles(cx.interaction.member.as_ref().and_then(|m| m.permissions))
-    {
-        return Err(CountingError::NeedManageRoles);
-    }
-    if !is_safe_role(as_u64(guild), role.id.get(), role.managed(), role.permissions)
-    {
-        return Err(CountingError::UnsafeFailRole);
-    }
+async fn check_role(cx: &InvocationCtx<'_>, role: &Role) -> Result<()> {
     let guild_id = cx.interaction.guild_id.ok_or(CountingError::GuildOnly)?;
     let invoker =
         cx.interaction.member.as_deref().ok_or(CountingError::GuildOnly)?;
-    let http = &cx.ctx.http;
-    let owner = guild_owner(http, guild_id).await?;
-    if !roles::assignable(http, guild_id, cx.me.user_id, invoker, role, owner)
-        .await?
-    {
-        return Err(CountingError::RoleTooHigh);
-    }
+    check_assignable(&cx.ctx.http, guild_id, cx.me.user_id, invoker, role.id)
+        .await?;
     Ok(())
 }
 
@@ -844,7 +793,7 @@ async fn add_rule(
         engine::set_count_target(config.system, config.sequence, *target)?;
     }
     if let Some(role) = role {
-        check_role(cx, guild, role).await?;
+        check_role(cx, role).await?;
     }
     let limit = rule_limit(cx).await?;
     let id = automation_store::add_rule(
@@ -985,8 +934,7 @@ pub(super) async fn run(
     }
     let (top, top_sub) = subcommand(cx.interaction.data.options())?;
     let (group, name, sub) =
-        if matches!(top, "channel" | "bypass" | "rule" | "filter" | "position-role")
-        {
+        if matches!(top, "channel" | "bypass" | "rule" | "filter") {
             let (name, sub) = subcommand(top_sub)?;
             (Some(top), name, sub)
         } else {
@@ -1086,7 +1034,7 @@ pub(super) async fn run(
                 0
             };
             if let Some(role) = role {
-                check_role(cx, guild, role).await?;
+                check_role(cx, role).await?;
             }
             let role_id = role.map(|role| as_i64(role.id.get()));
             let config =
@@ -1280,7 +1228,7 @@ pub(super) async fn run(
             let channel = channel_of(&mut options)?;
             let role: Option<&Role> = optional_option(&mut options, "role");
             if let Some(role) = role {
-                check_role(cx, guild, role).await?;
+                check_role(cx, role).await?;
             }
             let kind = if which == "last-counter-role" {
                 UniqueRoleKind::LastCounter
@@ -1304,7 +1252,7 @@ pub(super) async fn run(
                 optional_option(&mut options, "minutes").unwrap_or(60);
             let timeout = match role {
                 Some(role) => {
-                    check_role(cx, guild, role).await?;
+                    check_role(cx, role).await?;
                     let to_secs = |minutes: i64| {
                         i32::try_from(minutes)
                             .ok()
@@ -1332,62 +1280,6 @@ pub(super) async fn run(
             unlock(cx, channel).await?
         },
         (None, "liveboard") => liveboard(state, cx, guild, &mut options).await?,
-        (Some("position-role"), "add") => {
-            let channel = channel_of(&mut options)?;
-            let role = optional_option::<&Role, _>(&mut options, "role")
-                .ok_or(CountingError::MissingOption("role"))?;
-            let top: i64 = optional_option(&mut options, "top")
-                .ok_or(CountingError::MissingOption("top"))?;
-            let top = i16::try_from(top.clamp(1, 25))
-                .ok()
-                .ok_or(CountingError::MissingOption("top"))?;
-            require_pro(cx, CountingError::PositionRolesNeedPro).await?;
-            check_role(cx, guild, role).await?;
-            automation_store::add_position_role(
-                pool,
-                guild,
-                channel,
-                as_i64(role.id.get()),
-                top,
-            )
-            .await?;
-            state.automation.invalidate(channel).await;
-            queue_sync(state, cx, guild, channel).await;
-            format!(
-                "<@&{}> will go to the top {top} counters in <#{channel}>.",
-                role.id.get()
-            )
-        },
-        (Some("position-role"), "remove") => {
-            let channel = channel_of(&mut options)?;
-            let role = optional_option::<&Role, _>(&mut options, "role")
-                .ok_or(CountingError::MissingOption("role"))?;
-            let role_id = as_i64(role.id.get());
-            if !automation_store::remove_position_role(pool, guild, channel, role_id)
-                .await?
-            {
-                return Err(CountingError::RuleNotFound);
-            }
-            state.automation.invalidate(channel).await;
-            format!(
-                "<@&{}> is no longer a position role in <#{channel}>.",
-                role.id.get()
-            )
-        },
-        (Some("position-role"), "list") => {
-            let channel = channel_of(&mut options)?;
-            let roles =
-                automation_store::list_position_roles(pool, guild, channel).await?;
-            if roles.is_empty() {
-                format!("<#{channel}> has no position roles.")
-            } else {
-                let mut lines = vec![format!("Position roles for <#{channel}>:")];
-                lines.extend(roles.iter().map(|role| {
-                    format!("<@&{}> → top {}", role.role_id, role.top_n)
-                }));
-                lines.join("\n")
-            }
-        },
         _ => return Err(CountingError::MissingOption("subcommand")),
     };
     let content: String = content.chars().take(MESSAGE_CHARS).collect();

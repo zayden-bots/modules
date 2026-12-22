@@ -1,7 +1,10 @@
+use contracts::Bump;
 use jiff::Timestamp;
+use serenity::all::GuildId;
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
 use zayden_app::parents::ensure_guild;
+use zayden_core::{Capabilities, as_u64};
 
 use super::{
     Answer,
@@ -12,6 +15,7 @@ use super::{
     Verdict,
     validate_reveal_secs,
 };
+use crate::board::TRIVIA_STAT;
 use crate::error::{PartyError, Result, RoundError};
 use crate::prompt::{self, Trivia};
 
@@ -35,6 +39,13 @@ struct RoundRow {
     revealed_at: Option<jiff_sqlx::Timestamp>,
 }
 
+fn parse_slot(slot: &str) -> Result<Slot> {
+    slot.parse().map_err(|_unknown| PartyError::UnknownValue {
+        field: "slot",
+        value: slot.to_owned(),
+    })
+}
+
 impl TryFrom<RoundRow> for Round {
     type Error = PartyError;
 
@@ -47,10 +58,7 @@ impl TryFrom<RoundRow> for Round {
             session_id: row.session_id,
             guild_id: row.guild_id,
             application_id: row.application_id,
-            slot: row.slot.parse().map_err(|_unknown| PartyError::UnknownValue {
-                field: "slot",
-                value: row.slot.clone(),
-            })?,
+            slot: parse_slot(&row.slot)?,
             channel_id: row.channel_id,
             host_id: row.host_id,
             reveal_secs: row.reveal_secs,
@@ -432,6 +440,53 @@ pub async fn fail_pending(pool: &PgPool, round_id: i64) -> Result<u64> {
     .execute(pool)
     .await?;
     Ok(result.rows_affected())
+}
+
+/// Counts each correct answer of a revealed round towards its member once;
+/// returns how many it counted.
+pub async fn score_round(
+    pool: &PgPool,
+    caps: &Capabilities,
+    round_id: i64,
+) -> Result<usize> {
+    let mut tx = pool.begin().await?;
+    let rows = sqlx::query!(
+        "SELECT a.user_id, s.guild_id, s.slot
+        FROM party_trivia_answers a
+        JOIN party_trivia_rounds r ON r.id = a.round_id
+        JOIN party_trivia_sessions s ON s.id = r.session_id
+        WHERE a.round_id = $1 AND a.verdict = 'correct' AND NOT a.scored
+            AND r.revealed_at IS NOT NULL
+        ORDER BY a.user_id
+        FOR UPDATE OF a",
+        round_id
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let Some(first) = rows.first() else {
+        return Ok(0);
+    };
+    let slot = parse_slot(&first.slot)?;
+    let guild = GuildId::new(as_u64(first.guild_id));
+    let users: Vec<i64> = rows.iter().map(|row| row.user_id).collect();
+
+    sqlx::query!(
+        "UPDATE party_trivia_answers SET scored = TRUE
+        WHERE round_id = $1 AND user_id = ANY($2::bigint[])",
+        round_id,
+        &users
+    )
+    .execute(&mut *tx)
+    .await?;
+
+    let bumps: Vec<Bump> = users
+        .iter()
+        .map(|&user| Bump { user, stat: TRIVIA_STAT, amount: 1 })
+        .collect();
+    contracts::stats::record(&mut tx, caps, slot, Some(guild), &bumps).await?;
+
+    tx.commit().await?;
+    Ok(users.len())
 }
 
 pub async fn latest_round(pool: &PgPool, session_id: i64) -> Result<Round> {

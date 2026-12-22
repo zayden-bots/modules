@@ -25,8 +25,6 @@ pub struct TriviaSettings {
     pub reveal_secs: i32,
     pub review_channel_id: Option<i64>,
     pub review_correct: bool,
-    pub weekly_role_id: Option<i64>,
-    pub monthly_role_id: Option<i64>,
 }
 
 impl TriviaSettings {
@@ -39,8 +37,6 @@ impl Default for TriviaSettings {
             reveal_secs: Self::DEFAULT_REVEAL_SECS,
             review_channel_id: None,
             review_correct: false,
-            weekly_role_id: None,
-            monthly_role_id: None,
         }
     }
 }
@@ -59,8 +55,6 @@ impl PartySettings {
                 reveal_secs: TriviaSettings::DEFAULT_REVEAL_SECS,
                 review_channel_id: None,
                 review_correct: false,
-                weekly_role_id: None,
-                monthly_role_id: None,
             },
         }
     }
@@ -80,8 +74,6 @@ struct SettingsRow {
     trivia_reveal_secs: i32,
     trivia_review_channel_id: Option<i64>,
     trivia_review_correct: bool,
-    trivia_weekly_role_id: Option<i64>,
-    trivia_monthly_role_id: Option<i64>,
 }
 
 impl SettingsRow {
@@ -110,8 +102,6 @@ impl SettingsRow {
                 reveal_secs: row.trivia_reveal_secs,
                 review_channel_id: row.trivia_review_channel_id,
                 review_correct: row.trivia_review_correct,
-                weekly_role_id: row.trivia_weekly_role_id,
-                monthly_role_id: row.trivia_monthly_role_id,
             },
         }
     }
@@ -128,9 +118,7 @@ pub async fn get(pool: &PgPool, guild_id: i64, slot: Slot) -> Result<PartySettin
             qotd_last_posted AS "qotd_last_posted: jiff_sqlx::Date",
             trivia_reveal_secs,
             trivia_review_channel_id,
-            trivia_review_correct,
-            trivia_weekly_role_id,
-            trivia_monthly_role_id
+            trivia_review_correct
         FROM party_settings
         WHERE guild_id = $1 AND slot = $2"#,
         guild_id,
@@ -160,9 +148,7 @@ pub async fn list_qotd(
             p.qotd_last_posted AS "qotd_last_posted: jiff_sqlx::Date",
             p.trivia_reveal_secs,
             p.trivia_review_channel_id,
-            p.trivia_review_correct,
-            p.trivia_weekly_role_id,
-            p.trivia_monthly_role_id
+            p.trivia_review_correct
         FROM party_settings p
         WHERE p.slot = $1
             AND p.qotd_channel_id IS NOT NULL
@@ -261,9 +247,8 @@ pub async fn upsert(pool: &PgPool, settings: &PartySettings) -> Result<()> {
     sqlx::query!(
         "INSERT INTO party_settings
             (guild_id, slot, disabled_kinds, qotd_channel_id, qotd_hour_utc, qotd_last_posted,
-            trivia_reveal_secs, trivia_review_channel_id, trivia_weekly_role_id, trivia_monthly_role_id,
-            trivia_review_correct)
-        VALUES ($1, $2, $3, $4, $5, $6::text::date, $7, $8, $9, $10, $11)
+            trivia_reveal_secs, trivia_review_channel_id, trivia_review_correct)
+        VALUES ($1, $2, $3, $4, $5, $6::text::date, $7, $8, $9)
         ON CONFLICT (guild_id, slot) DO UPDATE SET
             disabled_kinds = EXCLUDED.disabled_kinds,
             qotd_channel_id = EXCLUDED.qotd_channel_id,
@@ -271,8 +256,6 @@ pub async fn upsert(pool: &PgPool, settings: &PartySettings) -> Result<()> {
             qotd_last_posted = EXCLUDED.qotd_last_posted,
             trivia_reveal_secs = EXCLUDED.trivia_reveal_secs,
             trivia_review_channel_id = EXCLUDED.trivia_review_channel_id,
-            trivia_weekly_role_id = EXCLUDED.trivia_weekly_role_id,
-            trivia_monthly_role_id = EXCLUDED.trivia_monthly_role_id,
             trivia_review_correct = EXCLUDED.trivia_review_correct",
         settings.guild_id,
         settings.slot.as_str(),
@@ -282,8 +265,6 @@ pub async fn upsert(pool: &PgPool, settings: &PartySettings) -> Result<()> {
         last_posted,
         settings.trivia.reveal_secs,
         settings.trivia.review_channel_id,
-        settings.trivia.weekly_role_id,
-        settings.trivia.monthly_role_id,
         settings.trivia.review_correct
     )
     .execute(&mut *tx)

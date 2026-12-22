@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ranked.position AS \"position!\" FROM (\n                SELECT s.user_id,\n                    ROW_NUMBER() OVER (ORDER BY s.value DESC, s.reached_at, s.user_id) AS position\n                FROM (\n                    SELECT user_id, coins AS value, NULL::timestamptz AS reached_at FROM gambling\n                    WHERE slot = $1 AND $2::text = 'coins'\n                    UNION ALL\n                    SELECT user_id, gems, NULL FROM gambling\n                    WHERE slot = $1 AND $2 = 'gems'\n                    UNION ALL\n                    SELECT user_id, quantity, NULL FROM gambling_inventory\n                    WHERE slot = $1 AND item_id = $3\n                    UNION ALL\n                    SELECT user_id, value, reached_at FROM stat_values\n                    WHERE slot = $1 AND stat = $4 AND guild_id = 0 AND period = $5\n                      AND bucket = COALESCE($6::date, '-infinity'::date)\n                ) s\n                WHERE s.value > 0 AND ($7::bigint IS NULL OR EXISTS (\n                    SELECT 1 FROM gambling_guild_members m\n                    WHERE m.slot = $1 AND m.guild_id = $7 AND m.user_id = s.user_id\n                ))\n            ) ranked WHERE ranked.user_id = $8",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "position!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Date",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f296d17a0bcf71d73b97e2779ff0f3297bd597d58d2d9f689a3ea7ee402dc58d"
+}

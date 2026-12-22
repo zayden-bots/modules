@@ -8,8 +8,12 @@
 //! These need a live Postgres — each `#[sqlx::test]` creates and drops its own
 //! migrated database, so `DATABASE_URL` must point at a throwaway server.
 
+mod caps;
+
+use contracts::{BoardPeriod, BoardProvider, BoardQuery, Place};
+use jellyfin::JELLYFIN_BOARDS;
 use jellyfin::games::score::POINTS_CORRECT;
-use jellyfin::games::{RoundRow, ScoreRow};
+use jellyfin::games::{GUESS, Play, RoundRow, ScoreRow};
 use jiff::{Span, Timestamp};
 use serenity::all::{GenericChannelId, GuildId, UserId};
 use sqlx::PgPool;
@@ -62,6 +66,18 @@ async fn round_expiring(pool: &PgPool, offset: Span) -> sqlx::Result<i64> {
     .await
 }
 
+async fn solve(pool: &PgPool, slot: Slot) -> jellyfin::Result<()> {
+    ScoreRow::record(pool, &caps::caps(pool), Play {
+        slot,
+        guild: GUILD,
+        user: STARTER,
+        username: "starter",
+        game: GUESS,
+        correct: true,
+    })
+    .await
+}
+
 async fn survives(pool: &PgPool, id: i64) -> sqlx::Result<bool> {
     RoundRow::get(pool, id).await.map(|round| round.is_some())
 }
@@ -89,9 +105,7 @@ async fn a_solved_round_is_swept_without_touching_its_score(pool: PgPool) {
         .expect("inserting the stale round failed");
 
     RoundRow::claim(&pool, stale, STARTER, "starter").await.expect("claim failed");
-    ScoreRow::record(&pool, Slot::Zayden, GUILD, STARTER, "starter", "guess", true)
-        .await
-        .expect("recording the score failed");
+    solve(&pool, Slot::Zayden).await.expect("recording the score failed");
 
     RoundRow::sweep_finished(&pool).await.expect("sweep failed");
 
@@ -146,19 +160,31 @@ async fn a_round_inside_the_grace_window_survives(pool: PgPool) {
 async fn scores_are_isolated_by_slot(pool: PgPool) {
     seed(&pool).await.expect("seeding failed");
     for slot in [Slot::Zayden, Slot::Maria, Slot::Maria] {
-        ScoreRow::record(&pool, slot, GUILD, STARTER, "starter", "guess", true)
-            .await
-            .expect("recording the score failed");
+        solve(&pool, slot).await.expect("recording the score failed");
     }
 
+    let guess = JELLYFIN_BOARDS
+        .boards()
+        .iter()
+        .find(|board| board.choice == GUESS)
+        .expect("the guess board exists");
     for (slot, points) in
         [(Slot::Zayden, POINTS_CORRECT), (Slot::Maria, 2 * POINTS_CORRECT)]
     {
-        let (rows, has_next) = ScoreRow::page(&pool, slot, GUILD, Some("guess"), 1)
-            .await
-            .expect("page failed");
+        let query = BoardQuery {
+            slot,
+            board: guess,
+            place: Place::Server(GUILD),
+            period: BoardPeriod::All,
+            start: None,
+            page: 1,
+        };
+        let page = JELLYFIN_BOARDS.page(&pool, &query).await.expect("page failed");
 
-        assert_eq!(rows.iter().map(|row| row.points).collect::<Vec<_>>(), [points]);
-        assert!(!has_next);
+        assert_eq!(
+            page.entries.iter().map(|entry| entry.value).collect::<Vec<_>>(),
+            [i64::from(points)]
+        );
+        assert!(!page.has_next);
     }
 }

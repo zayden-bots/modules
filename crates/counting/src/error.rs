@@ -2,6 +2,7 @@ use std::borrow::Cow;
 
 use contracts::ContractError;
 use zayden_app::error::TaskError;
+use zayden_core::RoleError;
 use zayden_core::error::{HandlerError, Respond};
 
 pub type Result<T, E = CountingError> = std::result::Result<T, E>;
@@ -50,6 +51,8 @@ pub enum CountingError {
     Json(#[from] serde_json::Error),
     #[error(transparent)]
     Contract(#[from] ContractError),
+    #[error(transparent)]
+    Role(#[from] RoleError),
     #[error("This command only works in a server.")]
     GuildOnly,
     #[error("You need the Manage Server permission to do that.")]
@@ -76,16 +79,6 @@ pub enum CountingError {
     InvalidConsecutive,
     #[error("Fail role duration must be from 0 to 43200 minutes.")]
     InvalidDuration,
-    #[error("You need the Manage Roles permission to set that role.")]
-    NeedManageRoles,
-    #[error(
-        "Pick a plain role: not @everyone, not a bot or integration role, and without moderation or admin permissions."
-    )]
-    UnsafeFailRole,
-    #[error(
-        "That role is above my highest role or yours. Move it lower in Server Settings → Roles."
-    )]
-    RoleTooHigh,
     #[error("{0}")]
     InvalidRule(#[from] RuleError),
     #[error("That rule needs the {0} option.")]
@@ -130,10 +123,6 @@ pub enum CountingError {
         "I need Send Messages and Embed Links in that channel for the liveboard."
     )]
     LiveboardNoAccess,
-    #[error("Position roles need Zayden Pro.")]
-    PositionRolesNeedPro,
-    #[error("A channel can have at most 5 position roles.")]
-    PositionRoleLimit,
     #[error("That number isn't in this channel's sequence.")]
     NotInSequence,
     #[error("That number is too large to set for this sequence.")]
@@ -182,6 +171,7 @@ impl Respond for CountingError {
             | Self::MathRender(_)
             | Self::Graphics(_)
             | Self::MissingOption(_) => None,
+            Self::Role(error) => error.user_message(),
             Self::GuildOnly
             | Self::NotManager
             | Self::NotCountingChannel
@@ -193,8 +183,6 @@ impl Respond for CountingError {
             | Self::InvalidCap
             | Self::InvalidConsecutive
             | Self::InvalidDuration
-            | Self::NeedManageRoles
-            | Self::UnsafeFailRole
             | Self::NotInSequence
             | Self::CountTooLarge
             | Self::Unrepresentable
@@ -205,7 +193,6 @@ impl Respond for CountingError {
             | Self::WebhookNeedsPro
             | Self::NeedManageWebhooks
             | Self::WebhookCreateFailed
-            | Self::RoleTooHigh
             | Self::InvalidRule(_)
             | Self::RuleMissing(_)
             | Self::RuleLimitFree
@@ -226,12 +213,10 @@ impl Respond for CountingError {
             | Self::NeedManagePermissions
             | Self::LiveboardNeedsPro
             | Self::LiveboardNoAccess
-            | Self::PositionRolesNeedPro
             | Self::EconomyOff
             | Self::NotEnoughCoins(_)
             | Self::SaveBoughtToday
-            | Self::PersonalSavesFull
-            | Self::PositionRoleLimit => Some(Cow::Owned(self.to_string())),
+            | Self::PersonalSavesFull => Some(Cow::Owned(self.to_string())),
         }
     }
 }

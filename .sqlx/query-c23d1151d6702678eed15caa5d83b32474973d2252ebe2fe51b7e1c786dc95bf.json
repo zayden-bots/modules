@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM podium_rules WHERE id = $1 AND guild_id = $2 AND slot = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c23d1151d6702678eed15caa5d83b32474973d2252ebe2fe51b7e1c786dc95bf"
+}

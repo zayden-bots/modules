@@ -1,6 +1,118 @@
-use sqlx::PgPool;
+use async_trait::async_trait;
+use contracts::{ContractError, StatChange, StatInfo, StatRef, StatSource};
+use serenity::all::{GuildId, UserId};
+use sqlx::{PgConnection, PgPool};
+use zayden_app::applications::Slot;
+use zayden_core::{Capabilities, as_i64, as_u64};
 
 use crate::error::Result;
+
+const COUNTS: &str = "counting.counts";
+
+static STATS: [StatInfo; 1] =
+    [StatInfo { key: COUNTS, label: "Counts", prefix: "", suffix: " counts" }];
+
+/// Correct counts over a server's counting channels.
+pub struct CountingStats;
+
+#[async_trait]
+impl StatSource for CountingStats {
+    fn stats(&self) -> &'static [StatInfo] {
+        &STATS
+    }
+
+    async fn value(
+        &self,
+        conn: &mut PgConnection,
+        of: StatRef<'_>,
+        user: UserId,
+    ) -> Result<i64, ContractError> {
+        if of.stat != COUNTS {
+            return Ok(0);
+        }
+        let value = sqlx::query_scalar!(
+            r#"SELECT COALESCE(SUM(s.correct), 0)::bigint AS "value!"
+            FROM counting_user_stats s
+            JOIN counting_channels c ON c.channel_id = s.channel_id
+            WHERE s.guild_id = $1 AND c.slot = $2 AND s.user_id = $3"#,
+            as_i64(of.guild.get()),
+            of.slot.as_str(),
+            as_i64(user.get())
+        )
+        .fetch_one(conn)
+        .await?;
+        Ok(value)
+    }
+
+    async fn at_least(
+        &self,
+        conn: &mut PgConnection,
+        of: StatRef<'_>,
+        min: i64,
+        after: i64,
+        limit: i64,
+    ) -> Result<Vec<(UserId, i64)>, ContractError> {
+        if of.stat != COUNTS {
+            return Ok(Vec::new());
+        }
+        let rows = sqlx::query!(
+            r#"SELECT s.user_id, SUM(s.correct)::bigint AS "value!"
+            FROM counting_user_stats s
+            JOIN counting_channels c ON c.channel_id = s.channel_id
+            WHERE s.guild_id = $1 AND c.slot = $2 AND s.user_id > $3
+            GROUP BY s.user_id HAVING SUM(s.correct) >= $4::bigint
+            ORDER BY s.user_id
+            LIMIT $5"#,
+            as_i64(of.guild.get()),
+            of.slot.as_str(),
+            after,
+            min,
+            limit
+        )
+        .fetch_all(conn)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (UserId::new(as_u64(row.user_id)), row.value))
+            .collect())
+    }
+}
+
+/// Sends a member's count total to the stat listeners, when any of them asks for it.
+pub async fn notify_counts(
+    pool: &PgPool,
+    caps: &Capabilities,
+    slot: Slot,
+    guild: GuildId,
+    user: UserId,
+) -> Result<()> {
+    if !contracts::stats::watched(caps, slot, guild, COUNTS).await {
+        return Ok(());
+    }
+    let mut tx = pool.begin().await?;
+    // Rows stay locked until the listeners are done, so a later call reads a newer
+    // total.
+    let value = sqlx::query_scalar!(
+        r#"SELECT COALESCE(SUM(correct), 0)::bigint AS "value!"
+        FROM (
+            SELECT s.correct
+            FROM counting_user_stats s
+            JOIN counting_channels c ON c.channel_id = s.channel_id
+            WHERE s.guild_id = $1 AND c.slot = $2 AND s.user_id = $3
+            ORDER BY s.channel_id
+            FOR UPDATE OF s
+        ) AS locked"#,
+        as_i64(guild.get()),
+        slot.as_str(),
+        as_i64(user.get())
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let change = StatChange { slot, guild, user, stat: COUNTS.to_owned(), value };
+    contracts::stats::notify(&mut tx, caps, slot, guild, &[change]).await?;
+    tx.commit().await?;
+    Ok(())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct UserSummary {

@@ -22,7 +22,14 @@ impl CommandFragment for Lotto {
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        Commands::lotto(cx.ctx, cx.interaction, &cx.app.db, cx.me.slot).await?;
+        Commands::lotto(
+            cx.ctx,
+            cx.interaction,
+            &cx.app.db,
+            cx.me.slot,
+            cx.me.user_id,
+        )
+        .await?;
         Ok(())
     }
 }

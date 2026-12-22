@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO stat_values (stat, slot, guild_id, user_id, period, bucket, value)\n         SELECT $1, $2, $3, n, 'all', '-infinity'::date, 10\n         FROM generate_series(1, 501) AS n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4b2513ec52110ff3b34eda9a0344c7164a7a9f7f135a530b5007c4f1dd97b8db"
+}

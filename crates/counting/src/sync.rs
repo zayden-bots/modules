@@ -1,6 +1,3 @@
-use std::collections::HashSet;
-
-use jiff::SignedDuration;
 use serenity::all::{
     ChannelId,
     Colour,
@@ -12,13 +9,11 @@ use serenity::all::{
     GuildId,
     Http,
     MessageId,
-    RoleId,
     Timestamp,
-    UserId,
 };
 use sqlx::PgPool;
 use zayden_app::entitlement::{Feature, Tier};
-use zayden_core::{TaskCtx, after_now, as_i64, as_u64, feature_tier};
+use zayden_core::{TaskCtx, as_i64, as_u64, feature_tier};
 
 use crate::automation_store::{self, Liveboard};
 use crate::error::{CountingError, Result};
@@ -35,21 +30,7 @@ use crate::tasks::{
 };
 use crate::{screen, settings, webhook};
 
-pub const MAX_ROLE_OPS: usize = 20;
 const MAX_CONTINUATIONS: u32 = 10;
-const CONTINUATION_SECS: i64 = 60;
-const BOARD_ROWS: usize = 10;
-const POSITION_USERS: usize = 25;
-const REASON: &str = "Counting position role";
-
-#[must_use]
-pub fn role_diff(current: &[i64], desired: &[i64]) -> (Vec<i64>, Vec<i64>) {
-    let wanted: HashSet<i64> = desired.iter().copied().collect();
-    let held: HashSet<i64> = current.iter().copied().collect();
-    let remove = current.iter().copied().filter(|id| !wanted.contains(id)).collect();
-    let add = desired.iter().copied().filter(|id| !held.contains(id)).collect();
-    (remove, add)
-}
 
 pub(crate) fn permanent(error: &serenity::Error) -> bool {
     matches!(webhook::status(error), Some(403 | 404))
@@ -124,14 +105,13 @@ pub(crate) async fn run(
     }
     let lock = state.channel_lock(as_i64(payload.channel_id));
     let _guard = lock.lock().await;
-    let result = sync_channel(state, cx, key, payload).await;
+    let result = sync_channel(state, cx, payload).await;
     finish(cx, SYNC, key, payload, result).await
 }
 
 async fn sync_channel(
     state: &CountingState,
     cx: &TaskCtx<'_>,
-    key: &str,
     payload: ChannelPayload,
 ) -> Result<()> {
     let pool = &cx.app.db;
@@ -155,39 +135,10 @@ async fn sync_channel(
     if tier < Tier::Pro {
         return Ok(());
     }
-    let automation = state.automation.get(pool, channel).await?;
-    let board = if automation.liveboard {
-        refresh_liveboard(http, pool, guild, channel).await
-    } else {
-        Ok(())
-    };
-    let roles = if automation.position_roles {
-        sync_position_roles(cx, key, payload).await
-    } else {
-        Ok(())
-    };
-    board.and(roles)
-}
-
-async fn top_users(
-    pool: &PgPool,
-    guild: i64,
-    channel: i64,
-    limit: usize,
-) -> Result<Vec<Row>> {
-    let scope = Scope { guild_id: guild, channel_id: Some(channel) };
-    let mut rows = Vec::new();
-    for page_no in 1..=3 {
-        let page =
-            leaderboard::page(pool, Board::Users, scope, Period::All, page_no)
-                .await?;
-        rows.extend(page.rows);
-        if !page.has_next || rows.len() >= limit {
-            break;
-        }
+    if state.automation.get(pool, channel).await?.liveboard {
+        refresh_liveboard(http, pool, guild, channel).await?;
     }
-    rows.truncate(limit);
-    Ok(rows)
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -275,9 +226,11 @@ pub(crate) async fn publish_liveboard(
     else {
         return Ok(Published::Done);
     };
-    let top = top_users(pool, guild, channel, BOARD_ROWS).await?;
+    let scope = Scope { guild_id: guild, channel_id: Some(channel) };
+    let top =
+        leaderboard::page(pool, Board::Users, scope, Period::All, None, 1).await?;
     let name = channel_name(http, channel).await;
-    let embed = board_embed(&name, &row, &top);
+    let embed = board_embed(&name, &row, &top.rows);
     let target = board.target_channel_id;
     let Some(message_id) = board.message_id else {
         return post(http, pool, channel, target, embed).await;
@@ -318,120 +271,4 @@ async fn refresh_liveboard(
         publish_liveboard(http, pool, guild, channel, board).await?;
     }
     Ok(())
-}
-
-struct Budget(usize);
-
-impl Budget {
-    const fn take(&mut self) -> bool {
-        if self.0 == 0 {
-            return false;
-        }
-        self.0 -= 1;
-        true
-    }
-}
-
-async fn sync_position_roles(
-    cx: &TaskCtx<'_>,
-    key: &str,
-    payload: ChannelPayload,
-) -> Result<()> {
-    let pool = &cx.app.db;
-    let http = &cx.ctx.http;
-    let channel = as_i64(payload.channel_id);
-    let guild = as_i64(payload.guild_id);
-    let roles = automation_store::list_position_roles(pool, guild, channel).await?;
-    if roles.is_empty() {
-        return Ok(());
-    }
-    let top: Vec<i64> = top_users(pool, guild, channel, POSITION_USERS)
-        .await?
-        .into_iter()
-        .map(|row| row.id)
-        .collect();
-    let guild_id = GuildId::new(payload.guild_id);
-    let mut budget = Budget(MAX_ROLE_OPS);
-    let mut capped = false;
-    let mut failure: Option<CountingError> = None;
-
-    for role in roles {
-        let take = usize::try_from(role.top_n).unwrap_or(0).min(top.len());
-        let desired = top.get(..take).unwrap_or(&[]);
-        let current = crate::holders::holders(pool, channel, role.role_id).await?;
-        let (remove, add) = role_diff(&current, desired);
-        let role_id = RoleId::new(as_u64(role.role_id));
-        let mut gone: HashSet<i64> = HashSet::new();
-        let mut added: Vec<i64> = Vec::new();
-
-        for user in remove {
-            if !budget.take() {
-                capped = true;
-                break;
-            }
-            let result = http
-                .remove_member_role(
-                    guild_id,
-                    UserId::new(as_u64(user)),
-                    role_id,
-                    Some(REASON),
-                )
-                .await;
-            match result {
-                Ok(()) => {
-                    gone.insert(user);
-                },
-                Err(error) if permanent(&error) => {
-                    tracing::debug!(status = ?webhook::status(&error), "counting position role remove skipped");
-                    gone.insert(user);
-                },
-                Err(error) => failure = failure.or(Some(error.into())),
-            }
-        }
-        for user in add {
-            if !budget.take() {
-                capped = true;
-                break;
-            }
-            let result = http
-                .add_member_role(
-                    guild_id,
-                    UserId::new(as_u64(user)),
-                    role_id,
-                    Some(REASON),
-                )
-                .await;
-            match result {
-                Ok(()) => added.push(user),
-                Err(error) if permanent(&error) => {
-                    tracing::debug!(status = ?webhook::status(&error), "counting position role add skipped");
-                },
-                Err(error) => failure = failure.or(Some(error.into())),
-            }
-        }
-
-        if !gone.is_empty() || !added.is_empty() {
-            let mut next: Vec<i64> =
-                current.iter().copied().filter(|id| !gone.contains(id)).collect();
-            next.extend(added);
-            crate::holders::replace_holders(pool, channel, role.role_id, &next)
-                .await?;
-        }
-        if capped {
-            break;
-        }
-    }
-
-    if capped {
-        tracing::debug!("counting position role sync hit the op cap");
-        continue_later(
-            cx,
-            SYNC,
-            key,
-            payload,
-            after_now(SignedDuration::from_secs(CONTINUATION_SECS)),
-        )
-        .await?;
-    }
-    failure.map_or(Ok(()), Err)
 }

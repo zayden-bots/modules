@@ -1,97 +1,111 @@
 use serenity::all::{Http, Reaction};
 use sqlx::PgPool;
 use tracing::warn;
-use zayden_core::is_safe_role;
+use zayden_app::role_grants::{RuleRef, Source};
+use zayden_core::{Give, Identity, RoleError, grant_now, strip_now};
 
 use crate::{ReactionRole, ReactionRoleError, Result};
 
 pub struct ReactionRoleReaction;
+
+impl ReactionRole {
+    /// The name under which the role's grants are recorded.
+    fn rule_name(&self) -> String {
+        format!("{}:{}", self.message_id, self.emoji)
+    }
+
+    const fn rule<'a>(&self, me: Identity, name: &'a str) -> RuleRef<'a> {
+        RuleRef {
+            guild: self.guild_id,
+            slot: me.slot,
+            source: Source::Reaction,
+            rule: name,
+        }
+    }
+
+    /// A refusal is the server's setup, not a failure of the handler.
+    fn settle<T>(&self, result: std::result::Result<T, RoleError>) -> Result<()> {
+        match result {
+            Ok(_) => Ok(()),
+            Err(RoleError::Refused(refusal)) => {
+                warn!(
+                    guild_id = self.guild_id,
+                    message_id = self.message_id,
+                    role_id = self.role_id,
+                    %refusal,
+                    "reaction role not changed"
+                );
+                Ok(())
+            },
+            Err(error @ (RoleError::Discord(_) | RoleError::Db(_))) => {
+                Err(error.into())
+            },
+        }
+    }
+}
 
 impl ReactionRoleReaction {
     pub async fn reaction_add(
         http: &Http,
         reaction: &Reaction,
         pool: &PgPool,
+        me: Identity,
     ) -> Result<()> {
         if reaction.member.as_ref().is_some_and(|member| member.user.bot()) {
             return Ok(());
         }
 
-        let emoji_string = reaction.emoji.to_string();
-        let reaction_role =
-            ReactionRole::row(pool, reaction.message_id, &emoji_string).await?;
+        let emoji = reaction.emoji.to_string();
+        let Some(reaction_role) =
+            ReactionRole::row(pool, reaction.message_id, &emoji).await?
+        else {
+            return Ok(());
+        };
+        let member =
+            reaction.member.as_ref().ok_or(ReactionRoleError::MissingGuildId)?;
 
-        if let Some(reaction_role) = reaction_role {
-            let member =
-                reaction.member.as_ref().ok_or(ReactionRoleError::MissingGuildId)?;
-            let guild_id =
-                reaction.guild_id.ok_or(ReactionRoleError::MissingGuildId)?;
-            let role_id = reaction_role.role_id();
-
-            let role = guild_id.role(http, role_id).await?;
-            let grantable = is_safe_role(
-                guild_id.get(),
-                role.id.get(),
-                role.managed(),
-                role.permissions,
-            );
-
-            if !grantable {
-                warn!(
-                    guild_id = guild_id.get(),
-                    message_id = reaction.message_id.get(),
-                    role_id = role_id.get(),
-                    "reaction role has elevated permissions; not granted"
-                );
-                return Ok(());
-            }
-
-            member
-                .add_role(
-                    http,
-                    role_id,
-                    Some("User reacted to a reaction role reaction"),
-                )
-                .await?;
-        }
-
-        Ok(())
+        let name = reaction_role.rule_name();
+        let granted =
+            grant_now(http, pool, me, reaction_role.rule(me, &name), Give {
+                user: member.user.id,
+                role: reaction_role.role_id(),
+                held: Some(&member.roles),
+                reason: None,
+            })
+            .await;
+        reaction_role.settle(granted)
     }
 
     pub async fn reaction_remove(
         http: &Http,
         reaction: &Reaction,
         pool: &PgPool,
+        me: Identity,
     ) -> Result<()> {
-        if reaction.member.as_ref().is_some_and(|member| member.user.bot()) {
+        if reaction.user_id == Some(me.user_id) {
             return Ok(());
         }
 
-        let reaction_role = ReactionRole::row(
+        let Some(reaction_role) = ReactionRole::row(
             pool,
             reaction.message_id,
             &reaction.emoji.to_string(),
         )
-        .await?;
+        .await?
+        else {
+            return Ok(());
+        };
+        let user_id = reaction.user_id.ok_or(ReactionRoleError::MissingUserId)?;
 
-        if let Some(reaction_role) = reaction_role {
-            let user_id =
-                reaction.user_id.ok_or(ReactionRoleError::MissingUserId)?;
-            let member = reaction
-                .guild_id
-                .ok_or(ReactionRoleError::MissingGuildId)?
-                .member(http, user_id)
-                .await?;
-
-            member
-                .remove_role(
-                    http,
-                    reaction_role.role_id(),
-                    Some("User removed their reaction role reaction"),
-                )
-                .await?;
-        }
-
-        Ok(())
+        let name = reaction_role.rule_name();
+        let stripped = strip_now(
+            http,
+            pool,
+            reaction_role.rule(me, &name),
+            user_id,
+            reaction_role.role_id(),
+        )
+        .await;
+        reaction_role.settle(stripped)
     }
 }

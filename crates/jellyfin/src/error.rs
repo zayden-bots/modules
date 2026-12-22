@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use contracts::ContractError;
 use zayden_core::error::{HandlerError, Respond};
 
 use crate::transport::ApiError;
@@ -14,6 +15,8 @@ pub enum JellyfinError {
     Database(#[from] sqlx::Error),
     #[error(transparent)]
     Api(#[from] ApiError),
+    #[error(transparent)]
+    Contract(#[from] ContractError),
 
     #[error(
         "The Jellyfin integration is not configured on this bot. Ask an admin to \
@@ -165,6 +168,7 @@ impl Respond for JellyfinError {
             Self::Discord(_)
             | Self::Database(_)
             | Self::Api(_)
+            | Self::Contract(_)
             | Self::Ai(_)
             | Self::LetterboxdParse(_)
             | Self::SerializdParse(_)

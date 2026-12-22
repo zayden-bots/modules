@@ -22,7 +22,7 @@ pub mod tasks;
 pub mod trivia;
 pub mod voice;
 
-pub use board::PartyBoards;
+pub use board::{PARTY_BOARDS, PARTY_STATS};
 pub use discord::PartyModule;
 pub use error::{PartyError, Result, RoundError};
 pub use kind::PromptKind;

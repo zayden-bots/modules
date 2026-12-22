@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\",\n                  COALESCE(bool_or(board = $4 AND scope = $5\n                      AND scope_channel_id IS NOT DISTINCT FROM $6\n                      AND period = $7), FALSE) AS \"exists!\"\n           FROM board_posts WHERE guild_id = $1 AND slot = $2 AND kind = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "exists!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "57672076ea46599376495f9cecd2049cf7accd5b38ae1fcfe6187c2b28c15eb6"
+}

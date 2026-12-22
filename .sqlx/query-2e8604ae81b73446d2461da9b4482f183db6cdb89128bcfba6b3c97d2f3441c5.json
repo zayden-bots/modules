@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH taken AS (\n               DELETE FROM scheduled_tasks WHERE kind = $1\n               RETURNING application_id, key, payload\n           )\n           SELECT application_id AS \"application!\", key AS \"key!\", payload AS \"payload!\"\n           FROM taken ORDER BY key, application_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "application!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "scheduled_tasks",
+            "name": "application_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "key!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scheduled_tasks",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "payload!",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "scheduled_tasks",
+            "name": "payload"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "2e8604ae81b73446d2461da9b4482f183db6cdb89128bcfba6b3c97d2f3441c5"
+}

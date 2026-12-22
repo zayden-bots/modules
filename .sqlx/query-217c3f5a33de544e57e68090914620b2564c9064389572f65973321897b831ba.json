@@ -1,0 +1,77 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id AS \"rule!\", w.period_start AS \"start!: jiff_sqlx::Date\",\n                  w.place AS \"place!\", w.user_id AS \"user_id!\", w.value AS \"value!\"\n           FROM podium_rules r\n           CROSS JOIN LATERAL (\n               SELECT max(period_start) AS last FROM podium_results\n               WHERE rule = 'podium:' || r.id) l\n           JOIN podium_results w\n               ON w.rule = 'podium:' || r.id AND w.period_start = l.last\n           WHERE r.guild_id = $1 AND r.slot = $2\n           ORDER BY r.id, w.place",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rule!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "podium_rules",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "start!: jiff_sqlx::Date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "podium_results",
+            "name": "period_start"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "place!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "podium_results",
+            "name": "place"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "user_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "podium_results",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "podium_results",
+            "name": "value"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "217c3f5a33de544e57e68090914620b2564c9064389572f65973321897b831ba"
+}

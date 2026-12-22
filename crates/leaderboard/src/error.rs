@@ -10,6 +10,10 @@ pub enum LeaderboardError {
     #[error(transparent)]
     Contract(#[from] ContractError),
     #[error(transparent)]
+    Db(#[from] sqlx::Error),
+    #[error(transparent)]
+    Payload(#[from] serde_json::Error),
+    #[error(transparent)]
     Discord(#[from] serenity::Error),
     #[error("This command only works in a server.")]
     GuildOnly,
@@ -37,7 +41,10 @@ impl Respond for LeaderboardError {
             | Self::NoMembers(_)
             | Self::NotRanked
             | Self::MemberNotRanked(_) => Some(Cow::Owned(self.to_string())),
-            Self::Contract(_) | Self::Discord(_) => None,
+            Self::Contract(_)
+            | Self::Db(_)
+            | Self::Payload(_)
+            | Self::Discord(_) => None,
         }
     }
 }

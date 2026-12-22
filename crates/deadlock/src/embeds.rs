@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 
 use deadlock_api::model::{Hero, HeroBuild, Rank};
-use deadlock_api::rank::{Badge, badge_label};
+use deadlock_api::rank::badge_label;
 use jiff::Timestamp;
 use serenity::all::{
     Colour,
@@ -24,7 +24,6 @@ use crate::heroes::HeroIndex;
 use crate::items::ItemIndex;
 use crate::patch_kind::PatchKind;
 use crate::rank_poll::{SquadEvent, SquadEventKind};
-use crate::squad::LeaderboardEntry;
 use crate::summary::MatchSummary;
 
 pub(crate) const ACCENT: Colour = Colour::new(0x00e0_8a2e);
@@ -742,53 +741,4 @@ pub fn squad_post(events: &[SquadEvent], ranks: &[Rank]) -> Post<'static> {
         CreateContainer::new(vec![text(body)]).accent_colour(ACCENT),
     )])
     .allowed_mentions(CreateAllowedMentions::new())
-}
-
-fn leaderboard_line(
-    position: usize,
-    entry: &LeaderboardEntry,
-    ranks: &[Rank],
-) -> String {
-    let label = badge_label(ranks, entry.badge.unwrap_or(Badge::UNRANKED));
-    let mut line =
-        format!("{position}. <@{}> — {label}", entry.discord_id.cast_unsigned());
-
-    match entry.streak {
-        0 => {},
-        streak if streak > 0 => {
-            let _ = write!(line, " · W{streak}");
-        },
-        streak => {
-            let _ = write!(line, " · L{}", streak.unsigned_abs());
-        },
-    }
-
-    line
-}
-
-pub fn leaderboard_component(
-    entries: &[LeaderboardEntry],
-    ranks: &[Rank],
-) -> CreateComponent<'static> {
-    let body = if entries.is_empty() {
-        "No squad members yet. Use `/deadlock squad join`.".to_owned()
-    } else {
-        entries
-            .iter()
-            .enumerate()
-            .map(|(index, entry)| leaderboard_line(index + 1, entry, ranks))
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
-
-    CreateComponent::Container(
-        CreateContainer::new(vec![text("## Squad leaderboard"), text(body)])
-            .accent_colour(ACCENT),
-    )
-}
-
-#[must_use]
-pub fn leaderboard_create(component: CreateComponent<'static>) -> Post<'static> {
-    Post::components_v2(vec![component])
-        .allowed_mentions(CreateAllowedMentions::new())
 }

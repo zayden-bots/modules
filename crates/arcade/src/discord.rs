@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use contracts::BoardProvider;
+use contracts::{BoardProvider, StatSource};
 use serenity::all::{
     CreateCommandOption,
     CreateEmbed,
@@ -32,7 +32,7 @@ use zayden_core::{
     edit_if_present,
 };
 
-use crate::board::ArcadeBoards;
+use crate::board::{ARCADE_BOARDS, ARCADE_STATS};
 use crate::commands::{self, Command, cold_embed};
 use crate::error::Result;
 use crate::state::ArcadeState;
@@ -120,7 +120,8 @@ impl Module for ArcadeModule {
     }
 
     fn provide(&self, caps: &mut CapabilityBuilder) {
-        caps.offer::<dyn BoardProvider>("arcade", Arc::new(ArcadeBoards));
+        caps.offer::<dyn BoardProvider>("arcade", Arc::new(ARCADE_BOARDS));
+        caps.offer::<dyn StatSource>("arcade", Arc::new(ARCADE_STATS));
     }
 
     async fn screen_message(

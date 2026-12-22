@@ -1,18 +1,10 @@
-use serenity::all::{
-    CreateAllowedMentions,
-    CreateInteractionResponse,
-    CreateInteractionResponseMessage,
-    EditInteractionResponse,
-    MessageFlags,
-};
+use serenity::all::{CreateInteractionResponse, CreateInteractionResponseMessage};
 use sqlx::PgPool;
 use zayden_core::{InvocationCtx, SubCommandOptions, as_i64, parse_subcommand};
 
 use super::summaries::LINK_STEAM;
-use crate::client::DeadlockApi;
 use crate::db::{guild_members, players, squad_channel};
 use crate::error::{DeadlockError, Result};
-use crate::squad_deliver;
 
 const JOINED: &str =
     "You joined this server's Deadlock squad. Rank changes and streaks post here.";
@@ -37,7 +29,6 @@ async fn ephemeral(cx: &InvocationCtx<'_>, content: String) -> Result<()> {
 pub(super) async fn run(
     cx: &InvocationCtx<'_>,
     pool: &PgPool,
-    api: &DeadlockApi,
     options: SubCommandOptions<'_>,
 ) -> Result<()> {
     let (name, _) = parse_subcommand(options).map_err(DeadlockError::from)?;
@@ -54,7 +45,6 @@ pub(super) async fn run(
             guild_members::set_squad(pool, guild_id, user_id, false).await?;
             ephemeral(cx, LEFT.to_owned()).await
         },
-        "leaderboard" => leaderboard(cx, pool, api, guild_id).await,
         _ => Err(DeadlockError::InvalidOption(name.to_string())),
     }
 }
@@ -77,27 +67,4 @@ async fn join(
     }
 
     ephemeral(cx, lines.join("\n")).await
-}
-
-async fn leaderboard(
-    cx: &InvocationCtx<'_>,
-    pool: &PgPool,
-    api: &DeadlockApi,
-    guild_id: i64,
-) -> Result<()> {
-    cx.interaction.defer(&cx.ctx.http).await?;
-
-    let component = squad_deliver::leaderboard_message(pool, api, guild_id).await?;
-
-    cx.interaction
-        .edit_response(
-            &cx.ctx.http,
-            EditInteractionResponse::new()
-                .flags(MessageFlags::IS_COMPONENTS_V2)
-                .components(vec![component])
-                .allowed_mentions(CreateAllowedMentions::new()),
-        )
-        .await?;
-
-    Ok(())
 }

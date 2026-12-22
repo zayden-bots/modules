@@ -95,6 +95,7 @@ impl<'a> LbId<'a> {
             board,
             place,
             period: self.period,
+            start: None,
             page: self.page,
         })
     }

@@ -12,7 +12,10 @@ pub type Result<T> = std::result::Result<T, GamblingError>;
 pub enum GamblingError {
     Internal(String),
 
-    InsufficientFunds { required: i64, currency: ShopCurrency },
+    InsufficientFunds {
+        required: i64,
+        currency: ShopCurrency,
+    },
     MinimumBetAmount(i64),
     MaximumBetAmount(i64),
     MaximumSendAmount(i64),
@@ -21,6 +24,20 @@ pub enum GamblingError {
     GiftUsed(i64),
     SelfGift,
     SelfSend,
+    NotInServer,
+    /// `at` is when the account becomes old enough, in Unix seconds.
+    AccountTooNew {
+        yours: bool,
+        at: i64,
+    },
+    SendLimit {
+        left: i64,
+        resets: i64,
+    },
+    ReceiveLimit {
+        left: i64,
+        resets: i64,
+    },
     NegativeAmount,
     ZeroAmount,
     InvalidPrediction,
@@ -29,7 +46,10 @@ pub enum GamblingError {
     TransactionConflict,
     ItemNotInInventory,
     InsufficientItemQuantity(i64),
-    NotEnoughMiners { required: i64, current: i64 },
+    NotEnoughMiners {
+        required: i64,
+        current: i64,
+    },
     NotYourGame,
 
     Serenity(serenity::Error),
@@ -74,6 +94,25 @@ impl std::fmt::Display for GamblingError {
                 write!(f, "You can't give yourself a gift... How selfish!")
             },
             Self::SelfSend => write!(f, "You cannot send funds to yourself"),
+            Self::NotInServer => write!(f, "They aren't in this server."),
+            Self::AccountTooNew { yours: true, at } => write!(
+                f,
+                "Your account is too new to send coins. Try again <t:{at}:R>."
+            ),
+            Self::AccountTooNew { yours: false, at } => write!(
+                f,
+                "Their account is too new to receive coins. Try again <t:{at}:R>."
+            ),
+            Self::SendLimit { left, resets } => write!(
+                f,
+                "You can send `{}` more coins today. The limit resets <t:{resets}:R>.",
+                left.format()
+            ),
+            Self::ReceiveLimit { left, resets } => write!(
+                f,
+                "They can receive `{}` more coins today. The limit resets <t:{resets}:R>.",
+                left.format()
+            ),
             Self::NegativeAmount => write!(f, "Amount cannot be negative"),
             Self::ZeroAmount => write!(f, "Amount cannot be 0"),
             Self::InvalidPrediction => write!(f, "Invalid prediction value."),
@@ -125,6 +164,10 @@ impl std::error::Error for GamblingError {
             | Self::GiftUsed(_)
             | Self::SelfGift
             | Self::SelfSend
+            | Self::NotInServer
+            | Self::AccountTooNew { .. }
+            | Self::SendLimit { .. }
+            | Self::ReceiveLimit { .. }
             | Self::NegativeAmount
             | Self::ZeroAmount
             | Self::InvalidPrediction
@@ -152,6 +195,10 @@ impl Respond for GamblingError {
             | Self::GiftUsed(_)
             | Self::SelfGift
             | Self::SelfSend
+            | Self::NotInServer
+            | Self::AccountTooNew { .. }
+            | Self::SendLimit { .. }
+            | Self::ReceiveLimit { .. }
             | Self::NegativeAmount
             | Self::ZeroAmount
             | Self::InvalidPrediction
@@ -205,6 +252,10 @@ impl From<GamblingError> for HandlerError {
             | GamblingError::GiftUsed(_)
             | GamblingError::SelfGift
             | GamblingError::SelfSend
+            | GamblingError::NotInServer
+            | GamblingError::AccountTooNew { .. }
+            | GamblingError::SendLimit { .. }
+            | GamblingError::ReceiveLimit { .. }
             | GamblingError::NegativeAmount
             | GamblingError::ZeroAmount
             | GamblingError::InvalidPrediction

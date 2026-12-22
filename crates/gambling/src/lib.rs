@@ -3,11 +3,11 @@ use std::sync::OnceLock;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use serenity::all::{EmojiId, Http, UserId};
-use tokio::sync::OnceCell;
+use serenity::all::EmojiId;
 use zayden_core::EmojiCache;
 
 mod board;
+pub mod close;
 pub mod commands;
 pub mod common;
 pub mod components;
@@ -20,11 +20,13 @@ mod level_reward;
 pub mod members;
 pub mod models;
 pub mod stamina;
+pub mod transfer;
 pub mod utils;
 mod wallet;
 mod worker;
 
-pub use board::GamblingBoards;
+pub use board::{GamblingBoards, HIGHERLOWER};
+pub use close::{LottoDraw, WeeklyGems};
 pub use commands::Commands;
 pub use commands::craft::{CraftCommit, CraftDelta, CraftManager, CraftRow};
 pub use commands::dig::{DigCommit, DigDelta, DigRow};
@@ -48,15 +50,7 @@ pub use common::{
 };
 pub use discord::GamblingModule;
 pub use error::{GamblingError, Result};
-pub use games::{
-    HigherLower,
-    HigherLowerManager,
-    Lotto,
-    LottoManager,
-    LottoRow,
-    jackpot,
-    select_winners,
-};
+pub use games::{LottoManager, LottoRow, jackpot, select_winners};
 pub use goals::GoalHandler;
 pub use level_reward::CoinReward;
 pub use models::{
@@ -135,20 +129,6 @@ pub fn card_to_num(emojis: &EmojiCache) -> Result<HashMap<EmojiId, u8>> {
         })?
     };
     Ok(deck.iter().copied().zip((1u8..=13).cycle().take(52)).collect())
-}
-
-static BOT_ID: OnceCell<UserId> = OnceCell::const_new();
-
-pub async fn bot_id(http: &Http) -> Result<UserId> {
-    BOT_ID
-        .get_or_try_init(|| async {
-            http.get_current_user()
-                .await
-                .map(|user| user.id)
-                .map_err(GamblingError::Serenity)
-        })
-        .await
-        .copied()
 }
 
 pub fn tomorrow(now: Option<Timestamp>) -> Result<i64> {

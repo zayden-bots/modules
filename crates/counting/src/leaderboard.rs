@@ -1,3 +1,5 @@
+use jiff::civil::Date;
+use jiff_sqlx::ToSqlx;
 use sqlx::PgPool;
 use zayden_core::paginate::{PAGE_SIZE, Window};
 
@@ -67,11 +69,18 @@ impl Board {
     }
 }
 
+/// `month` is the first day of a closed month for `Period::Month`; `None` is the
+/// running one. Only `Board::Users` and `Board::Total` read it.
+#[expect(
+    trivial_casts,
+    reason = "not a cast: `as T` is sqlx's bind-param type-override syntax, required because DATE has no built-in jiff mapping"
+)]
 pub async fn page(
     pool: &PgPool,
     board: Board,
     scope: Scope,
     period: Period,
+    month: Option<Date>,
     page: u32,
 ) -> Result<Page> {
     let page = page.clamp(1, MAX_PAGE);
@@ -80,7 +89,7 @@ pub async fn page(
     let limit = window.fetch_limit();
     let guild = scope.guild_id;
     let channel = scope.channel_id;
-    let month = period == Period::Month;
+    let monthly = period == Period::Month;
 
     let rows: Vec<Row> = match (board, period) {
         (Board::Users, Period::All) => sqlx::query!(
@@ -103,13 +112,14 @@ pub async fn page(
             r#"SELECT user_id AS "id!", SUM(correct)::bigint AS "value!"
             FROM counting_monthly
             WHERE guild_id = $1 AND ($2::bigint IS NULL OR channel_id = $2)
-                AND month = date_trunc('month', now() AT TIME ZONE 'UTC')::date
+                AND month = COALESCE($5::date, date_trunc('month', now() AT TIME ZONE 'UTC')::date)
             GROUP BY user_id HAVING SUM(correct) > 0
             ORDER BY 2 DESC, 1 LIMIT $3 OFFSET $4"#,
             guild,
             channel,
             limit,
-            offset
+            offset,
+            month.map(Date::to_sqlx) as Option<jiff_sqlx::Date>
         )
         .fetch_all(pool)
         .await?
@@ -147,7 +157,7 @@ pub async fn page(
             ORDER BY 2 DESC, 1 LIMIT $4 OFFSET $5"#,
             guild,
             channel,
-            month,
+            monthly,
             limit,
             offset
         )
@@ -176,13 +186,14 @@ pub async fn page(
             r#"SELECT channel_id AS "id!", SUM(correct)::bigint AS "value!"
             FROM counting_monthly
             WHERE guild_id = $1 AND ($2::bigint IS NULL OR channel_id = $2)
-                AND month = date_trunc('month', now() AT TIME ZONE 'UTC')::date
+                AND month = COALESCE($5::date, date_trunc('month', now() AT TIME ZONE 'UTC')::date)
             GROUP BY channel_id HAVING SUM(correct) > 0
             ORDER BY 2 DESC, 1 LIMIT $3 OFFSET $4"#,
             guild,
             channel,
             limit,
-            offset
+            offset,
+            month.map(Date::to_sqlx) as Option<jiff_sqlx::Date>
         )
         .fetch_all(pool)
         .await?
@@ -195,11 +206,16 @@ pub async fn page(
     Ok(Page { rows, has_next })
 }
 
-/// 1-based position on the `Board::Users` pages.
+/// 1-based position on the `Board::Users` pages of the same `period` and `month`.
+#[expect(
+    trivial_casts,
+    reason = "not a cast: `as T` is sqlx's bind-param type-override syntax, required because DATE has no built-in jiff mapping"
+)]
 pub async fn user_rank(
     pool: &PgPool,
     scope: Scope,
     period: Period,
+    month: Option<Date>,
     user_id: i64,
 ) -> Result<Option<i64>> {
     let rank = match period {
@@ -224,12 +240,13 @@ pub async fn user_rank(
                     SELECT user_id, ROW_NUMBER() OVER (ORDER BY SUM(correct) DESC, user_id) AS position
                     FROM counting_monthly
                     WHERE guild_id = $1 AND ($2::bigint IS NULL OR channel_id = $2)
-                        AND month = date_trunc('month', now() AT TIME ZONE 'UTC')::date
+                        AND month = COALESCE($4::date, date_trunc('month', now() AT TIME ZONE 'UTC')::date)
                     GROUP BY user_id HAVING SUM(correct) > 0
                 ) ranks WHERE user_id = $3"#,
                 scope.guild_id,
                 scope.channel_id,
-                user_id
+                user_id,
+                month.map(Date::to_sqlx) as Option<jiff_sqlx::Date>
             )
             .fetch_optional(pool)
             .await?

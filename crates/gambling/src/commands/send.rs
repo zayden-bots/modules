@@ -1,3 +1,4 @@
+use jiff::Timestamp;
 use serenity::all::{
     CommandInteraction,
     CommandOptionType,
@@ -16,6 +17,7 @@ use zayden_app::applications::Slot;
 use zayden_core::{FormatNum, RuntimeState, as_i64, parse_options};
 
 use crate::events::{Dispatch, Event, SendEvent};
+use crate::transfer::reserve;
 use crate::{
     Coins,
     Commands,
@@ -127,8 +129,10 @@ impl SendManager {
         sender: UserId,
         recipient: UserId,
         amount: i64,
-    ) -> sqlx::Result<bool> {
+    ) -> Result<bool> {
         let mut tx = pool.begin().await?;
+
+        reserve(&mut tx, slot, sender, recipient, amount, Timestamp::now()).await?;
 
         let debit = sqlx::query!(
             "UPDATE gambling
@@ -173,13 +177,17 @@ impl Commands {
 
         let mut options = parse_options(options);
 
-        let Some(ResolvedValue::User(recipient, _)) = options.remove("recipient")
+        let Some(ResolvedValue::User(recipient, member)) =
+            options.remove("recipient")
         else {
             return Err(GamblingError::InvalidAmount);
         };
 
         if recipient.id == interaction.user.id {
             return Err(GamblingError::SelfSend);
+        }
+        if member.is_none() {
+            return Err(GamblingError::NotInServer);
         }
 
         let Some(ResolvedValue::Integer(amount)) = options.remove("amount") else {

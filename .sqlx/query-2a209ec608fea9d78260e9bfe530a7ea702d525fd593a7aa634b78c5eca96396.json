@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT position AS \"position!\" FROM (\n                    SELECT user_id, ROW_NUMBER() OVER (ORDER BY SUM(correct) DESC, user_id) AS position\n                    FROM counting_monthly\n                    WHERE guild_id = $1 AND ($2::bigint IS NULL OR channel_id = $2)\n                        AND month = COALESCE($4::date, date_trunc('month', now() AT TIME ZONE 'UTC')::date)\n                    GROUP BY user_id HAVING SUM(correct) > 0\n                ) ranks WHERE user_id = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "position!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Date"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2a209ec608fea9d78260e9bfe530a7ea702d525fd593a7aa634b78c5eca96396"
+}

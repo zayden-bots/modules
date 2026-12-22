@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT score, best FROM arcade_scores\n        WHERE slot = 'zayden' AND guild_id = $1 AND user_id = $2 AND game = 'hangman'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "score",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "arcade_scores",
+            "name": "score"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "best",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "arcade_scores",
+            "name": "best"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "3c373610bd263ae34c0f1ad4e2cf27d4230d3a1ecef9ee0bfb74d5625ef75781"
+}

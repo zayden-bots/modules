@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gambling_transfers AS t (slot, user_id, day, received)\n             VALUES ($1, $2, $3, 100)\n             ON CONFLICT (slot, user_id, day)\n             DO UPDATE SET received = t.received + EXCLUDED.received",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "45266b00dfb74a7344897748f5b2108bdf966de0a57ff95eeccdf53b136cd0c0"
+}

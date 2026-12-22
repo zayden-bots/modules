@@ -2,18 +2,14 @@ use bigdecimal::ToPrimitive;
 use rand::distr::weighted::WeightedIndex;
 use rand::rng;
 use rand_distr::Distribution;
-use serenity::all::{ChannelId, CreateEmbed, CreateMessage, Mentionable, UserId};
+use serenity::all::UserId;
 use sqlx::postgres::PgQueryResult;
-use sqlx::{FromRow, PgConnection, Postgres};
-use tokio::sync::RwLock;
-use tracing::{debug, error};
+use sqlx::{FromRow, PgConnection};
 use zayden_app::applications::Slot;
-use zayden_core::{CronJob, FormatNum, RuntimeState, as_i64, as_u64};
+use zayden_core::{as_i64, as_u64};
 
 use crate::shop::LOTTO_TICKET;
-use crate::{Coins, GamblingError, GamblingManager, bot_id};
-
-const CHANNEL_ID: ChannelId = ChannelId::new(1_383_573_049_563_156_502);
+use crate::{Coins, GamblingError};
 
 pub struct LottoManager;
 
@@ -34,28 +30,47 @@ impl LottoManager {
         .await
     }
 
+    /// Locks the ticket rows of a draw: accounts up to `newest`, and the bot. The
+    /// wallets go first, because buying a ticket takes them in that order.
     pub async fn rows(
         conn: &mut PgConnection,
         slot: Slot,
+        newest: i64,
+        bot: UserId,
     ) -> sqlx::Result<Vec<LottoRow>> {
+        sqlx::query_file!(
+            "sql/LottoManager/lock_wallets.sql",
+            slot.as_str(),
+            LOTTO_TICKET.id
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+
         sqlx::query_file_as!(
             LottoRow,
             "sql/LottoManager/rows.sql",
             slot.as_str(),
-            LOTTO_TICKET.id
+            LOTTO_TICKET.id,
+            newest,
+            as_i64(bot.get())
         )
         .fetch_all(conn)
         .await
     }
 
+    /// Counts the tickets of the same rows as `rows`.
     pub async fn total_tickets(
         conn: &mut PgConnection,
         slot: Slot,
+        newest: i64,
+        bot: UserId,
     ) -> sqlx::Result<i64> {
         sqlx::query_file_scalar!(
             "sql/LottoManager/total_tickets.sql",
             slot.as_str(),
-            LOTTO_TICKET.id
+            LOTTO_TICKET.id,
+            newest,
+            as_i64(bot.get())
         )
         .fetch_one(conn)
         .await
@@ -66,11 +81,13 @@ impl LottoManager {
     pub async fn delete_tickets(
         conn: &mut PgConnection,
         slot: Slot,
+        users: &[i64],
     ) -> sqlx::Result<PgQueryResult> {
         sqlx::query_file!(
             "sql/LottoManager/delete_tickets.sql",
             slot.as_str(),
-            LOTTO_TICKET.id
+            LOTTO_TICKET.id,
+            users
         )
         .execute(conn)
         .await
@@ -149,104 +166,4 @@ pub fn select_winners(
     }
 
     Ok(winners)
-}
-
-pub struct Lotto;
-
-impl Lotto {
-    pub fn cron_job(slot: Slot) -> Result<CronJob, jiff_cron::error::Error> {
-        Ok(CronJob::new("lotto", "0 0 17 * * Fri *")?.set_action(move |ctx, pool| async move {
-            if let Err(e) = (async {
-                let bot_id = bot_id(&ctx.http)
-                    .await
-                    .map_err(|e| GamblingError::Internal(format!("bot_id fetch failed: {e}")))?;
-
-                let mut tx: sqlx::Transaction<'static, Postgres> = pool.begin().await?;
-
-                let mut rows = LottoManager::rows(&mut tx, slot).await?;
-
-                let total_tickets: i64 = rows.iter().map(LottoRow::quantity).sum();
-
-                rows.retain(|row| as_u64(row.user_id) != bot_id.get());
-
-                let prize_share = [50, 30, 20];
-                let expected_winners = prize_share.len();
-
-                if rows.len() < expected_winners {
-                    debug!("fewer eligible participants than prize tiers - skipping");
-                    return Ok(());
-                }
-
-                let jackpot = jackpot(total_tickets);
-
-                let winners = select_winners(rows, &prize_share, jackpot)?;
-
-                LottoManager::delete_tickets(&mut tx, slot).await?;
-
-                let emojis = {
-                    let data = ctx.data::<RwLock<RuntimeState>>();
-                    let data = data.read().await;
-                    data.emojis()
-                };
-
-                let coin = emojis
-                    .emoji("heads")
-                    .map_err(|n| GamblingError::Internal(format!("emoji '{n}' not in cache")))?;
-
-                let mut lines = Vec::with_capacity(expected_winners);
-
-                for (winner, payout) in winners {
-                    GamblingManager::add_coins(&mut tx, slot, winner, payout).await?;
-
-                    let display_name = winner
-                        .to_user(&ctx)
-                        .await
-                        .map_or_default(|u| u.display_name().to_string());
-
-                    let line = format!(
-                        "{} ({display_name}) has won {} <:coin:{coin}> from the lottery!",
-                        winner.mention(),
-                        payout.format()
-                    );
-
-                    lines.push(line);
-                }
-
-                tx.commit().await?;
-
-                let ticket_emoji = LOTTO_TICKET.emoji(&emojis).map_err(|e| {
-                    GamblingError::Internal(format!("lotto ticket emoji failed: {e}"))
-                })?;
-
-                let embed = CreateEmbed::new()
-                    .title(format!(
-                        "<:coin:{coin}> <:coin:{coin}> Lottery!! <:coin:{coin}> <:coin:{coin}>"
-                    ))
-                    .field(
-                        "Tickets Bought",
-                        format!("{} {ticket_emoji}", total_tickets.format()),
-                        false,
-                    )
-                    .field(
-                        "Jackpot Value",
-                        format!("{} <:coin:{coin}>", jackpot.format()),
-                        false,
-                    );
-
-                CHANNEL_ID
-                    .widen()
-                    .send_message(
-                        &ctx.http,
-                        CreateMessage::new().content(lines.join("\n")).embed(embed),
-                    )
-                    .await?;
-
-                Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
-            })
-            .await
-            {
-                error!("lotto cron job failed: {e}");
-            }
-        }))
-    }
 }

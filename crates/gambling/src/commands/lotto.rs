@@ -1,3 +1,5 @@
+use contracts::eligibility::newest_eligible;
+use jiff::Timestamp;
 use serenity::all::{
     CommandInteraction,
     CommandOptionType,
@@ -5,22 +7,16 @@ use serenity::all::{
     CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
+    UserId,
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
-use zayden_core::{FormatNum, RuntimeState, Scheduled};
+use zayden_core::{FormatNum, RuntimeState};
 
+use crate::close::next_draw;
 use crate::shop::LOTTO_TICKET;
-use crate::{
-    Commands,
-    GamblingError,
-    Lotto,
-    LottoManager,
-    LottoRow,
-    Result,
-    jackpot,
-};
+use crate::{Commands, GamblingError, LottoManager, LottoRow, Result, jackpot};
 
 impl Commands {
     pub async fn lotto(
@@ -28,12 +24,16 @@ impl Commands {
         interaction: &CommandInteraction,
         pool: &PgPool,
         slot: Slot,
+        bot: UserId,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
+        let now = Timestamp::now();
         let mut tx = pool.begin().await?;
 
-        let total_tickets = LottoManager::total_tickets(&mut tx, slot).await?;
+        let total_tickets =
+            LottoManager::total_tickets(&mut tx, slot, newest_eligible(now), bot)
+                .await?;
 
         let row = LottoManager::row(&mut tx, slot, interaction.user.id)
             .await?
@@ -47,17 +47,7 @@ impl Commands {
 
         let lotto_emoji = LOTTO_TICKET.emoji(&emojis)?;
 
-        let timestamp = {
-            Lotto::cron_job(slot)
-                .map_err(|e| {
-                    GamblingError::Internal(format!(
-                        "lotto cron schedule invalid: {e}"
-                    ))
-                })?
-                .next_run(jiff::Timestamp::now())
-                .unwrap_or_default()
-                .as_second()
-        };
+        let timestamp = next_draw(now)?;
 
         let coin = emojis.emoji("heads").map_err(|n| {
             GamblingError::Internal(format!("emoji '{n}' not in cache"))

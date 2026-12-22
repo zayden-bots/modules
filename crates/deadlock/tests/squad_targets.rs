@@ -1,11 +1,4 @@
-use deadlock::db::squad_channel::{
-    delete,
-    leaderboard_guilds,
-    select,
-    set_leaderboard_message,
-    targets_for,
-    upsert,
-};
+use deadlock::db::squad_channel::{delete, select, targets_for, upsert};
 use sqlx::PgPool;
 
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("squad_targets"))]
@@ -33,31 +26,11 @@ async fn targets_are_per_member(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("squad_targets"))]
-async fn leaderboards_go_only_to_gated_guilds_with_the_toggle_on(pool: PgPool) {
-    let guilds: Vec<i64> = leaderboard_guilds(&pool)
-        .await
-        .unwrap()
-        .iter()
-        .map(|target| target.channel.guild_id)
-        .collect();
+async fn saving_the_channel_again_moves_it(pool: PgPool) {
+    upsert(&pool, 1, 999).await.unwrap();
 
-    assert_eq!(guilds, vec![1, 4, 6]);
-}
-
-#[sqlx::test(migrator = "schema::MIGRATOR", fixtures("squad_targets"))]
-async fn changing_the_channel_forgets_the_stored_leaderboard_message(pool: PgPool) {
-    set_leaderboard_message(&pool, 1, 555).await.unwrap();
-
-    upsert(&pool, 1, 101, false).await.unwrap();
-    let kept = select(&pool, 1).await.unwrap().unwrap();
-    assert_eq!(kept.leaderboard_message_id, Some(555));
-    assert!(!kept.leaderboard);
-
-    upsert(&pool, 1, 999, true).await.unwrap();
     let moved = select(&pool, 1).await.unwrap().unwrap();
-    assert_eq!(moved.channel_id, 999);
-    assert_eq!(moved.leaderboard_message_id, None);
-    assert!(moved.leaderboard);
+    assert_eq!((moved.guild_id, moved.channel_id), (1, 999));
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("squad_targets"))]

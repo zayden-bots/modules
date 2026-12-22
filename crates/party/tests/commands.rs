@@ -185,7 +185,7 @@ fn qotd_is_a_group_of_three() {
 }
 
 #[test]
-fn trivia_config_is_a_group_of_eleven() {
+fn trivia_config_is_a_group_of_seven() {
     let config = definition(Rating::Teen, "admin trivia").unwrap();
 
     assert_eq!(config["type"], 2);
@@ -194,10 +194,6 @@ fn trivia_config_is_a_group_of_eleven() {
         "reveal",
         "review-channel",
         "review-correct",
-        "weekly-role",
-        "monthly-role",
-        "tier-add",
-        "tier-remove",
         "question-add",
         "questions",
         "question-disable",

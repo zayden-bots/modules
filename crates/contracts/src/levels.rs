@@ -5,6 +5,9 @@ use zayden_app::applications::Slot;
 
 use crate::ContractError;
 
+/// A member's level in one server, as milestone rules name it.
+pub const LEVEL_STAT: &str = "levels.level";
+
 /// XP needed to go from `level` to `level + 1`.
 #[must_use]
 pub const fn level_up_xp(level: i32) -> i32 {

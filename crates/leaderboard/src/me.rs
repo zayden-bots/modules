@@ -68,6 +68,7 @@ pub async fn ranks(
                     board,
                     place: Place::Server(guild),
                     period: BoardPeriod::All,
+                    start: None,
                     page: 1,
                 };
                 rank_on(pool, Arc::clone(&provider), query, user)

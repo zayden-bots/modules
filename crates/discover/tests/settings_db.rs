@@ -2,6 +2,60 @@ use discover::settings::{self, DiscoverSettings};
 use jiff::civil::date;
 use sqlx::PgPool;
 
+const APP: i64 = 100;
+const CUSTOM_APP: i64 = 200;
+
+async fn register_default(pool: &PgPool) -> sqlx::Result<()> {
+    sqlx::query!(
+        "INSERT INTO applications (application_id, slot, kind, bot_user_id, name)
+        VALUES ($1, 'zayden', 'default', $1, 'z')",
+        APP
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// A custom bot that is present, entitled and attached, so it serves the guild.
+async fn serve_with_custom_bot(pool: &PgPool, guild: i64) -> sqlx::Result<()> {
+    sqlx::query!(
+        "INSERT INTO applications
+            (application_id, slot, kind, bot_user_id, name, public_key,
+            token_ct, token_nonce, key_id, registered_by)
+        VALUES ($1, 'zayden', 'custom', $1, 'custom', 'pk', '\\x01', '\\x02', 1, 1)",
+        CUSTOM_APP
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO application_guilds (guild_id, slot, application_id, attached_by)
+        VALUES ($1, 'zayden', $2, 1)",
+        guild,
+        CUSTOM_APP
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO guild_presence (guild_id, application_id) VALUES ($1, $2)",
+        guild,
+        CUSTOM_APP
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO entitlements (provider, external_id, scope_type, scope_id, tier)
+        VALUES ('test', 'e1', 'guild', $1, 'ultra')",
+        guild
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+fn guild_ids(rows: &[DiscoverSettings]) -> Vec<i64> {
+    rows.iter().map(|row| row.guild_id).collect()
+}
+
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn get_defaults_without_a_row(pool: PgPool) {
     assert_eq!(settings::get(&pool, 1).await.unwrap(), DiscoverSettings::empty(1));
@@ -45,17 +99,13 @@ async fn clear_chess_keeps_hour_and_last_posted(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn list_chess_only_returns_rows_with_a_channel(pool: PgPool) {
+    register_default(&pool).await.unwrap();
     settings::set_chess(&pool, 1, 10, None).await.unwrap();
     settings::set_freegames(&pool, 2, 20).await.unwrap();
     settings::set_chess(&pool, 3, 30, None).await.unwrap();
     settings::clear_chess(&pool, 3).await.unwrap();
-    let ids: Vec<i64> = settings::list_chess(&pool)
-        .await
-        .unwrap()
-        .iter()
-        .map(|r| r.guild_id)
-        .collect();
-    assert_eq!(ids, [1]);
+    let rows = settings::list_chess(&pool, APP).await.unwrap();
+    assert_eq!(guild_ids(&rows), [1]);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
@@ -129,26 +179,40 @@ async fn oversized_claim_is_rejected(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn list_freegames_only_returns_rows_with_a_channel(pool: PgPool) {
+    register_default(&pool).await.unwrap();
     settings::set_freegames(&pool, 1, 10).await.unwrap();
     settings::set_chess(&pool, 2, 20, None).await.unwrap();
-    let ids: Vec<i64> = settings::list_freegames(&pool)
-        .await
-        .unwrap()
-        .iter()
-        .map(|r| r.guild_id)
-        .collect();
-    assert_eq!(ids, [1]);
+    let rows = settings::list_freegames(&pool, APP).await.unwrap();
+    assert_eq!(guild_ids(&rows), [1]);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_guild_with_a_custom_bot_is_left_to_that_bot(pool: PgPool) {
+    register_default(&pool).await.unwrap();
+    for guild in [1, 2] {
+        settings::set_chess(&pool, guild, 10, None).await.unwrap();
+        settings::set_freegames(&pool, guild, 20).await.unwrap();
+    }
+    serve_with_custom_bot(&pool, 2).await.unwrap();
+
+    for (application, served) in [(APP, 1), (CUSTOM_APP, 2)] {
+        let chess = settings::list_chess(&pool, application).await.unwrap();
+        let free = settings::list_freegames(&pool, application).await.unwrap();
+        assert_eq!(guild_ids(&chess), [served], "{application}");
+        assert_eq!(guild_ids(&free), [served], "{application}");
+    }
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn deleting_the_guild_cascades(pool: PgPool) {
+    register_default(&pool).await.unwrap();
     settings::set_chess(&pool, 1, 10, None).await.unwrap();
     sqlx::query!("DELETE FROM guilds WHERE id = $1", 1_i64)
         .execute(&pool)
         .await
         .unwrap();
     assert_eq!(settings::get(&pool, 1).await.unwrap(), DiscoverSettings::empty(1));
-    assert_eq!(settings::list_chess(&pool).await.unwrap(), Vec::new());
+    assert_eq!(settings::list_chess(&pool, APP).await.unwrap(), Vec::new());
 }
 
 #[test]

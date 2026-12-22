@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gambling_mine (slot, user_id, prestige) VALUES ('zayden', $1, $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1858cf7e48b387e2d8dfda7b7999f07e915edafaa9170d1a42f1c10462e2927e"
+}

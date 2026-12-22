@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gambling_transfers\n         SET sent = sent + CASE WHEN user_id = $2 THEN $4::bigint ELSE 0 END,\n             received = received + CASE WHEN user_id = $3 THEN $4::bigint ELSE 0 END\n         WHERE slot = $1 AND user_id IN ($2, $3) AND day = $5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "81e3b698de0320a98735a5572affb4261ba7e56b1eb4a11afde8241e51589d52"
+}

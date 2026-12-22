@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n    g.user_id\nFROM\n    gambling g\nWHERE\n    g.slot = $1\n    AND EXISTS (\n        SELECT\n            1\n        FROM\n            gambling_inventory i\n        WHERE\n            i.slot = g.slot\n            AND i.user_id = g.user_id\n            AND i.item_id = $2\n    )\nORDER BY\n    g.user_id\nFOR UPDATE\n    OF g\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "202808919cf8157081ac946095e5270c4e8bac3b2a1befb8a732bf25bedd9318"
+}

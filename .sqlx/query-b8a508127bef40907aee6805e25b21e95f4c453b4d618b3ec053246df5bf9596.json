@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO period_claims (rule, period_start)\n         VALUES ('fake.weekly:zayden', '2026-11-23')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "b8a508127bef40907aee6805e25b21e95f4c453b4d618b3ec053246df5bf9596"
+}

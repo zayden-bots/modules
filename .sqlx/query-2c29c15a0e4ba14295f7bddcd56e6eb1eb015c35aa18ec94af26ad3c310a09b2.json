@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gambling_inventory SET quantity = quantity + 100\n            WHERE slot = 'zayden' AND user_id = 1 AND item_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2c29c15a0e4ba14295f7bddcd56e6eb1eb015c35aa18ec94af26ad3c310a09b2"
+}

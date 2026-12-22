@@ -2,17 +2,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use contracts::{BoardProvider, LevelUpListener, Wallet};
+use contracts::{BoardProvider, LevelUpListener, PeriodClose, Wallet};
 use serenity::all::FullEvent;
 use zayden_core::{
     CapabilityBuilder,
     Cooldown,
     CooldownScope,
-    CronResult,
     EventCtx,
     EventKind,
     HandlerError,
-    Identity,
     Module,
     OverlapError,
     RegistryBuilder,
@@ -64,7 +62,7 @@ use tictactoe::TicTacToe;
 use work::Work;
 
 use crate::members::{self, Seen};
-use crate::{CoinReward, GamblingBoards, GamblingWallet};
+use crate::{CoinReward, GamblingBoards, GamblingWallet, LottoDraw, WeeklyGems};
 
 pub struct GamblingModule;
 
@@ -74,17 +72,6 @@ impl Module for GamblingModule {
         "gambling"
     }
 
-    fn entity_jobs(&self, me: Identity) -> Vec<CronResult> {
-        if me.is_primary() {
-            vec![
-                crate::Lotto::cron_job(me.slot),
-                crate::HigherLower::cron_job(me.slot),
-            ]
-        } else {
-            Vec::new()
-        }
-    }
-
     fn provide(&self, caps: &mut CapabilityBuilder) {
         let wallet: Arc<dyn Wallet> = Arc::new(GamblingWallet);
         let listener: Arc<dyn LevelUpListener> = Arc::new(CoinReward);
@@ -92,6 +79,8 @@ impl Module for GamblingModule {
         caps.offer("gambling", wallet);
         caps.offer("gambling", listener);
         caps.offer::<dyn BoardProvider>("gambling", Arc::new(GamblingBoards));
+        caps.offer::<dyn PeriodClose>("gambling", Arc::new(WeeklyGems));
+        caps.offer::<dyn PeriodClose>("gambling", Arc::new(LottoDraw));
     }
 
     fn events(&self) -> &'static [EventKind] {

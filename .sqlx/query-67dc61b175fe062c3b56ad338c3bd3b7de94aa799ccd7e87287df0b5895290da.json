@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gambling SET coins = 0 WHERE slot = 'zayden' AND user_id = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "67dc61b175fe062c3b56ad338c3bd3b7de94aa799ccd7e87287df0b5895290da"
+}

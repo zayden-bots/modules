@@ -3,8 +3,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use contracts::BoardProvider;
 use contracts::umbrella::ME;
+use contracts::{BoardProvider, StatSource};
 use moka::future::Cache;
 use serenity::all::{Channel, CreateCommandOption, FullEvent, Http, Message};
 use sqlx::PgPool;
@@ -27,6 +27,7 @@ use zayden_core::{
 
 use crate::blocked;
 use crate::board::LevelsBoards;
+use crate::stats::LevelsStats;
 
 const CACHE_CAPACITY: u64 = 10_000;
 const PARENT_TTL: Duration = Duration::from_hours(1);
@@ -136,6 +137,7 @@ impl Module for LevelsModule {
 
     fn provide(&self, caps: &mut CapabilityBuilder) {
         caps.offer::<dyn BoardProvider>("levels", Arc::new(LevelsBoards));
+        caps.offer::<dyn StatSource>("levels", Arc::new(LevelsStats));
     }
 
     fn events(&self) -> &'static [EventKind] {

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT w.guild_id AS \"guild_id!\" FROM (\n               SELECT guild_id FROM podium_rules WHERE slot = $1\n               UNION\n               SELECT guild_id FROM board_posts WHERE slot = $1 AND kind = 'live'\n           ) w\n           WHERE serving_application(w.guild_id, $1) = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guild_id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "bccc7d59b7de32c0a9e3224bd425370509567dbbc179cc6636b0b727a69d490d"
+}

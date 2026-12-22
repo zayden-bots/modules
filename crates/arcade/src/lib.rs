@@ -14,7 +14,7 @@ pub mod state;
 pub mod tasks;
 pub mod words;
 
-pub use board::ArcadeBoards;
+pub use board::{ARCADE_BOARDS, ARCADE_STATS};
 pub use discord::ArcadeModule;
 pub use error::{ArcadeError, Result};
 pub use game::Game;

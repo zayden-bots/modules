@@ -64,6 +64,13 @@ const fn board(
     }
 }
 
+/// Closed months are kept per member and per channel of one server.
+fn closed_month_served(board: Board, period: Period, place: Place) -> bool {
+    matches!(board, Board::Users | Board::Total)
+        && period == Period::Month
+        && place != Place::Global
+}
+
 fn target(q: &BoardQuery) -> Result<(Board, Period), ContractError> {
     let served = BOARDS.contains(q.board) && q.board.periods.contains(&q.period);
     let period = match q.period {
@@ -73,7 +80,10 @@ fn target(q: &BoardQuery) -> Result<(Board, Period), ContractError> {
     };
     Board::parse(q.board.choice)
         .zip(period)
-        .filter(|_| served)
+        .filter(|&(board, period)| {
+            served
+                && (q.start.is_none() || closed_month_served(board, period, q.place))
+        })
         .ok_or(ContractError::UnsupportedQuery(q.board.key))
 }
 
@@ -118,7 +128,9 @@ impl BoardProvider for CountingBoards {
         let user = |id| Subject::User(UserId::new(as_u64(id)));
 
         if let Some(scope) = local_scope(q.place) {
-            let page = leaderboard::page(pool, board, scope, period, q.page).await?;
+            let page =
+                leaderboard::page(pool, board, scope, period, q.start, q.page)
+                    .await?;
             let entries = page
                 .rows
                 .into_iter()
@@ -130,6 +142,7 @@ impl BoardProvider for CountingBoards {
                     },
                     value: row.value,
                     extra: Vec::new(),
+                    text: None,
                     live: row.live,
                 })
                 .collect();
@@ -150,6 +163,7 @@ impl BoardProvider for CountingBoards {
                 },
                 value: row.value,
                 extra: Vec::new(),
+                text: None,
                 live: row.live,
             })
             .collect();
@@ -168,7 +182,9 @@ impl BoardProvider for CountingBoards {
         };
         let user = as_i64(user.get());
         let rank = match local_scope(q.place) {
-            Some(scope) => leaderboard::user_rank(pool, scope, period, user).await?,
+            Some(scope) => {
+                leaderboard::user_rank(pool, scope, period, q.start, user).await?
+            },
             None => global::user_rank(pool, q.slot, period, user).await?,
         };
         Ok(rank.map(i64::unsigned_abs))

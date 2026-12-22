@@ -14,6 +14,7 @@ use zayden_core::{
     CommandMetadata,
     ComponentCtx,
     CoreError,
+    Give,
     HandlerError,
     IdMatch,
     InvocationCtx,
@@ -105,6 +106,8 @@ impl ModuleComponent for PanelCmd {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.settings.roles,
+            &cx.app.db,
+            cx.me,
         )
         .await?;
         Ok(())
@@ -153,19 +156,20 @@ impl CommandFragment for ManVerify {
 
         let role = crate::verified_role(&cx.app.settings.roles, guild_id).await?;
 
-        cx.ctx
-            .http
-            .add_member_role(
-                guild_id,
-                user.id,
-                role,
-                Some(&format!(
-                    "User manually verified by {}.",
-                    cx.interaction.user.display_name()
-                )),
-            )
-            .await
-            .map_err(VerifyError::RoleNotGiven)?;
+        let reason = format!(
+            "User manually verified by {}.",
+            cx.interaction.user.display_name()
+        );
+        crate::grant_verified(&cx.ctx.http, &cx.app.db, cx.me, guild_id, Give {
+            user: user.id,
+            role,
+            held: None,
+            reason: Some(&reason),
+        })
+        .await
+        .map_err(|error| {
+            VerifyError::from_grant(error, VerifyError::RoleNotGiven)
+        })?;
 
         cx.interaction
             .edit_response(

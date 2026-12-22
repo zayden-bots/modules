@@ -7,7 +7,8 @@ use crate::error::Result;
 
 pub const MOST_LIKELY_CLOSE: &str = "party_most_likely_close";
 pub const TRIVIA_CLOSE: &str = "party_trivia_close";
-pub const KINDS: &[&str] = &[MOST_LIKELY_CLOSE, TRIVIA_CLOSE];
+pub const TRIVIA_SCORE: &str = "party_trivia_score";
+pub const KINDS: &[&str] = &[MOST_LIKELY_CLOSE, TRIVIA_CLOSE, TRIVIA_SCORE];
 
 pub const MOST_LIKELY_JOIN: SignedDuration = SignedDuration::from_mins(3);
 pub const MOST_LIKELY_VOTE: SignedDuration = SignedDuration::from_mins(2);
@@ -89,5 +90,32 @@ pub async fn cancel_trivia(
     round_id: i64,
 ) -> Result<()> {
     ScheduledTasks::cancel(pool, application_id, &trivia_key(round_id)).await?;
+    Ok(())
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct TriviaScore {
+    pub round_id: i64,
+}
+
+/// Queues one scoring task per round; a round already queued stays as it is.
+pub async fn ensure_trivia_scores(
+    pool: &PgPool,
+    application_id: i64,
+    rounds: &[i64],
+) -> Result<()> {
+    let run_at = Timestamp::now();
+    let tasks = rounds
+        .iter()
+        .map(|&round_id| {
+            Ok(NewTask {
+                kind: TRIVIA_SCORE,
+                key: format!("{TRIVIA_SCORE}:{round_id}"),
+                run_at,
+                payload: serde_json::to_value(TriviaScore { round_id })?,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    ScheduledTasks::ensure(pool, application_id, &tasks).await?;
     Ok(())
 }

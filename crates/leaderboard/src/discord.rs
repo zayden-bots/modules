@@ -5,6 +5,7 @@ use async_trait::async_trait;
 use contracts::board::MAX_PAGE;
 use contracts::umbrella::TOP;
 use contracts::{BoardDef, BoardProvider, BoardQuery, Place, ScopeKind};
+use jiff::Timestamp;
 use serenity::all::{
     CommandInteraction,
     CommandOptionType,
@@ -14,18 +15,24 @@ use serenity::all::{
     CreateComponent,
     CreateEmbed,
     EditInteractionResponse,
+    GuildId,
     Http,
     UserId,
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
+use tracing::error;
+use zayden_app::tasks::Task;
 use zayden_core::paginate::{PAGE_SIZE, page_of_rank};
 use zayden_core::{
     Capabilities,
     CommandFragment,
     ComponentCtx,
+    CronJob,
+    CronResult,
     HandlerError,
     IdMatch,
+    Identity,
     InvocationCtx,
     Module,
     ModuleComponent,
@@ -33,16 +40,24 @@ use zayden_core::{
     RegistryBuilder,
     RuntimeState,
     Scope,
+    TaskCtx,
     Umbrella,
+    as_u64,
     display_safe,
     reply,
     update,
 };
 
+use crate::announce::ANNOUNCE;
 use crate::custom_id::{self, LbId, LbNav};
 use crate::error::{LeaderboardError, Result};
 use crate::names::{Label, Names};
-use crate::{me, options, render};
+use crate::tasks::board_in;
+use crate::{announce, close, me, options, posts, render, tasks};
+
+const TICK_ID: &str = "leaderboard_tick";
+/// A minute past, so a period has closed and its last writes are in.
+const TICK_SCHEDULE: &str = "0 1-59/10 * * * * *";
 
 pub struct LeaderboardModule {
     names: Arc<Names>,
@@ -90,6 +105,55 @@ impl Module for LeaderboardModule {
         }
         b.add_fragment(MeFragment)?;
         Ok(())
+    }
+
+    fn entity_jobs(&self, me: Identity) -> Vec<CronResult> {
+        vec![CronJob::new(TICK_ID, TICK_SCHEDULE).map(|job| {
+            job.set_action(move |_ctx: Context, pool: PgPool| async move {
+                if let Err(error) = tasks::tick(&pool, me, Timestamp::now()).await {
+                    error!(?error, "leaderboard tick failed");
+                }
+            })
+        })]
+    }
+
+    fn task_kinds(&self) -> &'static [&'static str] {
+        tasks::KINDS
+    }
+
+    async fn run_task(
+        &self,
+        cx: &TaskCtx<'_>,
+        task: &Task,
+    ) -> Result<(), HandlerError> {
+        self.run(cx, task).await.map_err(HandlerError::from)
+    }
+}
+
+impl LeaderboardModule {
+    async fn run(&self, cx: &TaskCtx<'_>, task: &Task) -> Result<()> {
+        let (http, pool, slot) = (&cx.ctx.http, &cx.app.db, cx.me.slot);
+        match task.kind.as_str() {
+            tasks::GUILD => {
+                let payload: tasks::GuildPayload = task.payload()?;
+                let guild = GuildId::new(as_u64(payload.guild));
+                tasks::run_guild(cx, &self.names, guild).await
+            },
+            tasks::CLOSE => {
+                let now = Timestamp::now();
+                close::run(pool, &cx.caps, slot, cx.me.user_id, now).await;
+                Ok(())
+            },
+            ANNOUNCE => {
+                let post = task.payload()?;
+                announce::run(pool, http, &self.names, slot, &task.key, post).await
+            },
+            tasks::TAKE_DOWN => {
+                posts::take_down(http, task.payload()?).await?;
+                Ok(())
+            },
+            _ => Ok(()),
+        }
     }
 }
 
@@ -206,6 +270,7 @@ impl BoardFragment {
                 ScopeKind::Global => Place::Global,
             },
             period: selection.period,
+            start: None,
             page: 1,
         };
 
@@ -296,23 +361,13 @@ pub async fn find_board(
     key: &str,
 ) -> Result<(Arc<dyn BoardProvider>, &'static BoardDef)> {
     let enabled = caps.all::<dyn BoardProvider>(scope).await;
-    if let Some(found) = board_in(enabled, key) {
+    if let Some(found) = board_in(&enabled, key) {
         return Ok(found);
     }
-    Err(if board_in(caps.offered(), key).is_some() {
+    Err(if board_in(&caps.offered(), key).is_some() {
         LeaderboardError::TurnedOff
     } else {
         LeaderboardError::OutOfDate
-    })
-}
-
-fn board_in(
-    providers: Vec<(&'static str, Arc<dyn BoardProvider>)>,
-    key: &str,
-) -> Option<(Arc<dyn BoardProvider>, &'static BoardDef)> {
-    providers.into_iter().find_map(|(_, provider)| {
-        let board = provider.boards().iter().find(|board| board.key == key)?;
-        Some((provider, board))
     })
 }
 

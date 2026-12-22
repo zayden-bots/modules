@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM period_claims WHERE rule = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4bdfc4b96521d35bd95f6da06e4c6a26e981946baee5f40a8bf855d6aab855c3"
+}

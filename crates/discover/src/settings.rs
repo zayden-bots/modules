@@ -131,7 +131,11 @@ pub async fn clear_freegames(pool: &PgPool, guild_id: i64) -> Result<()> {
     Ok(())
 }
 
-pub async fn list_chess(pool: &PgPool) -> Result<Vec<DiscoverSettings>> {
+/// Only the guilds that `application` serves.
+pub async fn list_chess(
+    pool: &PgPool,
+    application: i64,
+) -> Result<Vec<DiscoverSettings>> {
     let rows = sqlx::query_as!(
         SettingsRow,
         r#"SELECT
@@ -143,14 +147,20 @@ pub async fn list_chess(pool: &PgPool) -> Result<Vec<DiscoverSettings>> {
             freegames_seen_ids
         FROM discover_settings
         WHERE chess_channel_id IS NOT NULL
-        ORDER BY guild_id"#
+            AND serving_application(guild_id, 'zayden') = $1
+        ORDER BY guild_id"#,
+        application
     )
     .fetch_all(pool)
     .await?;
     Ok(rows.into_iter().map(DiscoverSettings::from).collect())
 }
 
-pub async fn list_freegames(pool: &PgPool) -> Result<Vec<DiscoverSettings>> {
+/// Only the guilds that `application` serves.
+pub async fn list_freegames(
+    pool: &PgPool,
+    application: i64,
+) -> Result<Vec<DiscoverSettings>> {
     let rows = sqlx::query_as!(
         SettingsRow,
         r#"SELECT
@@ -162,7 +172,9 @@ pub async fn list_freegames(pool: &PgPool) -> Result<Vec<DiscoverSettings>> {
             freegames_seen_ids
         FROM discover_settings
         WHERE freegames_channel_id IS NOT NULL
-        ORDER BY guild_id"#
+            AND serving_application(guild_id, 'zayden') = $1
+        ORDER BY guild_id"#,
+        application
     )
     .fetch_all(pool)
     .await?;
