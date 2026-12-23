@@ -90,18 +90,6 @@ async fn award(
     .await
 }
 
-async fn score_row(pool: &PgPool) -> sqlx::Result<(i64, i32)> {
-    let row = sqlx::query!(
-        "SELECT score, best FROM arcade_scores
-        WHERE slot = 'zayden' AND guild_id = $1 AND user_id = $2 AND game = 'hangman'",
-        GUILD.get().cast_signed(),
-        USER.get().cast_signed()
-    )
-    .fetch_one(pool)
-    .await?;
-    Ok((row.score, row.best))
-}
-
 /// The value in every period, as `(period, value)`.
 async fn stat(pool: &PgPool, key: &str) -> sqlx::Result<Vec<(String, i64)>> {
     let rows = sqlx::query!(
@@ -122,13 +110,12 @@ fn every_period(value: i64) -> [(String, i64); 3] {
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn award_writes_both_tables(pool: PgPool) {
+async fn award_adds_to_the_total_and_keeps_the_best(pool: PgPool) {
     let caps = caps::caps(&pool);
     for points in [3, 2, 0] {
         award(&pool, &caps, points).await.unwrap();
     }
 
-    assert_eq!(score_row(&pool).await.unwrap(), (6, 3));
     assert_eq!(stat(&pool, "arcade.hangman").await.unwrap(), every_period(6));
     assert_eq!(stat(&pool, "arcade.hangman.best").await.unwrap(), every_period(3));
 }
@@ -138,7 +125,6 @@ async fn a_failing_listener_leaves_the_score(pool: PgPool) {
     let caps = listening(&pool, Arc::new(Failing));
     award(&pool, &caps, 3).await.unwrap();
 
-    assert_eq!(score_row(&pool).await.unwrap(), (3, 3));
     assert_eq!(stat(&pool, "arcade.hangman").await.unwrap(), every_period(3));
     assert_eq!(stat(&pool, "arcade.hangman.best").await.unwrap(), every_period(3));
 }

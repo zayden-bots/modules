@@ -86,33 +86,3 @@ async fn review_correct_defaults_off_and_round_trips(pool: PgPool) {
     let read = settings::get(&pool, GUILD, SLOT).await.unwrap();
     assert!(!read.trivia.review_correct);
 }
-
-#[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn writes_leave_the_old_role_columns_alone(pool: PgPool) {
-    settings::set_qotd(&pool, GUILD, SLOT, Some(5), Some(7)).await.unwrap();
-    sqlx::query!(
-        "UPDATE party_settings
-        SET trivia_weekly_role_id = 55, trivia_monthly_role_id = 56
-        WHERE guild_id = $1",
-        GUILD
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-
-    config::save(&pool, GUILD, SLOT, &TriviaSettings::default()).await.unwrap();
-    settings::upsert(&pool, &PartySettings::empty(GUILD, SLOT)).await.unwrap();
-
-    let row = sqlx::query!(
-        "SELECT trivia_weekly_role_id, trivia_monthly_role_id FROM party_settings
-        WHERE guild_id = $1",
-        GUILD
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(
-        (row.trivia_weekly_role_id, row.trivia_monthly_role_id),
-        (Some(55), Some(56))
-    );
-}

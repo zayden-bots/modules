@@ -12,7 +12,7 @@ use contracts::{
     Unit,
 };
 use gambling::shop::{EGGPLANT, LOTTO_TICKET};
-use gambling::{GamblingBoards, HIGHERLOWER, StatsManager, members};
+use gambling::{GamblingBoards, HIGHERLOWER, members};
 use jiff::Timestamp;
 use jiff::civil::date;
 use serenity::all::{GenericChannelId, GuildId, UserId};
@@ -394,51 +394,6 @@ async fn ranked(
         }
     }
     Ok(rows)
-}
-
-#[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn a_lower_score_changes_nothing(pool: PgPool) {
-    insert_wallets(&pool, Slot::Zayden, &[1], |_, _| 0).await.unwrap();
-    let user = UserId::new(1);
-
-    let mut reached = Vec::new();
-    for value in [7, 3] {
-        let mut tx = pool.begin().await.unwrap();
-        StatsManager::higherlower(&mut tx, Slot::Zayden, user, value).await.unwrap();
-        tx.commit().await.unwrap();
-        reached.push(
-            sqlx::query!(
-                r#"SELECT period, value, reached_at::text AS "at!" FROM stat_values
-                WHERE stat = $1 AND user_id = 1 AND value > 0 ORDER BY period"#,
-                HIGHERLOWER.key
-            )
-            .fetch_all(&pool)
-            .await
-            .unwrap()
-            .into_iter()
-            .map(|row| (row.period, row.value, row.at))
-            .collect::<Vec<_>>(),
-        );
-    }
-
-    assert_eq!(reached[0], reached[1]);
-    let periods: Vec<_> = reached[0]
-        .iter()
-        .map(|(period, value, _)| (period.as_str(), *value))
-        .collect();
-    assert_eq!(periods, [("all", 7), ("month", 7), ("week", 7)]);
-
-    let stored = sqlx::query!(
-        "SELECT higher_or_lower_score, weekly_higher_or_lower_score
-        FROM gambling_stats WHERE slot = 'zayden' AND user_id = 1"
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(
-        (stored.higher_or_lower_score, stored.weekly_higher_or_lower_score),
-        (7, 0)
-    );
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]

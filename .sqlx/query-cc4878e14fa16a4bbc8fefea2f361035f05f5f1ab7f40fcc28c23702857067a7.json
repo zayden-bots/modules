@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT value FROM stat_values\n        WHERE stat = 'jellyfin.guess' AND slot = 'zayden' AND guild_id = $1\n            AND user_id = $2 AND period = 'all'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "stat_values",
+            "name": "value"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cc4878e14fa16a4bbc8fefea2f361035f05f5f1ab7f40fcc28c23702857067a7"
+}

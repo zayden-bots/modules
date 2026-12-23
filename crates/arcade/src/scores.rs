@@ -18,27 +18,11 @@ pub async fn award(
     game: Game,
     points: i32,
 ) -> Result<()> {
-    let points = points.max(1);
-    let amount = i64::from(points);
+    let amount = i64::from(points.max(1));
     let (total, best) = game_stats(game);
 
     let mut tx = pool.begin().await?;
     ensure_guild(&mut *tx, guild_id).await?;
-    sqlx::query!(
-        "INSERT INTO arcade_scores (slot, guild_id, user_id, game, score, best)
-        VALUES ($6, $1, $2, $3, $4, $5)
-        ON CONFLICT (slot, guild_id, game, user_id) DO UPDATE SET
-            score = arcade_scores.score + EXCLUDED.score,
-            best = GREATEST(arcade_scores.best, EXCLUDED.best)",
-        guild_id,
-        user_id,
-        game.as_str(),
-        amount,
-        points,
-        slot.as_str()
-    )
-    .execute(&mut *tx)
-    .await?;
     contracts::stats::record(
         &mut tx,
         caps,

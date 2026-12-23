@@ -16,7 +16,8 @@ use serenity::all::{
 use sqlx::PgPool;
 use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
-use zayden_core::{EmojiCache, FormatNum, RuntimeState};
+use zayden_app::stats::{self, Bump};
+use zayden_core::{EmojiCache, FormatNum, RuntimeState, as_i64};
 
 use crate::components::HigherLowerCustomId;
 use crate::events::{Dispatch, Event, GameEvent};
@@ -28,8 +29,8 @@ use crate::{
     GamblingManager,
     GameDelta,
     GameRow,
+    HIGHERLOWER,
     Result,
-    StatsManager,
     card_deck,
     card_to_num,
 };
@@ -312,17 +313,12 @@ impl HigherLower {
             .coins
             .format();
 
-        let mut tx = pool.begin().await?;
-
-        StatsManager::higherlower(
-            &mut tx,
-            slot,
-            interaction.user.id,
-            i32::try_from(self.score).unwrap_or(i32::MAX),
-        )
+        stats::bump(&mut *pool.acquire().await?, slot, None, &[Bump {
+            user: as_i64(interaction.user.id.get()),
+            stat: HIGHERLOWER,
+            amount: self.score,
+        }])
         .await?;
-
-        tx.commit().await?;
 
         let result = format!("Payout: {}", self.payout.format());
 

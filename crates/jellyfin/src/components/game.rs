@@ -72,7 +72,6 @@ async fn settle(
         slot: cx.me.slot,
         guild: guild_id,
         user: user_id,
-        username,
         game: &round.game,
         correct,
     })
@@ -150,7 +149,6 @@ pub async fn guess_submit(cx: &ModalCtx<'_>, suffix: &str) -> Result<()> {
         slot: cx.me.slot,
         guild: guild_id,
         user: user_id,
-        username,
         game: &round.game,
         correct,
     })

@@ -5,7 +5,6 @@ pub mod gambling;
 mod gambling_effects;
 mod gambling_goals;
 pub mod gambling_inventory;
-pub mod gambling_stats;
 mod game_row;
 
 pub use effects::{GamblingEffect, get_effect};
@@ -18,7 +17,6 @@ pub use gambling_effects::{
 };
 pub use gambling_goals::GamblingGoalsRow;
 pub use gambling_inventory::{GamblingItem, GamblingItems, InventoryRow};
-pub use gambling_stats::StatsManager;
 pub use game_row::{GameCommit, GameDelta, GameRow};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, Unit};

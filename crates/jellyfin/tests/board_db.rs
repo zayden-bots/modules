@@ -54,7 +54,6 @@ async fn play(
             slot,
             guild,
             user: UserId::new(user),
-            username: "player",
             game,
             correct: *correct,
         })
@@ -185,22 +184,6 @@ async fn a_wrong_answer_does_not_move_a_tie(pool: PgPool) {
     let found = entries(&pool, q).await.unwrap();
     assert_eq!(users(&found), [9, 3, 5]);
     assert_eq!(found[0].extra, [1, 2]);
-}
-
-#[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn a_first_answer_seeds_the_player_and_keeps_a_known_name(pool: PgPool) {
-    sqlx::query!("INSERT INTO users (id, username) VALUES (2, 'known')")
-        .execute(&pool)
-        .await
-        .unwrap();
-    play(&pool, Slot::Zayden, HOME, 1, GUESS, &[true]).await.unwrap();
-    play(&pool, Slot::Zayden, HOME, 2, GUESS, &[true]).await.unwrap();
-
-    let names = sqlx::query_scalar!("SELECT username FROM users ORDER BY id")
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-    assert_eq!(names, ["player", "known"]);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]

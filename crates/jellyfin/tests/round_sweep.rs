@@ -1,7 +1,7 @@
 //! Round retention for `/play jellyfin guess` and `/play jellyfin trivia`.
 //!
 //! Rounds are write-once scratch state: `claim` refuses anything past
-//! `expires_at`, and scores are settled into `jellyfin_game_scores`, so a round
+//! `expires_at`, and scores are settled into `stat_values`, so a round
 //! is dead five minutes after it opens. Without the sweep the table grows for
 //! the life of the deployment.
 //!
@@ -71,7 +71,6 @@ async fn solve(pool: &PgPool, slot: Slot) -> jellyfin::Result<()> {
         slot,
         guild: GUILD,
         user: STARTER,
-        username: "starter",
         game: GUESS,
         correct: true,
     })
@@ -114,7 +113,10 @@ async fn a_solved_round_is_swept_without_touching_its_score(pool: PgPool) {
     assert!(!kept, "the solved round outlived the sweep");
 
     let points = sqlx::query_scalar!(
-        "SELECT points FROM jellyfin_game_scores WHERE user_id = $1",
+        "SELECT value FROM stat_values
+        WHERE stat = 'jellyfin.guess' AND slot = 'zayden' AND guild_id = $1
+            AND user_id = $2 AND period = 'all'",
+        GUILD.get().cast_signed(),
         STARTER.get().cast_signed()
     )
     .fetch_optional(&pool)
@@ -123,7 +125,7 @@ async fn a_solved_round_is_swept_without_touching_its_score(pool: PgPool) {
 
     assert_eq!(
         points,
-        Some(POINTS_CORRECT),
+        Some(i64::from(POINTS_CORRECT)),
         "the sweep took the leaderboard with it"
     );
 }

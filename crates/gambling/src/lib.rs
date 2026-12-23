@@ -77,7 +77,6 @@ pub use models::{
     PayoutResult,
     Prestige,
     Stamina,
-    StatsManager,
     out_of_stamina,
 };
 pub use stamina::{StaminaCron, StaminaManager};
