@@ -332,6 +332,17 @@ async fn remove_ends_grants_and_claims_but_keeps_results(pool: PgPool) {
     );
     assert_eq!(grants(&pool, &other).await.unwrap(), [(ROLE + 1, 100)]);
     assert_eq!(claims(&pool, &other).await.unwrap(), [LAST_WEEK]);
+    let waiting = sqlx::query_scalar!(
+        "SELECT key FROM scheduled_tasks WHERE kind = $1",
+        ANNOUNCE
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(waiting, [format!(
+        "leaderboard:announce:{GUILD}:podium:{}:{LAST_WEEK}",
+        other.id
+    )]);
     assert!(!drop_rule(&pool, GUILD, Slot::Zayden, rule.id).await.unwrap());
 }
 

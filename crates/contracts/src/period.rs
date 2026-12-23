@@ -12,6 +12,8 @@ pub struct ClosedPeriod {
     pub period: BoardPeriod,
     /// The first day of the period.
     pub start: Date,
+    /// False for a missed period paid late, with a newer one also due.
+    pub latest: bool,
     pub bot: UserId,
 }
 

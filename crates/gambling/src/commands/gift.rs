@@ -19,12 +19,11 @@ use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
 use zayden_core::{FormatNum, RuntimeState, as_i64};
 
-use crate::events::{Dispatch, Event, SendEvent};
-use crate::transfer::reserve;
+use crate::events::{Dispatch, SendEvent};
+use crate::transfer::{fire_goals, reserve};
 use crate::{
     Coins,
     GamblingError,
-    GamblingManager,
     Gems,
     MaxBet,
     Prestige,
@@ -241,41 +240,13 @@ impl Commands {
             data.emojis()
         };
 
-        let coins_before = user_row.coins();
-        let gems_before = user_row.gems();
-
-        Dispatch::new(&ctx.http, pool, slot, &emojis)
-            .fire(
-                interaction.channel_id,
-                &mut user_row,
-                Event::Send(SendEvent::new(amount, interaction.user.id)),
-            )
-            .await?;
-
-        let coin_reward = user_row.coins() - coins_before;
-        let gem_reward = user_row.gems() - gems_before;
-        if coin_reward != 0 || gem_reward != 0 {
-            let mut tx = pool.begin().await?;
-            if coin_reward != 0 {
-                GamblingManager::add_coins(
-                    &mut tx,
-                    slot,
-                    interaction.user.id,
-                    coin_reward,
-                )
-                .await?;
-            }
-            if gem_reward != 0 {
-                GamblingManager::add_gems(
-                    &mut tx,
-                    slot,
-                    interaction.user.id,
-                    gem_reward,
-                )
-                .await?;
-            }
-            tx.commit().await?;
-        }
+        fire_goals(
+            &Dispatch::new(&ctx.http, pool, slot, &emojis),
+            interaction.channel_id,
+            &mut user_row,
+            SendEvent::new(amount, interaction.user.id),
+        )
+        .await;
 
         let embed = CreateEmbed::new()
             .description(format!(

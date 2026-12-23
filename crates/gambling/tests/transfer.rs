@@ -209,6 +209,24 @@ async fn an_unaffordable_send_counts_nothing(pool: PgPool) -> TestResult {
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn only_a_positive_amount_can_be_sent(pool: PgPool) -> TestResult {
+    wallet(&pool, 1, 100).await?;
+    wallet(&pool, 2, 100).await?;
+
+    let zero = send(&pool, 1, 2, 0).await;
+    assert!(matches!(zero, Err(GamblingError::ZeroAmount)), "{zero:?}");
+    let negative = send(&pool, 1, 2, -50).await;
+    assert!(matches!(negative, Err(GamblingError::NegativeAmount)), "{negative:?}");
+
+    assert_eq!(counted(&pool).await?, []);
+    let coins = sqlx::query_scalar!("SELECT coins FROM gambling ORDER BY user_id")
+        .fetch_all(&pool)
+        .await?;
+    assert_eq!(coins, [100, 100]);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn opposite_transfers_at_once_both_finish(pool: PgPool) -> TestResult {
     for pair in 0..10 {
         let (a, b) = (100 + pair * 2, 101 + pair * 2);

@@ -262,6 +262,7 @@ async fn a_payout_is_paid_once(pool: PgPool) {
         slot: Slot::Zayden,
         period: BoardPeriod::Week,
         start: LAST_WEEK,
+        latest: true,
         bot: BOT,
     }]);
     assert_eq!(paid(&pool).await.unwrap(), [(1, LAST_WEEK, 100)]);
@@ -448,8 +449,9 @@ async fn catching_up_pays_every_week_and_announces_the_latest(pool: PgPool) {
 
     run(&pool, &caps).await;
 
-    let starts: Vec<_> = payout.calls().iter().map(|call| call.start).collect();
-    assert_eq!(starts, [earlier, LAST_WEEK]);
+    let weeks: Vec<_> =
+        payout.calls().iter().map(|call| (call.start, call.latest)).collect();
+    assert_eq!(weeks, [(earlier, false), (LAST_WEEK, true)]);
     assert_eq!(
         paid(&pool).await.unwrap(),
         [(1, earlier, 100), (1, LAST_WEEK, 100),]

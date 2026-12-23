@@ -238,6 +238,7 @@ dependencies = [
  "moka",
  "rand 0.10.5",
  "schema",
+ "secrecy",
  "serde",
  "serde_json",
  "serenity",
@@ -787,9 +788,11 @@ name = "contracts"
 version = "1.0.0"
 dependencies = [
  "async-trait",
+ "jiff 1.1.1",
  "serenity",
  "sqlx",
  "thiserror 2.0.21",
+ "tracing",
  "zayden-app",
  "zayden-core",
 ]
@@ -834,12 +837,14 @@ dependencies = [
  "async-trait",
  "contracts",
  "jiff 1.1.1",
+ "jiff-sqlx",
  "latex-rust",
  "moka",
  "num-rational",
  "num-traits",
  "regex",
  "schema",
+ "secrecy",
  "serde",
  "serde_json",
  "serenity",
@@ -1221,6 +1226,7 @@ name = "deadlock"
 version = "1.0.0"
 dependencies = [
  "async-trait",
+ "contracts",
  "deadlock-api",
  "futures",
  "jiff 1.1.1",
@@ -1999,7 +2005,6 @@ dependencies = [
  "contracts",
  "futures",
  "jiff 1.1.1",
- "jiff-cron",
  "jiff-sqlx",
  "rand 0.10.5",
  "rand_distr",
@@ -3139,9 +3144,12 @@ dependencies = [
  "async-trait",
  "contracts",
  "futures",
+ "jiff 1.1.1",
+ "jiff-sqlx",
  "moka",
  "schema",
  "secrecy",
+ "serde",
  "serde_json",
  "serenity",
  "sqlx",
@@ -3673,6 +3681,25 @@ dependencies = [
  "rand_xoshiro",
  "rapidhash",
  "sketches-ddsketch",
+]
+
+[[package]]
+name = "milestones"
+version = "1.0.0"
+dependencies = [
+ "async-trait",
+ "contracts",
+ "jiff 1.1.1",
+ "schema",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "serenity",
+ "sqlx",
+ "thiserror 2.0.21",
+ "tokio",
+ "zayden-app",
+ "zayden-core",
 ]
 
 [[package]]
@@ -5044,10 +5071,14 @@ version = "1.0.0"
 dependencies = [
  "async-trait",
  "contracts",
+ "schema",
  "serde_json",
  "serenity",
  "sqlx",
+ "thiserror 2.0.21",
+ "tokio",
  "tracing",
+ "zayden-app",
  "zayden-core",
 ]
 
@@ -7395,6 +7426,7 @@ dependencies = [
  "sqlx",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
  "zayden-app",
  "zayden-core",
 ]

@@ -21,6 +21,7 @@ const WEEK: ClosedPeriod = ClosedPeriod {
     slot: Slot::Zayden,
     period: BoardPeriod::Week,
     start: date(2026, 3, 2),
+    latest: true,
     bot: UserId::new(BOT),
 };
 
@@ -247,6 +248,26 @@ async fn two_players_change_nothing(pool: PgPool) -> TestResult {
         (LottoDraw.key(), LottoDraw.period()),
         ("gambling.lotto", BoardPeriod::Week)
     );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_missed_week_leaves_the_tickets_to_the_latest(pool: PgPool) -> TestResult {
+    for user in [1, 2, 3] {
+        holder(&pool, Slot::Zayden, user, 100).await?;
+    }
+    let before = tickets(&pool).await?;
+    let missed = ClosedPeriod { start: date(2026, 2, 23), latest: false, ..WEEK };
+
+    let mut tx = pool.begin().await?;
+    assert_eq!(LottoDraw.close(&mut tx, &missed).await?, None);
+    tx.commit().await?;
+    assert_eq!(tickets(&pool).await?, before);
+    assert_eq!(coins(&pool, 1).await?, 0);
+
+    let results = draw(&pool).await?.ok_or("no results")?;
+    check_paid(&pool, &results, [750_000, 450_000, 300_000]).await?;
+    assert_eq!(tickets(&pool).await?, []);
     Ok(())
 }
 

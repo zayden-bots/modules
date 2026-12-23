@@ -16,13 +16,12 @@ use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
 use zayden_core::{FormatNum, RuntimeState, as_i64, parse_options};
 
-use crate::events::{Dispatch, Event, SendEvent};
-use crate::transfer::reserve;
+use crate::events::{Dispatch, SendEvent};
+use crate::transfer::{fire_goals, reserve};
 use crate::{
     Coins,
     Commands,
     GamblingError,
-    GamblingManager,
     Gems,
     MaxBet,
     Prestige,
@@ -194,10 +193,6 @@ impl Commands {
             return Err(GamblingError::InvalidAmount);
         };
 
-        if amount < 0 {
-            return Err(GamblingError::NegativeAmount);
-        }
-
         let mut row = SendManager::row(pool, slot, interaction.user.id)
             .await?
             .unwrap_or_else(|| SendRow::new(interaction.user.id));
@@ -215,6 +210,16 @@ impl Commands {
         if amount > max_send {
             return Err(GamblingError::MaximumSendAmount(max_send));
         }
+
+        // Looked up first: an error after the transfer reads as a failed one.
+        let emojis = {
+            let data_lock = ctx.data::<RwLock<RuntimeState>>();
+            let data = data_lock.read().await;
+            data.emojis()
+        };
+        let coin = emojis.emoji("heads").map_err(|n| {
+            GamblingError::Internal(format!("emoji '{n}' not in cache"))
+        })?;
 
         if !SendManager::transfer(
             pool,
@@ -236,51 +241,13 @@ impl Commands {
 
         let stamina = row.stamina_str();
 
-        let emojis = {
-            let data_lock = ctx.data::<RwLock<RuntimeState>>();
-            let data = data_lock.read().await;
-            data.emojis()
-        };
-
-        let coins_before = row.coins();
-        let gems_before = row.gems();
-
-        Dispatch::new(&ctx.http, pool, slot, &emojis)
-            .fire(
-                interaction.channel_id,
-                &mut row,
-                Event::Send(SendEvent::new(amount, interaction.user.id)),
-            )
-            .await?;
-
-        let coin_reward = row.coins() - coins_before;
-        let gem_reward = row.gems() - gems_before;
-        if coin_reward != 0 || gem_reward != 0 {
-            let mut tx = pool.begin().await?;
-            if coin_reward != 0 {
-                GamblingManager::add_coins(
-                    &mut tx,
-                    slot,
-                    interaction.user.id,
-                    coin_reward,
-                )
-                .await?;
-            }
-            if gem_reward != 0 {
-                GamblingManager::add_gems(
-                    &mut tx,
-                    slot,
-                    interaction.user.id,
-                    gem_reward,
-                )
-                .await?;
-            }
-            tx.commit().await?;
-        }
-
-        let coin = emojis.emoji("heads").map_err(|n| {
-            GamblingError::Internal(format!("emoji '{n}' not in cache"))
-        })?;
+        fire_goals(
+            &Dispatch::new(&ctx.http, pool, slot, &emojis),
+            interaction.channel_id,
+            &mut row,
+            SendEvent::new(amount, interaction.user.id),
+        )
+        .await;
 
         let embed = CreateEmbed::new().description(format!(
             "You sent {} <:coin:{coin}> to {}\nStamina: {stamina}",

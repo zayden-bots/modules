@@ -91,12 +91,17 @@ pub async fn pay_weekly_gems(
     }))
 }
 
-/// Draws the lottery; with fewer than three players every ticket is kept.
+/// Draws the lottery; with fewer than three players every ticket is kept. Tickets
+/// don't name a week, so a missed week leaves them to the latest one.
 pub async fn draw_lotto(
     conn: &mut PgConnection,
     period: &ClosedPeriod,
     now: Timestamp,
 ) -> std::result::Result<Option<Results>, ContractError> {
+    if !period.latest {
+        return Ok(None);
+    }
+
     let mut rows =
         LottoManager::rows(conn, period.slot, newest_eligible(now), period.bot)
             .await?;

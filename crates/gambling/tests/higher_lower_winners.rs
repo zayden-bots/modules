@@ -17,6 +17,7 @@ const WEEK: ClosedPeriod = ClosedPeriod {
     slot: Slot::Zayden,
     period: BoardPeriod::Week,
     start: date(2026, 3, 2),
+    latest: true,
     bot: UserId::new(999),
 };
 

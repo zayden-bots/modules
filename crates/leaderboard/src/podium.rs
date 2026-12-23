@@ -235,7 +235,8 @@ pub(crate) async fn lock_guild(
     Ok(())
 }
 
-/// Its winners lose the role; past results stay.
+/// Its winners lose the role and a waiting announcement is dropped; past results
+/// stay.
 pub async fn remove(
     conn: &mut PgConnection,
     guild: i64,
@@ -260,9 +261,11 @@ pub async fn remove(
     let name = id.to_string();
     let rule = RuleRef { guild, slot, source: Source::Podium, rule: &name };
     role_grants::release(&mut tx, rule).await?;
-    sqlx::query!("DELETE FROM period_claims WHERE rule = $1", claim_key(id))
+    let key = claim_key(id);
+    sqlx::query!("DELETE FROM period_claims WHERE rule = $1", key)
         .execute(&mut *tx)
         .await?;
+    announce::withdraw(&mut tx, guild, &key).await?;
     tx.commit().await?;
     Ok(true)
 }

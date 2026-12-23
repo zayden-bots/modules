@@ -2,12 +2,26 @@ use contracts::eligibility::{eligible_at, is_eligible};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use jiff_sqlx::ToSqlx;
-use serenity::all::UserId;
+use serenity::all::{GenericChannelId, UserId};
 use sqlx::PgConnection;
 use zayden_app::applications::Slot;
 use zayden_core::as_i64;
 
+use crate::events::{Dispatch, Event, EventRow, SendEvent};
 use crate::{GamblingError, Result, START_AMOUNT, tomorrow};
+
+/// The coins have already moved, so a failure must not look like a failed transfer.
+pub(crate) async fn fire_goals(
+    dispatch: &Dispatch<'_>,
+    channel: GenericChannelId,
+    row: &mut dyn EventRow,
+    event: SendEvent,
+) {
+    if let Err(error) = dispatch.fire_and_pay(channel, row, Event::Send(event)).await
+    {
+        tracing::error!(?error, "goals after a transfer failed");
+    }
+}
 
 /// Counts a transfer against both members' daily limits.
 #[expect(
@@ -22,6 +36,12 @@ pub async fn reserve(
     amount: i64,
     now: Timestamp,
 ) -> Result<()> {
+    if amount == 0 {
+        return Err(GamblingError::ZeroAmount);
+    }
+    if amount < 0 {
+        return Err(GamblingError::NegativeAmount);
+    }
     for (user, yours) in [(sender, true), (recipient, false)] {
         if !is_eligible(user, now) {
             let at = eligible_at(user).as_second();

@@ -53,7 +53,8 @@ async fn settle(
         if !claim::claim(&mut tx, &rule, start).await? {
             continue;
         }
-        let closed = ClosedPeriod { slot, period, start, bot };
+        let closed =
+            ClosedPeriod { slot, period, start, latest: start == last, bot };
         if let Some(won) = payout.close(&mut tx, &closed).await? {
             let contest = Contest {
                 rule: &rule,
@@ -67,7 +68,7 @@ async fn settle(
                 won.lines.iter().map(|line| (as_i64(line.user.get()), line.value));
             results::store(&mut tx, contest, values).await?;
 
-            if start == last {
+            if closed.latest {
                 for (guild, channel) in &audience {
                     let post = announcement(*guild, *channel, &closed, &won);
                     let task = announce::key(*guild, key, start);

@@ -60,9 +60,29 @@ pub fn period_name(period: BoardPeriod, start: Date) -> String {
     }
 }
 
+fn key_prefix(guild: i64, rule: &str) -> String {
+    format!("leaderboard:announce:{guild}:{rule}:")
+}
+
 #[must_use]
 pub fn key(guild: i64, rule: &str, start: Date) -> String {
-    format!("leaderboard:announce:{guild}:{rule}:{start}")
+    format!("{}{start}", key_prefix(guild, rule))
+}
+
+/// Drops the posts of a rule that are still waiting.
+pub async fn withdraw(
+    conn: &mut PgConnection,
+    guild: i64,
+    rule: &str,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "DELETE FROM scheduled_tasks WHERE kind = $1 AND starts_with(key, $2)",
+        ANNOUNCE,
+        key_prefix(guild, rule)
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// Queues the post for the bot that serves the guild.
