@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT NOT EXISTS (\n                SELECT 1 FROM chess_attempts\n                WHERE guild_id = $1 AND slot = $2 AND puzzle_id = $3\n                    AND solved_at IS NOT NULL\n            ) AS \"first!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "first!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "35d5e6ba3abe40c7c8ab4b9e8650937cc6eeda516b00ff842bd4ba9356ffdbc5"
+}

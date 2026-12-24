@@ -9,6 +9,7 @@ use contracts::{
     ContractError,
     LevelUp,
     LevelUpListener,
+    ProfileSection,
     StatChange,
     StatInfo,
     StatListener,
@@ -50,6 +51,7 @@ use zayden_core::{
     required_option,
 };
 
+use crate::badges::BadgesSection;
 use crate::engine::Rules;
 use crate::error::{MilestoneError, Result};
 use crate::rules::{self, Added, NewRule, Rule};
@@ -171,6 +173,7 @@ impl Module for MilestonesModule {
         caps.offer::<dyn LevelUpListener>(MODULE, listener);
         let listener = Arc::clone(&self.listener);
         caps.offer::<dyn StatListener>(MODULE, listener);
+        caps.offer::<dyn ProfileSection>(MODULE, Arc::new(BadgesSection));
     }
 
     fn task_kinds(&self) -> &'static [&'static str] {
@@ -241,16 +244,18 @@ impl Stats {
             )
             .required(true)
     }
-}
 
-fn value_option() -> CreateCommandOption<'static> {
-    CreateCommandOption::new(
-        CommandOptionType::Integer,
-        "value",
-        "The number to reach, such as level 10",
-    )
-    .min_int_value(1)
-    .required(true)
+    /// Optional as soon as one stat needs no number, so it goes after the required
+    /// options.
+    fn value_option(&self) -> CreateCommandOption<'static> {
+        CreateCommandOption::new(
+            CommandOptionType::Integer,
+            "value",
+            "The number to reach, such as level 10",
+        )
+        .min_int_value(1)
+        .required(!self.0.iter().any(|(_, info)| info.flag))
+    }
 }
 
 fn manage_roles() -> CommandMetadata {
@@ -274,7 +279,7 @@ impl Add {
         &self,
         cx: &InvocationCtx<'_>,
         stat: &str,
-        threshold: i64,
+        value: Option<i64>,
         role: &Role,
         sticky: bool,
     ) -> Result<()> {
@@ -288,6 +293,8 @@ impl Add {
             .await
             .find(stat)
             .ok_or(MilestoneError::TurnedOff)?;
+        let threshold =
+            rules::goal(&info, value).ok_or(MilestoneError::ValueMissing)?;
         check_assignable(&cx.ctx.http, guild, cx.me.user_id, member, role.id)
             .await?;
 
@@ -336,7 +343,6 @@ impl CommandFragment for Add {
             "Give a role to members who reach a goal",
         )
         .add_sub_option(self.0.option())
-        .add_sub_option(value_option())
         .add_sub_option(
             CreateCommandOption::new(
                 CommandOptionType::Role,
@@ -345,6 +351,7 @@ impl CommandFragment for Add {
             )
             .required(true),
         )
+        .add_sub_option(self.0.value_option())
         .add_sub_option(CreateCommandOption::new(
             CommandOptionType::Boolean,
             "keep",
@@ -355,10 +362,10 @@ impl CommandFragment for Add {
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let mut options = parse_options(cx.options());
         let stat: &str = required_option(&mut options, "stat")?;
-        let threshold: i64 = required_option(&mut options, "value")?;
+        let value: Option<i64> = optional_option(&mut options, "value");
         let role: &Role = required_option(&mut options, "role")?;
         let sticky: bool = optional_option(&mut options, "keep").unwrap_or(true);
-        self.add(cx, stat, threshold, role, sticky).await?;
+        self.add(cx, stat, value, role, sticky).await?;
         Ok(())
     }
 }
@@ -370,11 +377,16 @@ impl Remove {
         &self,
         cx: &InvocationCtx<'_>,
         stat: &str,
-        threshold: i64,
+        value: Option<i64>,
         role: Option<&Role>,
     ) -> Result<()> {
         let guild = cx.interaction.guild_id.ok_or(MilestoneError::GuildOnly)?;
         cx.interaction.defer_ephemeral(&cx.ctx.http).await?;
+        let threshold = self
+            .0
+            .find(stat)
+            .map_or(value, |info| rules::goal(&info, value))
+            .ok_or(MilestoneError::ValueMissing)?;
 
         let mut conn = cx.app.db.acquire().await?;
         let removed = rules::remove_at(
@@ -428,7 +440,7 @@ impl CommandFragment for Remove {
             "Stop giving a role for a goal",
         )
         .add_sub_option(self.0.option())
-        .add_sub_option(value_option())
+        .add_sub_option(self.0.value_option())
         .add_sub_option(CreateCommandOption::new(
             CommandOptionType::Role,
             "role",
@@ -439,9 +451,9 @@ impl CommandFragment for Remove {
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let mut options = parse_options(cx.options());
         let stat: &str = required_option(&mut options, "stat")?;
-        let threshold: i64 = required_option(&mut options, "value")?;
+        let value: Option<i64> = optional_option(&mut options, "value");
         let role: Option<&Role> = optional_option(&mut options, "role");
-        self.remove(cx, stat, threshold, role).await?;
+        self.remove(cx, stat, value, role).await?;
         Ok(())
     }
 }
@@ -452,7 +464,8 @@ fn lines(rules: &[Rule], all: &Stats, enabled: &Stats) -> String {
     rules.iter().fold(String::new(), |mut text, rule| {
         let goal = describe(all, &rule.stat, rule.threshold);
         let _ = write!(text, "**{goal}** → <@&{}>", rule.role_id);
-        if !rule.sticky {
+        let flag = all.find(&rule.stat).is_some_and(|info| info.flag);
+        if !rule.sticky && !flag {
             text.push_str(" (until a higher goal is reached)");
         }
         if enabled.find(&rule.stat).is_none() {

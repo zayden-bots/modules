@@ -68,14 +68,6 @@ impl PlaybackClient {
         Ok(decode_plays(&resp))
     }
 
-    pub async fn server_recent_plays(
-        &self,
-        limit: i64,
-    ) -> ApiResult<Vec<RecentPlay>> {
-        let resp = self.run(&query::server_recent_plays(limit)).await?;
-        Ok(decode_plays(&resp))
-    }
-
     pub async fn item_play_counts(&self) -> ApiResult<Vec<ItemPlayCount>> {
         let resp = self.run(&query::item_play_counts()).await?;
 

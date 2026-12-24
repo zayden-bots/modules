@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO chess_attempts AS a\n                (guild_id, slot, puzzle_id, user_id, solution_seen)\n            VALUES ($1, $2, $3, $4, TRUE)\n            ON CONFLICT (guild_id, slot, puzzle_id, user_id) DO UPDATE\n            SET solution_seen = a.solved_at IS NULL\n            RETURNING solution_seen",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "solution_seen",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "chess_attempts",
+            "name": "solution_seen"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "48f6ddf3ac5f262cd914c8c248fb81f30f12cb44d1675f2156a8117e5356dfce"
+}

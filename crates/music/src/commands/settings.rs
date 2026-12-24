@@ -45,7 +45,7 @@ pub(super) async fn run(
     if stay_connected == Some(true) || autoplay == Some(true) {
         let tier = feature_tier(
             ctx.http,
-            &ctx.entitlements,
+            &ctx.app.entitlements,
             Feature::Music,
             ctx.interaction.user.id,
             Some(ctx.guild_id),
@@ -58,7 +58,9 @@ pub(super) async fn run(
 
     let guild_id = as_i64(ctx.guild_id.get());
     let updated = ctx
+        .app
         .settings
+        .music
         .update(guild_id, |row| {
             if let Some(volume) = default_volume {
                 row.default_volume = i16::try_from(volume).unwrap_or(100);

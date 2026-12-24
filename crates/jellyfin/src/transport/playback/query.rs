@@ -24,16 +24,6 @@ pub fn recent_plays(jellyfin_user_id: &str, limit: i64) -> String {
 }
 
 #[must_use]
-pub fn server_recent_plays(limit: i64) -> String {
-    format!(
-        "SELECT ItemId, ItemName, ItemType, DateCreated \
-         FROM PlaybackActivity \
-         WHERE PlayDuration >= {MIN_PLAY_SECONDS} \
-         ORDER BY DateCreated DESC LIMIT {limit}"
-    )
-}
-
-#[must_use]
 pub fn item_play_counts() -> String {
     format!(
         "SELECT ItemId, COUNT(*) AS plays, COUNT(DISTINCT UserId) AS users \

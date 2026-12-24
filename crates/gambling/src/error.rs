@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use contracts::ContractError;
 use jiff::Timestamp;
 use zayden_core::FormatNum;
 use zayden_core::error::{HandlerError, Respond};
@@ -222,6 +223,27 @@ impl From<serenity::Error> for GamblingError {
 impl From<sqlx::Error> for GamblingError {
     fn from(value: sqlx::Error) -> Self {
         Self::Sqlx(value)
+    }
+}
+
+impl From<ContractError> for GamblingError {
+    fn from(e: ContractError) -> Self {
+        match e {
+            ContractError::Db(e) => Self::Sqlx(e),
+            e @ (ContractError::InvalidAmount(_)
+            | ContractError::UnsupportedQuery(_)
+            | ContractError::Other(_)) => Self::Internal(e.to_string()),
+        }
+    }
+}
+
+impl From<GamblingError> for ContractError {
+    fn from(e: GamblingError) -> Self {
+        if let GamblingError::Sqlx(e) = e {
+            Self::Db(e)
+        } else {
+            Self::Other(Box::new(e))
+        }
     }
 }
 

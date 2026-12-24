@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                   SELECT 1 FROM role_grants\n                   WHERE guild_id = $1 AND user_id = $2 AND slot = $3\n                     AND source = $4 AND rule = $5) AS \"verified!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "verified!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9f264045a4bd723df4637192abaecd7371d3a2c56f091ad42189d500f3b327cd"
+}

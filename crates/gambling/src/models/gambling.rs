@@ -1,10 +1,12 @@
+use contracts::levels::global_level;
 use serenity::all::UserId;
 use sqlx::postgres::PgQueryResult;
 use sqlx::{PgConnection, PgPool};
 use zayden_app::applications::Slot;
-use zayden_core::as_i64;
+use zayden_core::{Capabilities, as_i64};
 
 use super::{MaxBet, Prestige};
+use crate::Result;
 
 struct BetLimits {
     level: i32,
@@ -42,29 +44,21 @@ impl GamblingManager {
 
     pub async fn max_bet(
         conn: &mut PgConnection,
+        caps: &Capabilities,
         slot: Slot,
         id: UserId,
-    ) -> sqlx::Result<i64> {
-        let limits = sqlx::query_as!(
-            BetLimits,
-            r#"
-            SELECT
-                COALESCE(l.level, 0) AS "level!: i32",
-                COALESCE(m.prestige, 0) AS "prestige!: i64"
-            FROM
-                (SELECT $1::TEXT AS slot, $2::BIGINT AS user_id) u
-            LEFT JOIN
-                global_levels l ON l.slot = u.slot AND l.user_id = u.user_id
-            LEFT JOIN
-                gambling_mine m ON m.slot = u.slot AND m.user_id = u.user_id
-            "#,
+    ) -> Result<i64> {
+        let prestige = sqlx::query_scalar!(
+            "SELECT prestige FROM gambling_mine WHERE slot = $1 AND user_id = $2",
             slot.as_str(),
             as_i64(id.get())
         )
-        .fetch_one(conn)
-        .await?;
+        .fetch_optional(&mut *conn)
+        .await?
+        .unwrap_or_default();
+        let level = global_level(conn, caps, slot, id).await?;
 
-        Ok(limits.max_bet())
+        Ok(BetLimits { level, prestige }.max_bet())
     }
 
     // region: Update

@@ -7,7 +7,6 @@ pub mod embeds;
 pub mod error;
 pub mod events;
 pub mod manager;
-pub mod occupancy;
 pub mod permissions;
 pub mod player;
 pub mod queue;
@@ -23,7 +22,6 @@ pub use embeds::{SeekTarget, parse_seek, parse_timestamp};
 pub use error::{MusicError, Result};
 pub use events::{InactivityCheck, TrackEndNotifier};
 pub use manager::MusicManager;
-pub use occupancy::VoiceOccupancy;
 pub use player::{
     AdvanceAction,
     AnnounceConfig,

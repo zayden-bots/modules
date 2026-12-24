@@ -23,8 +23,15 @@ impl CommandFragment for Gift {
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.options();
-        Commands::gift(cx.ctx, cx.interaction, options, &cx.app.db, cx.me.slot)
-            .await?;
+        Commands::gift(
+            cx.ctx,
+            cx.interaction,
+            options,
+            &cx.app.db,
+            cx.me.slot,
+            &cx.caps,
+        )
+        .await?;
         Ok(())
     }
 }

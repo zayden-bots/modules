@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::fmt::Display;
 
+use contracts::ContractError;
 use serenity::all::{Mentionable, UserId};
 use zayden_core::error::{HandlerError, Respond};
 
@@ -68,6 +69,7 @@ pub enum FamilyError {
     SelfNoSiblings,
     NoSiblings(UserId),
     // endregion
+    Private(UserId),
 
     // region external
     Serenity(serenity::Error),
@@ -75,6 +77,7 @@ pub enum FamilyError {
     Sqlx(sqlx::Error),
     // Reqwest(reqwest::Error),
     // Cron(cron::error::Error),
+    Contract(ContractError),
     ParseIntError(std::num::ParseIntError),
     ReactionConversionError(serenity::all::ReactionConversionError),
     // endregion
@@ -150,6 +153,9 @@ impl Display for FamilyError {
             Self::NoSiblings(user_id) => {
                 write!(f, "{} has no siblings.", user_id.mention())
             },
+            Self::Private(user_id) => {
+                write!(f, "{} keeps their family private.", user_id.mention())
+            },
             Self::TreeEmpty(user_id) => write!(
                 f,
                 "{} has no family yet. Try `/family marry` or `/family adopt` to start one.",
@@ -168,6 +174,7 @@ impl Display for FamilyError {
             Self::NoInteraction
             | Self::SerenityTimestamp(_)
             | Self::Sqlx(_)
+            | Self::Contract(_)
             | Self::ParseIntError(_)
             | Self::ReactionConversionError(_)
             | Self::Serenity(_) => write!(f, "{self:?}"),
@@ -204,6 +211,7 @@ impl Respond for FamilyError {
             | Self::NoPartners(_)
             | Self::SelfNoSiblings
             | Self::NoSiblings(_)
+            | Self::Private(_)
             | Self::TreeEmpty(_)
             | Self::TreeRender(_)
             | Self::NotPrivileged => Some(Cow::Owned(self.to_string())),
@@ -212,6 +220,7 @@ impl Respond for FamilyError {
             | Self::NoInteraction
             | Self::SerenityTimestamp(_)
             | Self::Sqlx(_)
+            | Self::Contract(_)
             | Self::ParseIntError(_)
             | Self::ReactionConversionError(_)
             | Self::Serenity(_) => None,
@@ -225,6 +234,7 @@ impl std::error::Error for FamilyError {
             Self::Serenity(e) => Some(e),
             Self::SerenityTimestamp(e) => Some(e),
             Self::Sqlx(e) => Some(e),
+            Self::Contract(e) => Some(e),
             Self::ParseIntError(e) => Some(e),
             Self::ReactionConversionError(e) => Some(e),
             Self::TreeRender(e) => Some(e),
@@ -256,6 +266,7 @@ impl std::error::Error for FamilyError {
             | Self::NoPartners(_)
             | Self::SelfNoSiblings
             | Self::NoSiblings(_)
+            | Self::Private(_)
             | Self::TreeEmpty(_)
             | Self::NotPrivileged
             | Self::UnknownSubcommand(_) => None,
@@ -272,6 +283,12 @@ impl From<serenity::Error> for FamilyError {
 impl From<sqlx::Error> for FamilyError {
     fn from(e: sqlx::Error) -> Self {
         Self::Sqlx(e)
+    }
+}
+
+impl From<ContractError> for FamilyError {
+    fn from(e: ContractError) -> Self {
+        Self::Contract(e)
     }
 }
 

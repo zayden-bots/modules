@@ -1,8 +1,11 @@
+use contracts::privacy::{DIRECT_MESSAGES, is_allowed};
 use serenity::all::{
     ChannelId,
+    CreateMessage,
     EditChannel,
     GuildId,
     Http,
+    Mentionable,
     PermissionOverwrite,
     PermissionOverwriteType,
     Permissions,
@@ -42,6 +45,44 @@ pub async fn trust(
         .await?;
 
     Ok("Set user to trusted.".to_string())
+}
+
+pub async fn invite(
+    http: &Http,
+    pool: &PgPool,
+    channel_id: ChannelId,
+    row: &VoiceChannelRow,
+    user_id: UserId,
+    target: UserId,
+) -> Result<String> {
+    require_trusted(row, user_id)?;
+
+    let takes_messages = is_allowed(pool, &DIRECT_MESSAGES, target).await?;
+
+    channel_id
+        .create_permission(
+            http,
+            PermissionOverwrite {
+                allow: Permissions::VIEW_CHANNEL | Permissions::CONNECT,
+                deny: Permissions::empty(),
+                kind: PermissionOverwriteType::Member(target),
+            },
+            Some("User invited to channel"),
+        )
+        .await?;
+
+    if !takes_messages {
+        return Ok("They can join now, but they don't take invites by direct message. Let them know yourself.".to_string());
+    }
+
+    let message = CreateMessage::new()
+        .content(format!("You have been invited to {}.", channel_id.mention()));
+
+    Ok(match target.direct_message(http, message).await {
+        Ok(_) => "Sent invite to user.",
+        Err(_) => "Invited user, but failed to send DM.",
+    }
+    .to_string())
 }
 
 pub async fn kick(

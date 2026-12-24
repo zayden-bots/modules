@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::fmt::Display;
 
+use contracts::ContractError;
 use zayden_core::error::{HandlerError, Respond};
 
 pub type Result<T> = std::result::Result<T, GoldStarError>;
@@ -10,6 +11,7 @@ pub enum GoldStarError {
     SelfStar,
     NoStars(i64),
     InvalidOptions,
+    Private,
 
     Internal(String),
 
@@ -26,6 +28,7 @@ impl Display for GoldStarError {
                 "You don't have any stars to give.\nNext free star <t:{timestamp}:R>"
             ),
             Self::InvalidOptions => write!(f, "Invalid command options."),
+            Self::Private => write!(f, "They keep their stars private."),
             Self::Internal(msg) => write!(f, "internal error: {msg}"),
             Self::Serenity(e) => write!(f, "serenity: {e:?}"),
             Self::Sqlx(e) => write!(f, "sqlx: {e:?}"),
@@ -41,6 +44,7 @@ impl std::error::Error for GoldStarError {
             Self::SelfStar
             | Self::NoStars(_)
             | Self::InvalidOptions
+            | Self::Private
             | Self::Internal(_) => None,
         }
     }
@@ -50,9 +54,10 @@ impl Respond for GoldStarError {
     fn user_message(&self) -> Option<Cow<'_, str>> {
         match self {
             Self::Internal(_) | Self::Serenity(_) | Self::Sqlx(_) => None,
-            Self::SelfStar | Self::NoStars(_) | Self::InvalidOptions => {
-                Some(Cow::Owned(self.to_string()))
-            },
+            Self::SelfStar
+            | Self::NoStars(_)
+            | Self::InvalidOptions
+            | Self::Private => Some(Cow::Owned(self.to_string())),
         }
     }
 }
@@ -66,6 +71,17 @@ impl From<serenity::Error> for GoldStarError {
 impl From<sqlx::Error> for GoldStarError {
     fn from(value: sqlx::Error) -> Self {
         Self::Sqlx(value)
+    }
+}
+
+impl From<ContractError> for GoldStarError {
+    fn from(e: ContractError) -> Self {
+        match e {
+            ContractError::Db(e) => Self::Sqlx(e),
+            ContractError::InvalidAmount(_)
+            | ContractError::UnsupportedQuery(_)
+            | ContractError::Other(_) => Self::Internal(e.to_string()),
+        }
     }
 }
 

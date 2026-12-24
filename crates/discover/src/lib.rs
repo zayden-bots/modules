@@ -1,4 +1,6 @@
 pub mod animal;
+pub mod attempts;
+mod board;
 pub mod board_svg;
 pub mod chess;
 mod commands;
@@ -11,7 +13,9 @@ mod fetch;
 pub mod freegames;
 pub mod links;
 pub mod settings;
+pub mod solve;
 pub mod state;
 
+pub use board::{CHESS_BOARDS, CHESS_STATS};
 pub use discord::DiscoverModule;
 pub use error::{DiscoverError, FenError, FetchError, Result};

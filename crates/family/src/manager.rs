@@ -1,6 +1,6 @@
 use futures::TryStreamExt;
 use serenity::all::{GuildId, User, UserId};
-use sqlx::{FromRow, PgPool};
+use sqlx::{FromRow, PgExecutor, PgPool};
 use zayden_app::parents::{ensure_user, upsert_user};
 use zayden_core::as_i64;
 
@@ -137,18 +137,7 @@ impl FamilyRow {
             return Ok(None);
         };
 
-        // family_partners stores (LEAST, GREATEST) so we query both columns.
-        let partner_ids: Vec<i64> = sqlx::query_scalar!(
-            "SELECT partner_id FROM family_partners WHERE guild_id = $1 AND user_id = $2 \
-             UNION ALL \
-             SELECT user_id FROM family_partners WHERE guild_id = $1 AND partner_id = $2",
-            gid,
-            uid
-        )
-        .fetch(pool)
-        .try_filter_map(|x| std::future::ready(Ok(x)))
-        .try_collect()
-        .await?;
+        let partner_ids = partner_ids(pool, gid, uid).await?;
 
         let parent_ids: Vec<i64> = sqlx::query_scalar!(
             "SELECT parent_id FROM family_parent_child WHERE guild_id = $1 AND child_id = $2",
@@ -318,6 +307,25 @@ impl FamilyRow {
 
         Ok(())
     }
+}
+
+pub(crate) async fn partner_ids(
+    executor: impl PgExecutor<'_>,
+    guild_id: i64,
+    user_id: i64,
+) -> sqlx::Result<Vec<i64>> {
+    // family_partners stores (LEAST, GREATEST) so we query both columns.
+    sqlx::query_scalar!(
+        "SELECT partner_id FROM family_partners WHERE guild_id = $1 AND user_id = $2 \
+             UNION ALL \
+             SELECT user_id FROM family_partners WHERE guild_id = $1 AND partner_id = $2",
+        guild_id,
+        user_id
+    )
+    .fetch(executor)
+    .try_filter_map(|x| std::future::ready(Ok(x)))
+    .try_collect()
+    .await
 }
 
 async fn ensure_family_member(

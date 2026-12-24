@@ -60,6 +60,10 @@ impl SquadRecord {
     }
 }
 
+fn to_badge(raw: i32) -> Option<Badge> {
+    u16::try_from(raw).ok().and_then(Badge::from_raw)
+}
+
 struct MemberRecord {
     discord_id: i64,
     badge: Option<i32>,
@@ -70,10 +74,7 @@ impl MemberRecord {
     fn into_entry(self) -> LeaderboardEntry {
         LeaderboardEntry {
             discord_id: self.discord_id,
-            badge: self
-                .badge
-                .and_then(|raw| u16::try_from(raw).ok())
-                .and_then(Badge::from_raw),
+            badge: self.badge.and_then(to_badge),
             streak: self.streak,
         }
     }
@@ -262,6 +263,17 @@ pub async fn guild_squad(
     .await?;
 
     Ok(records.into_iter().map(MemberRecord::into_entry).collect())
+}
+
+pub async fn badge(pool: &PgPool, discord_id: i64) -> sqlx::Result<Option<Badge>> {
+    let raw = sqlx::query_scalar!(
+        "SELECT badge FROM deadlock_players WHERE discord_id = $1",
+        discord_id
+    )
+    .fetch_optional(pool)
+    .await?;
+
+    Ok(raw.flatten().and_then(to_badge))
 }
 
 pub async fn is_linked(pool: &PgPool, discord_id: i64) -> sqlx::Result<bool> {

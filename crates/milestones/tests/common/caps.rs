@@ -15,6 +15,7 @@ static STATS: [StatInfo; 1] = [StatInfo {
     label: "Party trivia",
     prefix: "",
     suffix: " points in party trivia",
+    flag: false,
 }];
 
 fn config() -> BotConfig {

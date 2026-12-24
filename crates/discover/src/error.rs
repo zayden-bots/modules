@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
+use contracts::ContractError;
 use zayden_core::error::{HandlerError, Respond};
 use zayden_graphics::GraphicsError;
 
@@ -46,6 +47,8 @@ pub enum DiscoverError {
     Database(#[from] sqlx::Error),
     #[error(transparent)]
     Discord(#[from] serenity::Error),
+    #[error(transparent)]
+    Contract(#[from] ContractError),
     #[error("render: {0}")]
     Render(Arc<GraphicsError>),
     #[error("{provider} failed: {source}")]
@@ -92,6 +95,7 @@ impl Respond for DiscoverError {
             | Self::ChessBusy => Some(Cow::Owned(self.to_string())),
             Self::Database(_)
             | Self::Discord(_)
+            | Self::Contract(_)
             | Self::Render(_)
             | Self::MissingOption(_)
             | Self::InvalidCustomId(_) => None,

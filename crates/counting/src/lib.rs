@@ -1,3 +1,4 @@
+pub mod activity;
 pub mod attempt;
 pub mod automation;
 pub mod automation_store;
@@ -18,6 +19,7 @@ pub mod pattern;
 pub mod render;
 pub mod saves;
 mod screen;
+pub mod section;
 pub mod sequence;
 pub mod settings;
 pub mod state;
@@ -32,3 +34,4 @@ mod webhook;
 pub use board::CountingBoards;
 pub use discord::CountingModule;
 pub use error::{CountingError, Result};
+pub use section::CountingSection;

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM guild_reward_days\n            WHERE guild_id = $1 AND slot = $2 AND day < (now() AT TIME ZONE 'UTC')::date",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2a186c916bd615be9418f88b1b5fede90d386bc46bce1d984dc6737a5571c6e0"
+}

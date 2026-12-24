@@ -31,6 +31,7 @@ use zayden_core::{EmojiCache, as_i64, as_u64};
 use crate::error::Result;
 use crate::names::Names;
 use crate::podium::{Added, lock_guild};
+use crate::privacy::Audience;
 use crate::render::{self, LiveText};
 use crate::tasks;
 
@@ -375,7 +376,10 @@ impl Publisher<'_> {
             }
         }
 
-        let labels = self.names.resolve(self.http, post.place, &entries).await;
+        let labels = self
+            .names
+            .resolve(self.http, self.pool, Audience::Everyone, post.place, &entries)
+            .await;
         let text = render::live(&query, &entries, &labels, self.emojis);
         let hash = hash(&text);
         if post.message_id.is_some() && post.content_hash == Some(hash) {

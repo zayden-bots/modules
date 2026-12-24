@@ -18,10 +18,6 @@ pub enum WatchError {
     UnknownSubcommand(String),
     #[error("This command can only be used in a server.")]
     MissingGuildId,
-    #[error("That round has already been answered.")]
-    RoundClosed,
-    #[error("That round has expired.")]
-    RoundExpired,
     #[error("internal error: {0}")]
     Internal(String),
 }
@@ -30,10 +26,9 @@ impl Respond for WatchError {
     fn user_message(&self) -> Option<Cow<'_, str>> {
         match self {
             Self::Jellyfin(e) => e.user_message(),
-            Self::UnknownSubcommand(_)
-            | Self::MissingGuildId
-            | Self::RoundClosed
-            | Self::RoundExpired => Some(Cow::Owned(self.to_string())),
+            Self::UnknownSubcommand(_) | Self::MissingGuildId => {
+                Some(Cow::Owned(self.to_string()))
+            },
             Self::Discord(_) | Self::Database(_) | Self::Internal(_) => None,
         }
     }

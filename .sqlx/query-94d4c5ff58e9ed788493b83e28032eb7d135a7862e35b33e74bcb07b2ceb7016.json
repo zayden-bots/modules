@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT last_xp::text AS \"last_xp!\", message_count FROM guild_levels\n        WHERE guild_id = $1 AND user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_xp!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "message_count",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "guild_levels",
+            "name": "message_count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "94d4c5ff58e9ed788493b83e28032eb7d135a7862e35b33e74bcb07b2ceb7016"
+}

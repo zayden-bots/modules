@@ -22,6 +22,7 @@ use zayden_core::{as_u64, is_transient};
 
 use crate::error::Result;
 use crate::names::Names;
+use crate::privacy::{Audience, HIDDEN};
 use crate::render::medal;
 
 pub const ANNOUNCE: &str = "leaderboard_announce";
@@ -44,6 +45,9 @@ pub struct Announcement {
     pub above: Option<String>,
     pub lines: Vec<Line>,
     pub below: Option<String>,
+    /// The role the winners got.
+    #[serde(default)]
+    pub role: Option<i64>,
     pub footer: String,
     /// The winners can be from other servers, where a mention would show an id.
     pub by_name: bool,
@@ -100,6 +104,7 @@ pub async fn queue(
 }
 
 async fn send(
+    pool: &PgPool,
     http: &Http,
     names: &Names,
     announcement: &Announcement,
@@ -109,11 +114,17 @@ async fn send(
     } else {
         Place::Server(GuildId::new(as_u64(announcement.guild)))
     };
-    let subjects = announcement
+    let subjects: Vec<_> = announcement
         .lines
         .iter()
-        .map(|line| Subject::User(UserId::new(as_u64(line.user))));
-    let labels = names.label(http, place, subjects).await;
+        .map(|line| Subject::User(UserId::new(as_u64(line.user))))
+        .collect();
+    let labels = names.label(http, pool, Audience::Everyone, place, &subjects).await;
+    // Discord lists who has a role behind its mention.
+    let role = announcement
+        .role
+        .filter(|_| labels.iter().all(|label| **label != *HIDDEN))
+        .map(|role| format!("They have <@&{role}> until the next winners."));
 
     let lines: Vec<_> = announcement
         .lines
@@ -130,6 +141,7 @@ async fn send(
         .into_iter()
         .chain(once(lines.join("\n")))
         .chain(announcement.below.clone())
+        .chain(role)
         .collect();
     let embed = CreateEmbed::new()
         .title(announcement.title.as_str())
@@ -154,7 +166,7 @@ pub async fn run(
     key: &str,
     mut announcement: Announcement,
 ) -> Result<()> {
-    let Err(error) = send(http, names, &announcement).await else {
+    let Err(error) = send(pool, http, names, &announcement).await else {
         return Ok(());
     };
     if is_transient(&error) && announcement.attempt < MAX_RETRIES {

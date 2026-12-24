@@ -1,3 +1,5 @@
+use std::fmt;
+
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -9,6 +11,12 @@ use serenity::all::{
     CreateComponent,
     CreateEmbed,
     CreateEmbedFooter,
+    CreateInputText,
+    CreateLabel,
+    CreateModal,
+    CreateModalComponent,
+    CreateTextDisplay,
+    InputTextStyle,
 };
 use zayden_core::{button, button_row};
 
@@ -16,18 +24,23 @@ use crate::custom_id;
 use crate::error::FetchError;
 use crate::fen::{self, Position, UciMove};
 use crate::settings::DiscoverSettings;
+use crate::solve::Line;
 
 pub const DAILY_URL: &str = "https://lichess.org/api/puzzle/daily";
 pub const MAX_BODY: usize = 64 * 1024;
 pub const MAX_SOLUTION: usize = 30;
 pub const MAX_THEMES: usize = 10;
 pub const PNG_NAME: &str = "chess-daily.png";
+pub const SPOILED: &str =
+    "You've seen the solution, so solving this puzzle won't earn you points.";
+pub const MOVES_FIELD: &str = "moves";
 
+const MAX_INPUT: u16 = 300;
 const EMBED_COLOUR: Colour = Colour::new(0x0076_9656);
 const MAX_ID_LEN: usize = 16;
 const MAX_THEME_LEN: usize = 40;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct DailyPuzzle {
     pub id: String,
     pub rating: u16,
@@ -35,7 +48,15 @@ pub struct DailyPuzzle {
     pub themes: Vec<String>,
     pub position: Position,
     pub solution: Vec<UciMove>,
+    pub line: Line,
     pub last_move: Option<UciMove>,
+}
+
+/// Only the id, so that no log line can hold the solution.
+impl fmt::Debug for DailyPuzzle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DailyPuzzle").field("id", &self.id).finish_non_exhaustive()
+    }
 }
 
 #[derive(Deserialize)]
@@ -111,6 +132,8 @@ pub fn parse_daily(body: &[u8]) -> Result<DailyPuzzle, FetchError> {
     if position.board.get(first.from).is_none_or(|p| p.color != position.turn) {
         return Err(FetchError::Shape("solution does not match side to move"));
     }
+    let line = Line::new(&raw.fen, &solution)
+        .ok_or(FetchError::Shape("solution is not playable"))?;
     let themes = raw
         .themes
         .iter()
@@ -125,6 +148,7 @@ pub fn parse_daily(body: &[u8]) -> Result<DailyPuzzle, FetchError> {
         themes,
         position,
         solution,
+        line,
         last_move,
     })
 }
@@ -188,6 +212,7 @@ pub fn embed(puzzle: &DailyPuzzle) -> CreateEmbed<'static> {
 #[must_use]
 pub fn components(puzzle: &DailyPuzzle) -> Vec<CreateComponent<'static>> {
     vec![button_row(vec![
+        button(custom_id::solve(&puzzle.id), "Solve", ButtonStyle::Primary),
         button(
             custom_id::solution(&puzzle.id),
             "Show solution",
@@ -195,4 +220,26 @@ pub fn components(puzzle: &DailyPuzzle) -> Vec<CreateComponent<'static>> {
         ),
         CreateButton::new_link(puzzle_url(&puzzle.id)).label("Solve on Lichess"),
     ])]
+}
+
+/// The same for every puzzle, so it says nothing about how many moves are needed.
+pub fn solve_form(id: &str, solution_seen: bool) -> CreateModal<'static> {
+    let mut components = Vec::new();
+    if solution_seen {
+        components.push(CreateModalComponent::TextDisplay(CreateTextDisplay::new(
+            SPOILED,
+        )));
+    }
+    components.push(CreateModalComponent::Label(
+        CreateLabel::input_text(
+            "Your answer",
+            CreateInputText::new(InputTextStyle::Short, MOVES_FIELD)
+                .placeholder("Like Nf3 or g1f3")
+                .max_length(MAX_INPUT),
+        )
+        .description(
+            "Only your side's moves, all the way to the end, with spaces between.",
+        ),
+    ));
+    CreateModal::new(custom_id::solve(id), "Solve the puzzle").components(components)
 }

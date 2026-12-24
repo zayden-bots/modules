@@ -4,7 +4,7 @@ mod command;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use contracts::BoardProvider;
+use contracts::{BoardProvider, ProfileSection};
 use serenity::all::FullEvent;
 use tracing::debug;
 use zayden_core::error::HandlerError;
@@ -21,7 +21,7 @@ use zayden_core::{
 };
 
 use crate::worker::api_from_config;
-use crate::{DeadlockApi, DeadlockBoards};
+use crate::{DeadlockApi, DeadlockBoards, DeadlockSection};
 
 pub struct DeadlockModule {
     api: Arc<DeadlockApi>,
@@ -42,6 +42,7 @@ impl Module for DeadlockModule {
     fn provide(&self, caps: &mut CapabilityBuilder) {
         let boards = DeadlockBoards::new(Arc::clone(&self.api));
         caps.offer::<dyn BoardProvider>("deadlock", Arc::new(boards));
+        caps.offer::<dyn ProfileSection>("deadlock", Arc::new(DeadlockSection));
     }
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {

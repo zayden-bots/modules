@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT min_account_days, min_member_days FROM guild_reward_rules\n             WHERE guild_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "min_account_days",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "guild_reward_rules",
+            "name": "min_account_days"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "min_member_days",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "guild_reward_rules",
+            "name": "min_member_days"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "e04c04f05def0a0b3eda9c939d29d21438eed713cf75956ff44688a2dc407fb6"
+}

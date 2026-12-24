@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
+use contracts::ActivityCx;
 use serenity::all::{
     ComponentInteraction,
     ComponentInteractionDataKind,
@@ -19,8 +20,16 @@ use serenity::all::{
     UserId,
 };
 use zayden_app::state::AppState;
-use zayden_core::{CoreError as ZaydenError, StaffLevel, as_i64, is_staff};
+use zayden_core::{
+    Capabilities,
+    CoreError as ZaydenError,
+    Identity,
+    StaffLevel,
+    as_i64,
+    is_staff,
+};
 
+use crate::activity::reward_helper;
 use crate::archive::notice;
 use crate::faq::{FaqArticle, views};
 use crate::idle::{ThreadActivity, may_act};
@@ -103,6 +112,8 @@ impl TicketComponent {
         http: &Arc<Http>,
         interaction: &ComponentInteraction,
         app: &Arc<AppState>,
+        caps: &Capabilities,
+        me: Identity,
     ) -> Result<()> {
         let stores = TicketStores::from_app(app);
         let pool = &app.db;
@@ -127,7 +138,7 @@ impl TicketComponent {
         )
         .await?;
 
-        interaction
+        let replied = interaction
             .edit_response(
                 http,
                 EditInteractionResponse::new()
@@ -140,7 +151,10 @@ impl TicketComponent {
                     ))
                     .components(Vec::new()),
             )
-            .await?;
+            .await;
+        reward_helper(&ActivityCx { http, app, caps }, me, guild_id, thread.id)
+            .await;
+        replied?;
 
         if let Some(message) =
             donation::message(http, pool, thread.id, guild_id, row.role_ids())

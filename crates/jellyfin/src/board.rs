@@ -11,16 +11,13 @@ use contracts::{
     Unit,
 };
 
-use crate::games::{GUESS, TRIVIA};
+use crate::games::GUESS;
 
 const ALL: &str = "all";
 
 const GUESS_POINTS: StatDef = StatDef::counter("jellyfin.guess");
 const GUESS_CORRECT: StatDef = StatDef::counter("jellyfin.guess.correct");
 const GUESS_PLAYED: StatDef = StatDef::counter("jellyfin.guess.played");
-const TRIVIA_POINTS: StatDef = StatDef::counter("jellyfin.trivia");
-const TRIVIA_CORRECT: StatDef = StatDef::counter("jellyfin.trivia.correct");
-const TRIVIA_PLAYED: StatDef = StatDef::counter("jellyfin.trivia.played");
 
 /// The stats one settled answer adds to.
 #[derive(Debug, Clone, Copy)]
@@ -30,20 +27,13 @@ pub(crate) struct GameStats {
     pub(crate) played: StatDef,
 }
 
-static STATS: [StatInfo; 2] = [
-    StatInfo {
-        key: GUESS_POINTS.key,
-        label: "Guess the title",
-        prefix: "",
-        suffix: " points in Guess the title",
-    },
-    StatInfo {
-        key: TRIVIA_POINTS.key,
-        label: "Watch trivia",
-        prefix: "",
-        suffix: " points in Watch trivia",
-    },
-];
+static STATS: [StatInfo; 1] = [StatInfo {
+    key: GUESS_POINTS.key,
+    label: "Guess the title",
+    prefix: "",
+    suffix: " points in Guess the title",
+    flag: false,
+}];
 
 static GROUP: BoardGroup = BoardGroup {
     name: "jellyfin",
@@ -51,26 +41,17 @@ static GROUP: BoardGroup = BoardGroup {
     option: "game",
 };
 
-static BOARDS: [BoardDef; 3] = [
+static BOARDS: [BoardDef; 2] = [
     board("jellyfin.all", ALL, "All games", "🎬"),
     board("jellyfin.guess", GUESS, "Guess the title", "🖼️"),
-    board("jellyfin.trivia", TRIVIA, "Watch trivia", "🍿"),
 ];
 
-static BOARD_STATS: [BoardStats; 3] = [
-    BoardStats {
-        value: &[GUESS_POINTS, TRIVIA_POINTS],
-        extra: &[&[GUESS_CORRECT, TRIVIA_CORRECT], &[GUESS_PLAYED, TRIVIA_PLAYED]],
-    },
-    BoardStats {
-        value: &[GUESS_POINTS],
-        extra: &[&[GUESS_CORRECT], &[GUESS_PLAYED]],
-    },
-    BoardStats {
-        value: &[TRIVIA_POINTS],
-        extra: &[&[TRIVIA_CORRECT], &[TRIVIA_PLAYED]],
-    },
-];
+const GUESS_BOARD: BoardStats = BoardStats {
+    value: &[GUESS_POINTS],
+    extra: &[&[GUESS_CORRECT], &[GUESS_PLAYED]],
+};
+
+static BOARD_STATS: [BoardStats; 2] = [GUESS_BOARD, GUESS_BOARD];
 
 pub static JELLYFIN_STATS: LedgerStats = LedgerStats(&STATS);
 
@@ -106,11 +87,6 @@ pub(crate) fn game_stats(game: &str) -> Option<GameStats> {
             points: GUESS_POINTS,
             correct: GUESS_CORRECT,
             played: GUESS_PLAYED,
-        }),
-        TRIVIA => Some(GameStats {
-            points: TRIVIA_POINTS,
-            correct: TRIVIA_CORRECT,
-            played: TRIVIA_PLAYED,
         }),
         _ => None,
     }

@@ -37,6 +37,14 @@ fn reveal_option(
 
 pub(crate) fn play_definition() -> CreateCommandOption<'static> {
     subcommand("trivia", "Start a trivia round.")
+        .add_sub_option(
+            CreateCommandOption::new(
+                CommandOptionType::String,
+                "source",
+                "Where the questions come from (party questions by default)",
+            )
+            .set_autocomplete(true),
+        )
         .add_sub_option(reveal_option("reveal", "How long players have to answer"))
         .add_sub_option(
             CreateCommandOption::new(

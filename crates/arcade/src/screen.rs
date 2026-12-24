@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use contracts::{ActivityCx, activity};
 use jiff::{SignedDuration, Timestamp};
 use rand::RngExt;
 use serenity::all::{
@@ -23,6 +24,7 @@ use zayden_core::{
     edit_if_present,
 };
 
+use crate::activity::game_won;
 use crate::custom_id::ArcadeId;
 use crate::error::Result;
 use crate::game::Game;
@@ -73,7 +75,7 @@ pub(crate) async fn screen(
             tracing::warn!(?error, "arcade scramble close cancel failed");
         }
         let pts = points(round.word.len());
-        if let Err(error) = scores::award(
+        let won = match scores::award(
             &cx.app.db,
             &cx.caps,
             cx.me.slot,
@@ -84,11 +86,25 @@ pub(crate) async fn screen(
         )
         .await
         {
-            tracing::error!(?error, guild, user, "arcade scramble award failed");
-        }
+            // A round solved before its message id was stored is named by the
+            // round.
+            Ok(()) => Some(game_won(
+                guild_id,
+                cx.me.slot,
+                author,
+                channel_id,
+                round.message_id.unwrap_or(round.round),
+            )),
+            Err(error) => {
+                tracing::error!(?error, guild, user, "arcade scramble award failed");
+                None
+            },
+        };
 
         let upper = round.word.to_ascii_uppercase();
         let solved_message = round.message_id;
+        let app_state = Arc::clone(&cx.app);
+        let caps = Arc::clone(&cx.caps);
         tokio::spawn(async move {
             let announced = channel_id
                 .send_message(
@@ -124,6 +140,11 @@ pub(crate) async fn screen(
                 if let Err(error) = edited {
                     tracing::debug!(?error, "arcade scramble edit failed");
                 }
+            }
+            if let Some(won) = won {
+                let activity_cx =
+                    ActivityCx { http: &http, app: &app_state, caps: &caps };
+                activity::emit(&activity_cx, &[won]).await;
             }
         });
         return Ok(());

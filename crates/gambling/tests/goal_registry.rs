@@ -12,7 +12,7 @@ use gambling::goals::GOAL_REGISTRY;
 
 /// Every goal declared in `definitions.rs`. A collision shows up here as a
 /// missing id rather than as a silently shorter registry.
-const DECLARED_GOALS: [&str; 9] = [
+const DECLARED_GOALS: [&str; 11] = [
     "lotto",
     "gift",
     "win_10",
@@ -22,6 +22,8 @@ const DECLARED_GOALS: [&str; 9] = [
     "allin",
     "sendcoins",
     "work",
+    "trivia",
+    "count",
 ];
 
 #[test]

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT slot, stat FROM milestone_rules\n         WHERE guild_id = $1 ORDER BY slot, stat",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "slot",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "milestone_rules",
+            "name": "slot"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "stat",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "milestone_rules",
+            "name": "stat"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "9d8117581ef54092181139db7fcb56a8577aee280152716b772b79dd95d1a8a4"
+}

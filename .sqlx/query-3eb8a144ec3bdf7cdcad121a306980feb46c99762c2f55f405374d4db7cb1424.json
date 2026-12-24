@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM guild_badges WHERE id = $1 AND guild_id = $2 AND slot = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3eb8a144ec3bdf7cdcad121a306980feb46c99762c2f55f405374d4db7cb1424"
+}

@@ -3,6 +3,7 @@ mod caps;
 use contracts::{BoardPeriod, BoardProvider, BoardQuery, Place, Subject};
 use jiff::Timestamp;
 use party::settings::{self, PartySettings};
+use party::trivia::store::NewSession;
 use party::trivia::{Question, store};
 use party::{PARTY_BOARDS, PromptKind, Trivia};
 use serenity::all::{GuildId, UserId};
@@ -128,9 +129,19 @@ async fn answered_round(
     app: i64,
     user: i64,
 ) -> party::Result<i64> {
-    let session = store::create_session(pool, GUILD, slot, app, 3, 4, 30).await?;
+    let new = NewSession {
+        guild_id: GUILD,
+        slot,
+        application_id: app,
+        channel_id: 3,
+        host_id: 4,
+        reveal_secs: 30,
+        source: "party",
+    };
+    let session = store::create_session(pool, new).await?;
     let question = Question {
         prompt_id: None,
+        source_key: None,
         body: "q".to_owned(),
         format: Trivia::Choice {
             choices: vec!["a".to_owned(), "b".to_owned()],
@@ -163,7 +174,7 @@ async fn scores_are_isolated_by_slot(pool: PgPool) {
         [(Slot::Zayden, DEFAULT_APP, 10), (Slot::Maria, MARIA_APP, 11)]
     {
         let round = answered_round(&pool, slot, app, user).await.unwrap();
-        assert_eq!(store::score_round(&pool, &caps, round).await.unwrap(), 1);
+        assert_eq!(store::score_round(&pool, &caps, round).await.unwrap(), [user]);
     }
 
     let board = PARTY_BOARDS.boards().first().unwrap();

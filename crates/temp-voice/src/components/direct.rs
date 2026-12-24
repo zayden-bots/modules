@@ -1,30 +1,35 @@
 use serenity::all::{ComponentInteraction, EditInteractionResponse, Http};
 use sqlx::PgPool;
+use zayden_app::presence::Presence;
 
 use super::{Components, resolve_target_channel};
-use crate::{Result, VoiceStateCache, actions};
+use crate::{Result, TempVoiceError, actions};
 
 impl Components {
     pub async fn claim(
         http: &Http,
         interaction: &ComponentInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
         interaction.defer_ephemeral(http).await?;
 
         let (channel_id, row) = resolve_target_channel(
             pool,
-            voice_states,
+            presence,
+            interaction.guild_id,
             interaction.channel_id,
             interaction.user.id,
         )
         .await?;
 
+        let guild_id = interaction.guild_id.ok_or(TempVoiceError::MissingGuildId)?;
+
         let msg = actions::claim(
             http,
             pool,
-            voice_states,
+            presence,
+            guild_id,
             channel_id,
             row,
             interaction.user.id,
@@ -42,13 +47,14 @@ impl Components {
         http: &Http,
         interaction: &ComponentInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
         interaction.defer_ephemeral(http).await?;
 
         let (channel_id, row) = resolve_target_channel(
             pool,
-            voice_states,
+            presence,
+            interaction.guild_id,
             interaction.channel_id,
             interaction.user.id,
         )

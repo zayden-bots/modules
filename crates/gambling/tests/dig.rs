@@ -88,7 +88,7 @@ fn concurrent_credit_survives_the_dig_write() {
     let mut before = DigRow::new(USER);
     before.coins = 1_000;
 
-    // A goal reward credited during `Dispatch::fire`.
+    // Coins the dig itself found.
     let mut after = DigRow::new(USER);
     after.coins = before.coins + 300;
 

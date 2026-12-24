@@ -63,7 +63,7 @@ pub(crate) type Hold = (oneshot::Sender<()>, oneshot::Receiver<()>);
 
 #[derive(Default)]
 pub(crate) struct State {
-    failing: HashMap<Route, u16>,
+    pub failing: HashMap<Route, u16>,
     requests: Vec<(Call, Value)>,
     sent: u64,
     pub hold_send: Option<Hold>,
@@ -202,14 +202,6 @@ impl Discord {
             .ratelimiter_disabled(true)
             .build();
         Self { state, http }
-    }
-
-    pub(crate) fn fail(&self, route: Route, status: u16) {
-        lock(&self.state).failing.insert(route, status);
-    }
-
-    pub(crate) fn heal(&self) {
-        lock(&self.state).failing.clear();
     }
 
     /// The requests and their bodies since the last call.

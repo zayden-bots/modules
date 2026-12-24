@@ -11,16 +11,27 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+contracts = { workspace = true }
+zayden-app = { workspace = true }
 zayden-core = { workspace = true }
 
 async-trait = { workspace = true }
-dashmap = { workspace = true }
-futures = { workspace = true, features = ["async-await"] }
 serenity = { workspace = true }
 sqlx = { workspace = true }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["macros", "time"] }
 tracing = { workspace = true }
 
 [dev-dependencies]
-serde_json = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt"] }
+schema = { workspace = true }
+
+jiff = { workspace = true, features = ["std"] }
+secrecy = { workspace = true }
+serde_json = { workspace = true, features = ["std"] }
+sqlx = { workspace = true, features = ["migrate"] }
+tokio = { workspace = true, features = [
+    "io-util",
+    "macros",
+    "net",
+    "rt",
+    "time",
+] }

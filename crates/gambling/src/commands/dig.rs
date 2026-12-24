@@ -18,7 +18,7 @@ use sqlx::PgPool;
 use sqlx::prelude::FromRow;
 use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
-use zayden_core::{FormatNum, RuntimeState, as_i64, as_u64};
+use zayden_core::{Capabilities, FormatNum, RuntimeState, as_i64, as_u64};
 
 use super::Commands;
 use crate::events::{Dispatch, Event};
@@ -28,7 +28,6 @@ use crate::{
     Coins,
     GamblingError,
     Gems,
-    MaxBet,
     MineHourly,
     Result,
     Stamina,
@@ -72,8 +71,6 @@ impl DigManager {
                 g.gems,
                 g.stamina,
 
-                COALESCE(l.level, 0) AS "level!",
-
                 COALESCE(m.miners, 0) AS "miners!",
                 COALESCE(m.coal, 0) AS "coal!",
                 COALESCE(m.iron, 0) AS "iron!",
@@ -86,7 +83,6 @@ impl DigManager {
                 COALESCE(m.mine_activity, now()::TIMESTAMP) AS "mine_activity!: jiff_sqlx::Timestamp"
                 
             FROM gambling g
-            LEFT JOIN global_levels l ON l.slot = g.slot AND l.user_id = g.user_id
             LEFT JOIN gambling_mine m ON m.slot = g.slot AND m.user_id = g.user_id
             WHERE g.slot = $1 AND g.user_id = $2;"#,
             slot.as_str(),
@@ -244,7 +240,6 @@ pub struct DigRow {
     pub coins: i64,
     pub gems: i64,
     pub stamina: i32,
-    pub level: i32,
     pub miners: i64,
     pub coal: i64,
     pub iron: i64,
@@ -265,7 +260,6 @@ impl DigRow {
             coins: 0,
             gems: 0,
             stamina: 0,
-            level: 0,
             miners: 0,
             coal: 0,
             iron: 0,
@@ -316,12 +310,6 @@ impl Prestige for DigRow {
     }
 }
 
-impl MaxBet for DigRow {
-    fn level(&self) -> i32 {
-        self.level
-    }
-}
-
 impl MineHourly for DigRow {
     fn miners(&self) -> i64 {
         self.miners
@@ -340,6 +328,7 @@ impl Commands {
         interaction: &CommandInteraction,
         pool: &PgPool,
         slot: Slot,
+        caps: &Capabilities,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -407,10 +396,6 @@ impl Commands {
             data.emojis()
         };
 
-        Dispatch::new(&ctx.http, pool, slot, &emojis)
-            .fire(interaction.channel_id, &mut row, Event::Work(interaction.user.id))
-            .await?;
-
         let payout =
             MinePayout::new(row.mine_amount()?, row.mine_activity.to_jiff());
 
@@ -421,8 +406,19 @@ impl Commands {
                 .await?
                 .ok_or_else(out_of_stamina)?;
 
-        *row.coins_mut() = committed.coins;
-        *row.gems_mut() = committed.gems;
+        let goals = Dispatch::new(
+            &ctx.http,
+            pool,
+            slot,
+            &emojis,
+            caps,
+            interaction.guild_id,
+        )
+        .fire_or_log(interaction.channel_id, &Event::Work(interaction.user.id))
+        .await;
+
+        *row.coins_mut() = committed.coins + goals.coins;
+        *row.gems_mut() = committed.gems + goals.gems;
         *row.stamina_mut() = committed.stamina;
 
         let mine_amount = committed.payout;

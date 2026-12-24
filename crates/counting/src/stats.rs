@@ -9,8 +9,13 @@ use crate::error::Result;
 
 const COUNTS: &str = "counting.counts";
 
-static STATS: [StatInfo; 1] =
-    [StatInfo { key: COUNTS, label: "Counts", prefix: "", suffix: " counts" }];
+static STATS: [StatInfo; 1] = [StatInfo {
+    key: COUNTS,
+    label: "Counts",
+    prefix: "",
+    suffix: " counts",
+    flag: false,
+}];
 
 /// Correct counts over a server's counting channels.
 pub struct CountingStats;
@@ -112,6 +117,36 @@ pub async fn notify_counts(
     contracts::stats::notify(&mut tx, caps, slot, guild, &[change]).await?;
     tx.commit().await?;
     Ok(())
+}
+
+pub(crate) struct Standing {
+    pub counts: i64,
+    pub rank: i64,
+}
+
+/// A member's counts in one server, ranked in the order of the server board.
+pub(crate) async fn standing(
+    pool: &PgPool,
+    slot: Slot,
+    guild_id: i64,
+    user_id: i64,
+) -> Result<Option<Standing>, sqlx::Error> {
+    sqlx::query_as!(
+        Standing,
+        r#"SELECT counts AS "counts!", rank AS "rank!" FROM (
+            SELECT s.user_id, SUM(s.correct)::bigint AS counts,
+                ROW_NUMBER() OVER (ORDER BY SUM(s.correct) DESC, s.user_id) AS rank
+            FROM counting_user_stats s
+            JOIN counting_channels c ON c.channel_id = s.channel_id
+            WHERE s.guild_id = $1 AND c.slot = $2
+            GROUP BY s.user_id HAVING SUM(s.correct) > 0
+        ) AS ranks WHERE user_id = $3"#,
+        guild_id,
+        slot.as_str(),
+        user_id
+    )
+    .fetch_optional(pool)
+    .await
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

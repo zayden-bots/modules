@@ -1,9 +1,11 @@
+use contracts::{Activity, ActivityEvent, Game};
 use jiff::{Span, Timestamp};
 use jiff_sqlx::Timestamp as SqlxTimestamp;
 use serenity::all::{GenericChannelId, GuildId, MessageId, UserId};
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
 use zayden_app::parents::ensure_user;
-use zayden_core::as_i64;
+use zayden_core::{as_i64, as_u64};
 
 pub const ROUND_TTL_MINUTES: i64 = 5;
 
@@ -17,7 +19,6 @@ pub struct NewRound<'a> {
     pub game: &'a str,
     pub kind: &'a str,
     pub answer: &'a str,
-    pub choices: Option<serde_json::Value>,
     pub reveal_image_url: Option<&'a str>,
 }
 
@@ -36,9 +37,9 @@ impl NewRound<'_> {
         sqlx::query_scalar!(
             r#"
             INSERT INTO jellyfin_game_rounds
-                (guild_id, channel_id, started_by, game, kind, answer, choices,
+                (guild_id, channel_id, started_by, game, kind, answer,
                  reveal_image_url, expires_at, application_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             RETURNING id
             "#,
             as_i64(self.guild_id.get()),
@@ -47,7 +48,6 @@ impl NewRound<'_> {
             self.game,
             self.kind,
             self.answer,
-            self.choices,
             self.reveal_image_url,
             jiff_sqlx::Timestamp::from(expires_at) as jiff_sqlx::Timestamp,
             self.application_id,
@@ -65,7 +65,6 @@ pub struct RoundRow {
     pub game: String,
     pub kind: String,
     pub answer: String,
-    pub choices: Option<serde_json::Value>,
     pub reveal_image_url: Option<String>,
     pub solved_by: Option<i64>,
     pub expires_at: SqlxTimestamp,
@@ -77,10 +76,24 @@ impl RoundRow {
         Timestamp::now() >= self.expires_at.to_jiff()
     }
 
+    #[must_use]
+    pub fn won(&self, slot: Slot, user: UserId, at: Timestamp) -> ActivityEvent {
+        ActivityEvent {
+            guild: GuildId::new(as_u64(self.guild_id)),
+            slot,
+            user,
+            at,
+            key: format!("jellyfin:{}", self.id),
+            channel: Some(GenericChannelId::new(as_u64(self.channel_id))),
+            announce: true,
+            kind: Activity::GameWon(Game::Jellyfin),
+        }
+    }
+
     pub async fn get(pool: &PgPool, id: i64) -> sqlx::Result<Option<Self>> {
         sqlx::query_as!(
             Self,
-            r#"SELECT id, guild_id, channel_id, game, kind, answer, choices, reveal_image_url, solved_by, expires_at AS "expires_at: SqlxTimestamp" FROM jellyfin_game_rounds WHERE id = $1"#,
+            r#"SELECT id, guild_id, channel_id, game, kind, answer, reveal_image_url, solved_by, expires_at AS "expires_at: SqlxTimestamp" FROM jellyfin_game_rounds WHERE id = $1"#,
             id
         )
         .fetch_optional(pool)

@@ -1,4 +1,5 @@
 use rand::seq::SliceRandom;
+use zayden_core::answer::fold;
 
 pub const ROUND_SECS: i64 = 60;
 
@@ -18,10 +19,10 @@ pub fn scramble_with<R: rand::Rng + ?Sized>(word: &str, rng: &mut R) -> String {
 
 #[must_use]
 pub fn normalize_guess(content: &str) -> Option<String> {
-    let trimmed = content.trim();
-    let valid = (1..=32).contains(&trimmed.chars().count())
-        && trimmed.chars().all(|c| c.is_ascii_alphabetic());
-    valid.then(|| trimmed.to_ascii_lowercase())
+    let folded = fold(content.trim());
+    let valid = (1..=32).contains(&folded.len())
+        && folded.chars().all(|c| c.is_ascii_alphabetic());
+    valid.then_some(folded)
 }
 
 #[must_use]

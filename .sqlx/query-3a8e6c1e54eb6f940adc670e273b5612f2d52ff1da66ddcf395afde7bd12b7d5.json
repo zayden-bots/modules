@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO chess_attempts AS a (guild_id, slot, puzzle_id, user_id, tries)\n            VALUES ($1, $2, $3, $4, 1)\n            ON CONFLICT (guild_id, slot, puzzle_id, user_id) DO UPDATE\n            SET tries = a.tries + 1\n            WHERE a.tries < $5 AND a.solved_at IS NULL\n            RETURNING tries, solution_seen OR EXISTS (\n                SELECT 1 FROM chess_attempts other\n                WHERE other.slot = $2 AND other.puzzle_id = $3\n                    AND other.user_id = $4 AND other.solution_seen\n            ) AS \"solution_seen!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tries",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "chess_attempts",
+            "name": "tries"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "solution_seen!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int8",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "3a8e6c1e54eb6f940adc670e273b5612f2d52ff1da66ddcf395afde7bd12b7d5"
+}

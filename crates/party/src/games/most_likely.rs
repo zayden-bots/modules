@@ -1,3 +1,4 @@
+use futures::stream::{self, StreamExt};
 use serenity::all::{
     ButtonStyle,
     ComponentInteractionDataKind,
@@ -8,6 +9,9 @@ use serenity::all::{
     CreateSelectMenu,
     CreateSelectMenuKind,
     CreateSelectMenuOption,
+    GuildId,
+    Http,
+    UserId,
 };
 use zayden_app::tasks::Task;
 use zayden_core::text::truncate;
@@ -16,17 +20,18 @@ use zayden_core::{
     InvocationCtx,
     TaskCtx,
     after_now,
+    as_i64,
     button,
     button_row,
     display_name,
-    reply,
     update,
 };
 
-use super::{base_embed, edit_round_message, guild_id, subcommand};
+use super::{base_embed, edit_round_message, post, subcommand};
 use crate::custom_id::PartyId;
 use crate::draw;
 use crate::error::{PartyError, Result, RoundError};
+use crate::gathering::attendees;
 use crate::kind::PromptKind;
 use crate::round::most_likely::{MAX_PLAYERS, MostLikely, Phase, Player, Standing};
 use crate::state::PartyState;
@@ -37,6 +42,8 @@ use crate::tasks::{
     MOST_LIKELY_VOTE,
     RoundMessage,
 };
+
+const LOOKUPS: usize = 5;
 
 type Rendered = (CreateEmbed<'static>, Vec<CreateComponent<'static>>);
 
@@ -143,12 +150,50 @@ fn render_expired(state: &PartyState) -> Rendered {
     )
 }
 
+/// The vote lists players by name, so each one is looked up; whoever left the
+/// server is dropped.
+async fn players(http: &Http, guild: GuildId, users: Vec<UserId>) -> Vec<Player> {
+    stream::iter(users)
+        .map(|user| async move {
+            match http.get_member(guild, user).await {
+                Ok(member) if member.user.bot() => None,
+                Ok(member) => Some(Player {
+                    id: user.get(),
+                    name: member.display_name().to_owned(),
+                }),
+                Err(error) => {
+                    tracing::debug!(?error, %user, "attendee lookup failed");
+                    None
+                },
+            }
+        })
+        .buffered(LOOKUPS)
+        .filter_map(async |player| player)
+        .collect()
+        .await
+}
+
 pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()> {
-    let guild = guild_id(cx.interaction.guild_id)?;
-    let app = cx.me.application_i64();
-    let prompt =
-        draw::draw(state, &cx.app.db, guild, cx.me.slot, PromptKind::MostLikely)
-            .await?;
+    let guild = cx.interaction.guild_id.ok_or(PartyError::GuildOnly)?;
+    let (app, slot) = (cx.me.application_i64(), cx.me.slot);
+    let prompt = draw::draw(
+        state,
+        &cx.app.db,
+        as_i64(guild.get()),
+        slot,
+        PromptKind::MostLikely,
+    )
+    .await?;
+
+    let mut present =
+        attendees(&cx.app, &cx.caps, guild, slot, cx.interaction.channel_id).await;
+    present.retain(|user| *user != cx.interaction.user.id);
+    present.truncate(MAX_PLAYERS - 1);
+    let deferred = !present.is_empty();
+    if deferred {
+        cx.interaction.defer(&cx.ctx.http).await?;
+    }
+    let present = players(&cx.ctx.http, guild, present).await;
 
     let nick = cx.interaction.member.as_ref().and_then(|m| m.nick.as_deref());
     let host = Player {
@@ -156,12 +201,11 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
         name: display_name(&cx.interaction.user, nick).to_owned(),
     };
     let deadline = after_now(MOST_LIKELY_JOIN);
-    let round = MostLikely::new(prompt.id, prompt.body, host, deadline);
+    let mut round = MostLikely::new(prompt.id, prompt.body, host, deadline);
+    round.seat(present);
     let id = state.most_likely.insert(round.clone());
     let (embed, components) = render_joining(state, id, &round);
-    reply::<PartyError>(&cx.ctx.http, cx.interaction, embed, components).await?;
-
-    let message = cx.interaction.get_response(&cx.ctx.http).await?;
+    let message = post(cx, deferred, embed, components).await?;
     let at = RoundMessage {
         round: id,
         channel_id: message.channel_id.get(),

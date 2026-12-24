@@ -1,9 +1,18 @@
 use jiff::SignedDuration;
-use serenity::all::{Permissions, ResolvedOption};
+use serenity::all::{
+    AutocompleteChoice,
+    CreateAutocompleteResponse,
+    CreateInteractionResponse,
+    GuildId,
+    Http,
+    Permissions,
+    ResolvedOption,
+};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
+use zayden_app::state::AppState;
 use zayden_core::{
-    Identity,
+    AutocompleteCtx,
     InvocationCtx,
     StaffLevel,
     after_now,
@@ -11,16 +20,17 @@ use zayden_core::{
     is_staff,
     optional_option,
     parse_options,
-    reply,
 };
 
 use super::render::render_question;
 use crate::error::{PartyError, Result};
-use crate::games::guild_id;
+use crate::games::post;
 use crate::kind::PromptKind;
 use crate::prompt::Trivia;
 use crate::state::PartyState;
 use crate::trivia::question::parse_custom;
+use crate::trivia::source::{self, Origin};
+use crate::trivia::store::NewSession;
 use crate::trivia::{Question, Round, store};
 use crate::{draw, tasks};
 
@@ -32,43 +42,41 @@ fn ensure_staff(permissions: Option<Permissions>) -> Result<()> {
     }
 }
 
-pub(super) async fn draw_question(
+pub(super) async fn next_question(
     state: &PartyState,
-    pool: &PgPool,
-    guild: i64,
+    app: &AppState,
+    http: &Http,
+    guild: GuildId,
     slot: Slot,
+    origin: &Origin,
 ) -> Result<Question> {
-    let prompt = draw::draw(state, pool, guild, slot, PromptKind::Trivia).await?;
+    if let Origin::Outside(source) = origin {
+        return source::question(&**source, app, http, guild, slot).await;
+    }
+    let guild = as_i64(guild.get());
+    let prompt = draw::draw(state, &app.db, guild, slot, PromptKind::Trivia).await?;
     let format = prompt.trivia.ok_or(PartyError::InvalidTrivia)?;
-    Ok(Question { prompt_id: Some(prompt.id), body: prompt.body, format })
+    Ok(Question {
+        prompt_id: Some(prompt.id),
+        source_key: None,
+        body: prompt.body,
+        format,
+    })
 }
 
 fn custom_question(question: &str, answer: Option<&str>) -> Result<Question> {
     let new = parse_custom(question, answer)?;
     let format = new.trivia.ok_or(PartyError::InvalidTrivia)?;
-    Ok(Question { prompt_id: None, body: new.body, format })
+    Ok(Question { prompt_id: None, source_key: None, body: new.body, format })
 }
 
 async fn start(
     pool: &PgPool,
-    me: Identity,
-    guild: i64,
-    channel: i64,
-    host: i64,
-    reveal_secs: i32,
+    new: NewSession<'_>,
     question: &Question,
 ) -> Result<Round> {
-    let session = store::create_session(
-        pool,
-        guild,
-        me.slot,
-        me.application_i64(),
-        channel,
-        host,
-        reveal_secs,
-    )
-    .await?;
-    let deadline = after_now(SignedDuration::from_secs(reveal_secs.into()));
+    let session = store::create_session(pool, new).await?;
+    let deadline = after_now(SignedDuration::from_secs(new.reveal_secs.into()));
     store::start_round(pool, session, 1, question, deadline)
         .await?
         .ok_or(PartyError::NotFound)
@@ -79,7 +87,8 @@ pub(crate) async fn run(
     cx: &InvocationCtx<'_>,
     options: Vec<ResolvedOption<'_>>,
 ) -> Result<()> {
-    let guild = guild_id(cx.interaction.guild_id)?;
+    let guild_id = cx.interaction.guild_id.ok_or(PartyError::GuildOnly)?;
+    let guild = as_i64(guild_id.get());
     let slot = cx.me.slot;
     let pool = &cx.app.db;
     let mut options = parse_options(options);
@@ -92,8 +101,14 @@ pub(crate) async fn run(
         None => settings.trivia.reveal_secs,
     };
 
+    let origin = match optional_option::<&str, _>(&mut options, "source") {
+        Some(key) => source::find(&cx.caps, guild_id, slot, key).await?,
+        None => Origin::Party,
+    };
     let custom = optional_option::<&str, _>(&mut options, "custom");
     let answer = optional_option::<&str, _>(&mut options, "answer");
+    // An outside source may take longer than Discord waits for a first answer.
+    let deferred = custom.is_none() && matches!(origin, Origin::Outside(_));
     let question = match custom {
         Some(custom) => {
             ensure_staff(
@@ -111,25 +126,54 @@ pub(crate) async fn run(
             }
             question
         },
-        None => draw_question(state, pool, guild, slot).await?,
+        None => {
+            draw::ensure_enabled(state, pool, guild, slot, PromptKind::Trivia)
+                .await?;
+            if deferred {
+                cx.interaction.defer(&cx.ctx.http).await?;
+            }
+            next_question(state, &cx.app, &cx.ctx.http, guild_id, slot, &origin)
+                .await?
+        },
     };
 
-    let round = start(
-        pool,
-        cx.me,
-        guild,
-        as_i64(cx.interaction.channel_id.get()),
-        as_i64(cx.interaction.user.id.get()),
+    let new = NewSession {
+        guild_id: guild,
+        slot,
+        application_id: cx.me.application_i64(),
+        channel_id: as_i64(cx.interaction.channel_id.get()),
+        host_id: as_i64(cx.interaction.user.id.get()),
         reveal_secs,
-        &question,
-    )
-    .await?;
+        source: origin.key(),
+    };
+    let round = start(pool, new, &question).await?;
 
     let (embed, components) = render_question(state, &round, 0);
-    reply::<PartyError>(&cx.ctx.http, cx.interaction, embed, components).await?;
-
-    let message = cx.interaction.get_response(&cx.ctx.http).await?;
+    let message = post(cx, deferred, embed, components).await?;
     store::set_message(pool, round.id, as_i64(message.id.get())).await?;
     tasks::schedule_trivia(pool, cx.me.application_i64(), round.id, round.deadline)
         .await
+}
+
+pub(crate) async fn autocomplete(cx: &AutocompleteCtx<'_>) -> Result<()> {
+    let (Some(focused), Some(guild)) =
+        (cx.interaction.data.autocomplete(), cx.interaction.guild_id)
+    else {
+        return Ok(());
+    };
+    let choices: Vec<AutocompleteChoice<'static>> =
+        source::suggest(&cx.caps, guild, cx.me.slot, focused.value)
+            .await
+            .into_iter()
+            .map(|info| AutocompleteChoice::new(info.label, info.key))
+            .collect();
+    cx.interaction
+        .create_response(
+            &cx.ctx.http,
+            CreateInteractionResponse::Autocomplete(
+                CreateAutocompleteResponse::new().set_choices(choices),
+            ),
+        )
+        .await?;
+    Ok(())
 }

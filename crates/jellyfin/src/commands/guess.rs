@@ -85,7 +85,6 @@ pub async fn run<S: BuildHasher>(
         game: GUESS,
         kind: mode,
         answer: &candidate.name,
-        choices: None,
         reveal_image_url: poster_url.as_deref(),
     }
     .open(&cx.app.db)

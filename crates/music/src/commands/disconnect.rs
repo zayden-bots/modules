@@ -12,7 +12,7 @@ pub(super) async fn run(ctx: &MusicCtx<'_>) -> Result<()> {
     }
 
     let settings = ctx.settings().await?;
-    ctx.require_privileged(&settings)?;
+    ctx.require_control(&settings).await?;
 
     voice::end_session(&ctx.songbird, &ctx.music, ctx.guild_id).await?;
 

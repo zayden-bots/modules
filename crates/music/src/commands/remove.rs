@@ -17,7 +17,7 @@ pub(super) async fn run(
         .map_err(|_e| MusicError::QueuePositionOutOfRange(0))?;
 
     let settings = ctx.settings().await?;
-    let privileged = ctx.is_privileged(&settings);
+    let control = ctx.require_control(&settings).await;
     let user_id = ctx.interaction.user.id;
 
     let player = ctx.music.get(ctx.guild_id).ok_or(MusicError::QueueEmpty)?;
@@ -25,8 +25,8 @@ pub(super) async fn run(
 
     let is_own_track =
         guard.queue.get(pos).is_some_and(|track| track.requested_by == user_id);
-    if !privileged && !is_own_track {
-        return Err(MusicError::NotPrivileged);
+    if !is_own_track {
+        control?;
     }
 
     let removed = guard.queue.remove(pos)?;

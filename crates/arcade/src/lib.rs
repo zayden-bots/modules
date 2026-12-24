@@ -1,3 +1,4 @@
+pub mod activity;
 mod board;
 mod commands;
 pub mod custom_id;
@@ -9,6 +10,7 @@ pub mod pie;
 pub mod scores;
 pub mod scramble;
 mod screen;
+pub mod section;
 pub mod settings;
 pub mod state;
 pub mod tasks;
@@ -18,3 +20,4 @@ pub use board::{ARCADE_BOARDS, ARCADE_STATS};
 pub use discord::ArcadeModule;
 pub use error::{ArcadeError, Result};
 pub use game::Game;
+pub use section::ArcadeSection;

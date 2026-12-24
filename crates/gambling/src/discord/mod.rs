@@ -2,8 +2,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use contracts::{BoardProvider, LevelUpListener, PeriodClose, Wallet};
+use contracts::{
+    ActivitySink,
+    BoardProvider,
+    LevelUpListener,
+    PeriodClose,
+    ProfileSection,
+    Wallet,
+};
 use serenity::all::FullEvent;
+use tokio::sync::RwLock;
 use zayden_core::{
     CapabilityBuilder,
     Cooldown,
@@ -14,6 +22,8 @@ use zayden_core::{
     Module,
     OverlapError,
     RegistryBuilder,
+    RuntimeState,
+    StartCtx,
 };
 
 pub(crate) const GAME_COOLDOWN: Cooldown =
@@ -61,8 +71,17 @@ use shop::Shop;
 use tictactoe::TicTacToe;
 use work::Work;
 
+use crate::goals::keep_state;
 use crate::members::{self, Seen};
-use crate::{CoinReward, GamblingBoards, GamblingWallet, LottoDraw, WeeklyGems};
+use crate::{
+    CoinReward,
+    GamblingBoards,
+    GamblingSection,
+    GamblingWallet,
+    GoalsActivity,
+    LottoDraw,
+    WeeklyGems,
+};
 
 pub struct GamblingModule;
 
@@ -81,6 +100,12 @@ impl Module for GamblingModule {
         caps.offer::<dyn BoardProvider>("gambling", Arc::new(GamblingBoards));
         caps.offer::<dyn PeriodClose>("gambling", Arc::new(WeeklyGems));
         caps.offer::<dyn PeriodClose>("gambling", Arc::new(LottoDraw));
+        caps.offer::<dyn ActivitySink>("gambling", Arc::new(GoalsActivity));
+        caps.offer::<dyn ProfileSection>("gambling", Arc::new(GamblingSection));
+    }
+
+    fn on_start(&self, cx: &StartCtx<'_>) {
+        keep_state(cx.ctx.data::<RwLock<RuntimeState>>());
     }
 
     fn events(&self) -> &'static [EventKind] {

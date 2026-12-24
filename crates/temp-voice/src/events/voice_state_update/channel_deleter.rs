@@ -1,57 +1,45 @@
-use serenity::all::{Context, HttpError, JsonErrorCode};
+use serenity::all::{ChannelId, GuildId, Http, JsonErrorCode};
 use sqlx::PgPool;
 use tracing::debug;
+use zayden_app::presence::{Presence, VoiceMove};
+use zayden_core::as_u64;
 
-use crate::{
-    CachedState,
-    Result,
-    TempVoiceError,
-    TempVoiceRow,
-    VoiceChannelRow,
-    VoiceStateCache,
-};
+use crate::error::has_code;
+use crate::presence::occupants;
+use crate::{Result, TempVoiceError, TempVoiceRow, VoiceChannelRow, delete_channel};
 
 pub async fn channel_deleter(
-    ctx: &Context,
+    http: &Http,
     pool: &PgPool,
-    voice_states: &VoiceStateCache,
-    old: Option<&CachedState>,
+    presence: &Presence,
+    moved: &VoiceMove,
 ) -> Result<()> {
-    let Some(old) = old else {
-        debug!("no previous voice state; user joined a channel without leaving one");
+    let Some(left) = moved.from.filter(|from| moved.to != Some(*from)) else {
         return Ok(());
     };
 
-    let guild_data = match TempVoiceRow::get(pool, old.guild_id).await {
-        Ok(row) => row,
-        Err(sqlx::Error::RowNotFound) => {
-            debug!(guild_id = %old.guild_id, "no temp-voice configuration found for guild");
-            return Ok(());
-        },
-        Err(e) => return Err(e.into()),
-    };
+    delete_if_empty(
+        http,
+        pool,
+        presence,
+        GuildId::new(as_u64(moved.guild)),
+        ChannelId::new(as_u64(left)),
+    )
+    .await
+}
 
-    let channel_id = match (old.channel_id, guild_data.creator_channel()) {
-        (Some(channel_id), Some(creator_channel))
-            if channel_id != creator_channel =>
-        {
-            channel_id
-        },
-        (Some(channel_id), Some(creator_channel)) => {
-            debug!(%channel_id, %creator_channel, "previous channel was the creator channel; skipping cleanup");
-            return Ok(());
-        },
-        (_, None) => {
-            debug!(guild_id = %old.guild_id, "no temp-voice creator channel configured for guild");
-            return Ok(());
-        },
-        (None, Some(creator_channel)) => {
-            return Err(TempVoiceError::Internal(format!(
-                "voice state cache inconsistency: user {} in guild {} has no previous channel_id but creator channel {creator_channel} is configured",
-                old.user_id, old.guild_id
-            )));
-        },
-    };
+/// Leaves alone what this module doesn't own: untracked channels, persistent ones
+/// and those outside the configured category.
+pub async fn delete_if_empty(
+    http: &Http,
+    pool: &PgPool,
+    presence: &Presence,
+    guild_id: GuildId,
+    channel_id: ChannelId,
+) -> Result<()> {
+    if !occupants(presence, guild_id, channel_id).is_empty() {
+        return Ok(());
+    }
 
     let Some(row) = VoiceChannelRow::get(pool, channel_id).await? else {
         debug!(%channel_id, "channel not tracked as a temp-voice channel");
@@ -63,10 +51,23 @@ pub async fn channel_deleter(
         return Ok(());
     }
 
-    let channel = match channel_id.to_guild_channel(ctx, Some(old.guild_id)).await {
-        Err(serenity::Error::Http(HttpError::UnsuccessfulRequest(resp)))
-            if resp.error.code == JsonErrorCode::UnknownChannel =>
-        {
+    let guild_data = match TempVoiceRow::get(pool, guild_id).await {
+        Ok(row) => row,
+        Err(sqlx::Error::RowNotFound) => {
+            debug!(%guild_id, "no temp-voice configuration found for guild");
+            return Ok(());
+        },
+        Err(e) => return Err(e.into()),
+    };
+
+    if guild_data.creator_channel() == Some(channel_id) {
+        debug!(%channel_id, "channel is the creator channel; skipping cleanup");
+        return Ok(());
+    }
+
+    let channel = match channel_id.to_guild_channel(http, Some(guild_id)).await {
+        Err(e) if has_code(&e, &JsonErrorCode::UnknownChannel) => {
+            row.delete(pool).await?;
             return Ok(());
         },
         r => r?,
@@ -74,41 +75,29 @@ pub async fn channel_deleter(
 
     let Some(category) = guild_data.category() else {
         return Err(TempVoiceError::Internal(format!(
-            "guild {} has no temp-voice category configured",
-            old.guild_id
+            "guild {guild_id} has no temp-voice category configured"
         )));
     };
 
     let Some(parent) = channel.parent_id else {
         return Err(TempVoiceError::Internal(format!(
-            "channel {} has no parent category",
-            channel.id
+            "channel {channel_id} has no parent category"
         )));
     };
     if parent != category {
         return Err(TempVoiceError::Internal(format!(
-            "channel {} is not in the configured temp-voice category {category} (actual parent: {parent})",
-            channel.id
+            "channel {channel_id} is not in the configured temp-voice category {category} (actual parent: {parent})"
         )));
     }
 
-    let users = voice_states.occupants(channel_id).len();
-
-    if users == 0 {
-        row.delete(pool).await?;
-
-        match channel_id
-            .widen()
-            .delete(&ctx.http, Some("Empty temporary voice channel"))
-            .await
-        {
-            // Channel already deleted, ignore this error
-            Ok(_) => {},
-            Err(serenity::Error::Http(HttpError::UnsuccessfulRequest(resp)))
-                if resp.error.code == JsonErrorCode::UnknownChannel => {},
-            Err(e) => return Err(e.into()),
-        }
+    if !occupants(presence, guild_id, channel_id).is_empty() {
+        debug!(%channel_id, "someone joined before the channel was deleted");
+        return Ok(());
     }
+
+    // The row goes last: a channel Discord refuses to delete stays tracked.
+    delete_channel(http, channel_id, "Empty temporary voice channel").await?;
+    row.delete(pool).await?;
 
     Ok(())
 }

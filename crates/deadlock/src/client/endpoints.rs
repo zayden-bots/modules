@@ -18,6 +18,7 @@ use deadlock_api::model::{
 use deadlock_api::rank::BadgeRange;
 use jiff::Timestamp;
 
+use super::cache::RANKS_KEY;
 use super::{
     ANALYTICS_TTL,
     ASSET_TTL,
@@ -104,7 +105,7 @@ impl DeadlockApi {
             client_version: None,
         };
 
-        self.cached(&self.ranks_cache, "ranks".to_owned(), policy, || {
+        self.cached(&self.ranks_cache, RANKS_KEY.to_owned(), policy, || {
             self.client.ranks(priority)
         })
         .await

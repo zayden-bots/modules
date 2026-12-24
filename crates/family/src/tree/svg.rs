@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
-use zayden_graphics::Canvas;
+use zayden_graphics::{Canvas, text};
 
 use crate::tree::layout::Layout;
 use crate::tree::model::{FamilyGraph, NodeIdx};
@@ -57,109 +57,16 @@ const fn device_offset(value: f32) -> i32 {
 
 #[must_use]
 pub fn sanitise(name: &str, id: i64) -> String {
-    escape_xml(&clean(name, id))
+    text::escape_xml(&clean(name, id))
 }
 
 fn clean(name: &str, id: i64) -> String {
-    let cleaned: String = name
-        .chars()
-        .filter(|c| !is_control_or_bidi(*c) && !is_pictographic(*c))
-        .collect();
-
-    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
-
-    let usable = if collapsed.is_empty() {
-        format!("user-{:04}", id.rem_euclid(10_000))
-    } else {
-        collapsed
-    };
-
-    if usable.chars().count() > MAX_NAME_CHARS {
-        let kept: String =
-            usable.chars().take(MAX_NAME_CHARS.saturating_sub(1)).collect();
-        format!("{kept}\u{2026}")
-    } else {
-        usable
-    }
+    text::clean(name, MAX_NAME_CHARS)
+        .unwrap_or_else(|| format!("user-{:04}", id.rem_euclid(10_000)))
 }
 
 fn label(name: &str, id: i64, room: f32) -> String {
-    escape_xml(&fit(&clean(name, id), room))
-}
-
-fn is_control_or_bidi(c: char) -> bool {
-    let code = u32::from(c);
-
-    c.is_control()
-        || (0x007F..=0x009F).contains(&code)
-        // LRM/RLM, the LRE..RLO overrides, PDF, and the isolate controls.
-        || matches!(code, 0x200B..=0x200F | 0x202A..=0x202E | 0x2066..=0x2069)
-}
-
-fn is_pictographic(c: char) -> bool {
-    let code = u32::from(c);
-
-    matches!(
-        code,
-        0x2600..=0x27BF        // Misc Symbols, Dingbats
-            | 0x2B00..=0x2BFF  // Misc Symbols and Arrows
-            | 0x20E3           // Combining enclosing keycap
-            | 0xFE00..=0xFE0F  // Variation selectors
-            | 0x1F000..=0x1FAFF // Emoji planes, incl. regional indicators
-    )
-}
-
-fn escape_xml(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-
-    for c in value.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&apos;"),
-            other => out.push(other),
-        }
-    }
-
-    out
-}
-
-fn advance_ems(text: &str) -> f32 {
-    text.chars()
-        .map(|c| match c {
-            'i' | 'l' | 'I' | 'j' | 't' | 'f' | 'r' | '.' | ',' | ':' | ';'
-            | '\'' | '|' | '!' | '[' | ']' | '(' | ')' => 0.30,
-            'm' | 'w' | 'M' | 'W' | '@' => 0.88,
-            ' ' => 0.28,
-            c if c.is_ascii_uppercase() || c.is_ascii_digit() => 0.60,
-            c if c.is_ascii() => 0.52,
-            // Non-Latin scripts are typically much wider per glyph.
-            _ => 0.95,
-        })
-        .sum()
-}
-
-fn fit(text: &str, max_width: f32) -> String {
-    if advance_ems(text) * FONT_SIZE <= max_width {
-        return text.to_string();
-    }
-
-    let mut kept = String::new();
-    let budget = advance_ems("\u{2026}").mul_add(-FONT_SIZE, max_width);
-
-    for c in text.chars() {
-        let mut candidate = kept.clone();
-        candidate.push(c);
-
-        if advance_ems(&candidate) * FONT_SIZE > budget {
-            break;
-        }
-        kept = candidate;
-    }
-
-    format!("{}\u{2026}", kept.trim_end())
+    text::escape_xml(&text::fit(&clean(name, id), FONT_SIZE, room))
 }
 
 #[must_use]

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT earned FROM guild_reward_days WHERE guild_id = $1 ORDER BY day",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "earned",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "guild_reward_days",
+            "name": "earned"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b7a557f74efd11be1f7ea5324fbea60104c62cfea0a532ef7160ea3f3187eee8"
+}

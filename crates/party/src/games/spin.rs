@@ -7,13 +7,17 @@ use serenity::all::{
     CreateEmbed,
     GenericChannelId,
     GetMessages,
+    GuildId,
     ResolvedValue,
 };
 use serenity::http::Http;
 use zayden_app::applications::Slot;
+use zayden_app::state::AppState;
 use zayden_core::{
+    Capabilities,
     ComponentCtx,
     InvocationCtx,
+    as_i64,
     button,
     button_row,
     parse_options,
@@ -21,11 +25,12 @@ use zayden_core::{
     reply_component,
 };
 
-use super::{base_embed, guild_id, subcommand};
+use super::{base_embed, subcommand};
 use crate::custom_id::PartyId;
 use crate::draw;
 use crate::error::{PartyError, Result, RoundError};
-use crate::fun::{fill_pair, spin_candidates};
+use crate::fun::{event_candidates, fill_pair, spin_candidates};
+use crate::gathering::attendees;
 use crate::kind::PromptKind;
 use crate::rating::Rating;
 use crate::state::PartyState;
@@ -41,11 +46,37 @@ pub(super) fn definition(rating: Rating) -> CreateCommandOption<'static> {
     )
 }
 
-async fn recent_target(
+struct Spot<'a> {
+    app: &'a AppState,
+    caps: &'a Capabilities,
+    http: &'a Http,
+    guild: GuildId,
+    slot: Slot,
+    channel: GenericChannelId,
+}
+
+/// Someone at the event running here, or else someone who wrote lately.
+async fn target(spot: &Spot<'_>, spinner: u64) -> Result<u64> {
+    let present =
+        attendees(spot.app, spot.caps, spot.guild, spot.slot, spot.channel).await;
+    let candidates = match event_candidates(&present, spinner) {
+        Some(candidates) => candidates,
+        None => recent_authors(spot.http, spot.channel, spinner).await?,
+    };
+    if candidates.is_empty() {
+        return Err(PartyError::NoSpinTarget);
+    }
+    candidates
+        .get(random_range(0..candidates.len()))
+        .copied()
+        .ok_or(PartyError::NoSpinTarget)
+}
+
+async fn recent_authors(
     http: &Http,
     channel: GenericChannelId,
-    invoker: u64,
-) -> Result<u64> {
+    spinner: u64,
+) -> Result<Vec<u64>> {
     let messages = match channel.messages(http, GetMessages::new().limit(50)).await {
         Ok(messages) => messages,
         Err(serenity::Error::Http(error))
@@ -55,17 +86,10 @@ async fn recent_target(
         },
         Err(error) => return Err(error.into()),
     };
-    let candidates = spin_candidates(
+    Ok(spin_candidates(
         messages.iter().map(|m| (m.author.id.get(), m.author.bot())),
-        invoker,
-    );
-    if candidates.is_empty() {
-        return Err(PartyError::NoSpinTarget);
-    }
-    candidates
-        .get(random_range(0..candidates.len()))
-        .copied()
-        .ok_or(PartyError::NoSpinTarget)
+        spinner,
+    ))
 }
 
 async fn build(
@@ -89,7 +113,7 @@ async fn build(
 }
 
 pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()> {
-    let guild = guild_id(cx.interaction.guild_id)?;
+    let guild = cx.interaction.guild_id.ok_or(PartyError::GuildOnly)?;
     let spinner = cx.interaction.user.id.get();
     let options = parse_options(cx.options());
 
@@ -101,11 +125,20 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
     } else if state.rating == Rating::Adult {
         return Err(PartyError::MissingOption("player"));
     } else {
-        recent_target(&cx.ctx.http, cx.interaction.channel_id, spinner).await?
+        let spot = Spot {
+            app: &cx.app,
+            caps: &cx.caps,
+            http: &cx.ctx.http,
+            guild,
+            slot: cx.me.slot,
+            channel: cx.interaction.channel_id,
+        };
+        target(&spot, spinner).await?
     };
 
     let (embed, components) =
-        build(state, &cx.app.db, guild, cx.me.slot, spinner, target).await?;
+        build(state, &cx.app.db, as_i64(guild.get()), cx.me.slot, spinner, target)
+            .await?;
     reply(&cx.ctx.http, cx.interaction, embed, components).await
 }
 
@@ -113,11 +146,19 @@ pub(super) async fn again(state: &PartyState, cx: &ComponentCtx<'_>) -> Result<(
     if state.rating == Rating::Adult {
         return Err(RoundError::Ended.into());
     }
-    let guild = guild_id(cx.interaction.guild_id)?;
+    let guild = cx.interaction.guild_id.ok_or(PartyError::GuildOnly)?;
     let spinner = cx.interaction.user.id.get();
-    let target =
-        recent_target(&cx.ctx.http, cx.interaction.channel_id, spinner).await?;
+    let spot = Spot {
+        app: &cx.app,
+        caps: &cx.caps,
+        http: &cx.ctx.http,
+        guild,
+        slot: cx.me.slot,
+        channel: cx.interaction.channel_id,
+    };
+    let target = target(&spot, spinner).await?;
     let (embed, components) =
-        build(state, &cx.app.db, guild, cx.me.slot, spinner, target).await?;
+        build(state, &cx.app.db, as_i64(guild.get()), cx.me.slot, spinner, target)
+            .await?;
     reply_component(&cx.ctx.http, cx.interaction, embed, components).await
 }

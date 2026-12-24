@@ -19,7 +19,7 @@ use serenity::all::{
 use sqlx::PgPool;
 use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
-use zayden_core::{EmojiCache, FormatNum, RuntimeState};
+use zayden_core::{Capabilities, EmojiCache, FormatNum, RuntimeState};
 
 use crate::events::{Dispatch, Event, GameEvent};
 use crate::games::blackjack::{
@@ -38,12 +38,10 @@ use crate::games::blackjack::{
 };
 use crate::utils::effects_summary;
 use crate::{
-    Coins,
     EffectsManager,
     GamblingError,
     GamblingManager,
     GameDelta,
-    GameRow,
     Result,
     ShopCurrency,
 };
@@ -56,6 +54,7 @@ impl Blackjack {
         interaction: &ComponentInteraction,
         pool: &PgPool,
         slot: Slot,
+        caps: &Capabilities,
     ) -> Result<()> {
         let emojis = {
             let data_lock = ctx.data::<RwLock<RuntimeState>>();
@@ -68,7 +67,15 @@ impl Blackjack {
         game.add_card()?;
 
         if game.player_value(&emojis)? > 21 && !game.advance_hand() {
-            game_end(ctx, interaction, pool, slot, &emojis, game).await?;
+            let dispatch = Dispatch::new(
+                &ctx.http,
+                pool,
+                slot,
+                &emojis,
+                caps,
+                interaction.guild_id,
+            );
+            game_end(ctx, interaction, &dispatch, game).await?;
 
             return Ok(());
         }
@@ -81,6 +88,7 @@ impl Blackjack {
         interaction: &ComponentInteraction,
         pool: &PgPool,
         slot: Slot,
+        caps: &Capabilities,
     ) -> Result<()> {
         let emojis = {
             let data_lock = ctx.data::<RwLock<RuntimeState>>();
@@ -94,7 +102,15 @@ impl Blackjack {
             return continue_round(ctx, interaction, &emojis, &game).await;
         }
 
-        game_end(ctx, interaction, pool, slot, &emojis, game).await?;
+        let dispatch = Dispatch::new(
+            &ctx.http,
+            pool,
+            slot,
+            &emojis,
+            caps,
+            interaction.guild_id,
+        );
+        game_end(ctx, interaction, &dispatch, game).await?;
 
         Ok(())
     }
@@ -104,6 +120,7 @@ impl Blackjack {
         interaction: &ComponentInteraction,
         pool: &PgPool,
         slot: Slot,
+        caps: &Capabilities,
     ) -> Result<()> {
         let emojis = {
             let data_lock = ctx.data::<RwLock<RuntimeState>>();
@@ -124,7 +141,15 @@ impl Blackjack {
         game.double_bet();
         game.add_card()?;
 
-        game_end(ctx, interaction, pool, slot, &emojis, game).await?;
+        let dispatch = Dispatch::new(
+            &ctx.http,
+            pool,
+            slot,
+            &emojis,
+            caps,
+            interaction.guild_id,
+        );
+        game_end(ctx, interaction, &dispatch, game).await?;
 
         Ok(())
     }
@@ -167,6 +192,7 @@ impl Blackjack {
         interaction: &ComponentInteraction,
         pool: &PgPool,
         slot: Slot,
+        caps: &Capabilities,
     ) -> Result<()> {
         let emojis = {
             let data_lock = ctx.data::<RwLock<RuntimeState>>();
@@ -178,50 +204,39 @@ impl Blackjack {
 
         let player_value = game.player_value(&emojis)?;
 
-        let mut row = GameRow::get(pool, slot, interaction.user.id)
-            .await?
-            .unwrap_or_else(|| GameRow::new(interaction.user.id));
-
-        let before = row.clone();
-
-        let dispatch = Dispatch::new(&ctx.http, pool, slot, &emojis);
-
-        let mut payout = game.bet() / 2;
-
-        dispatch
-            .fire(
-                interaction.channel_id,
-                &mut row,
-                Event::Game(GameEvent::new(
-                    "blackjack",
-                    interaction.user.id,
-                    game.bet(),
-                    payout,
-                    false,
-                )),
-            )
-            .await?;
+        let bet = game.bet();
+        let payout = bet / 2;
+        let event = Event::Game(GameEvent::new(
+            "blackjack",
+            interaction.user.id,
+            bet,
+            payout,
+            false,
+        ));
 
         let payout_result = EffectsManager::payout(
             pool,
             slot,
             interaction.user.id,
             "blackjack",
-            game.bet(),
+            bet,
             payout,
             Some(false),
         )
         .await;
-        payout = payout_result.payout;
+        let payout = payout_result.payout;
 
-        row.add_coins(payout);
-
-        let delta = GameDelta::between(&before, &row);
-
-        let coins = GameRow::commit(pool, slot, interaction.user.id, &delta)
-            .await?
-            .ok_or(GamblingError::TransactionConflict)?
-            .coins;
+        // The bet was taken when the game began.
+        let coins = Dispatch::new(
+            &ctx.http,
+            pool,
+            slot,
+            &emojis,
+            caps,
+            interaction.guild_id,
+        )
+        .settle(interaction.channel_id, &GameDelta::coins(payout), &event)
+        .await?;
 
         let coin = emojis.emoji("heads").map_err(|n| {
             GamblingError::Internal(format!("emoji '{n}' not in cache"))
@@ -339,24 +354,16 @@ async fn continue_round(
 async fn game_end(
     ctx: &Context,
     interaction: &ComponentInteraction,
-    pool: &PgPool,
-    slot: Slot,
-    emojis: &EmojiCache,
+    dispatch: &Dispatch<'_>,
     mut game: GameDetails,
 ) -> Result<()> {
+    let emojis = dispatch.emojis;
+
     let hand_values = (0..game.hands().len())
         .map(|index| game.hand_value(emojis, index))
         .collect::<Result<Vec<_>>>()?;
 
     let all_bust = hand_values.iter().all(|&value| value > 21);
-
-    let mut row = GameRow::get(pool, slot, interaction.user.id)
-        .await?
-        .unwrap_or_else(|| GameRow::new(interaction.user.id));
-
-    let before = row.clone();
-
-    let dispatch = Dispatch::new(&ctx.http, pool, slot, emojis);
 
     let mut dealer_hand = vec![game.dealer_card()];
     if all_bust {
@@ -377,7 +384,7 @@ async fn game_end(
         .map(|&value| HandOutcome::settle(value, dealer_value))
         .collect::<Vec<_>>();
 
-    let mut payout = outcomes.iter().map(|outcome| outcome.payout(bet)).sum::<i64>();
+    let payout = outcomes.iter().map(|outcome| outcome.payout(bet)).sum::<i64>();
 
     let win = match payout.cmp(&total_bet) {
         Ordering::Greater => Some(true),
@@ -385,23 +392,17 @@ async fn game_end(
         Ordering::Less => Some(false),
     };
 
-    dispatch
-        .fire(
-            interaction.channel_id,
-            &mut row,
-            Event::Game(GameEvent::new(
-                "blackjack",
-                interaction.user.id,
-                total_bet,
-                payout,
-                win == Some(true),
-            )),
-        )
-        .await?;
+    let event = Event::Game(GameEvent::new(
+        "blackjack",
+        interaction.user.id,
+        total_bet,
+        payout,
+        win == Some(true),
+    ));
 
     let payout_result = EffectsManager::payout(
-        pool,
-        slot,
+        dispatch.pool,
+        dispatch.slot,
         interaction.user.id,
         "blackjack",
         total_bet,
@@ -409,16 +410,12 @@ async fn game_end(
         win,
     )
     .await;
-    payout = payout_result.payout;
+    let payout = payout_result.payout;
 
-    row.add_coins(payout);
-
-    let delta = GameDelta::between(&before, &row);
-
-    let coins = GameRow::commit(pool, slot, interaction.user.id, &delta)
-        .await?
-        .ok_or(GamblingError::TransactionConflict)?
-        .coins;
+    // The bets were taken when they were placed.
+    let coins = dispatch
+        .settle(interaction.channel_id, &GameDelta::coins(payout), &event)
+        .await?;
 
     let coin = emojis
         .emoji("heads")

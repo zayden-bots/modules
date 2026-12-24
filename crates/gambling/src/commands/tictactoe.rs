@@ -14,7 +14,7 @@ use serenity::all::{
 use sqlx::PgPool;
 use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
-use zayden_core::{RuntimeState, parse_options};
+use zayden_core::{Capabilities, RuntimeState, parse_options};
 
 use super::Commands;
 use crate::components::TicTacToeCustomId;
@@ -27,6 +27,7 @@ impl Commands {
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
         slot: Slot,
+        caps: &Capabilities,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -46,8 +47,15 @@ impl Commands {
             return Err(GamblingError::InvalidAmount);
         };
 
-        EffectsManager::bet_limit(pool, slot, interaction.user.id, bet, row.coins())
-            .await?;
+        EffectsManager::bet_limit(
+            pool,
+            caps,
+            slot,
+            interaction.user.id,
+            bet,
+            row.coins(),
+        )
+        .await?;
 
         GameRow::ensure(pool, slot, interaction.user.id).await?;
 

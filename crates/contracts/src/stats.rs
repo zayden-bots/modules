@@ -17,11 +17,16 @@ pub struct StatInfo {
     pub prefix: &'static str,
     /// Text after a value, such as `" counts"`.
     pub suffix: &'static str,
+    /// The value is only ever 0 or 1, so the label says it all.
+    pub flag: bool,
 }
 
 impl StatInfo {
     #[must_use]
     pub fn describe(&self, value: i64) -> String {
+        if self.flag {
+            return self.label.to_owned();
+        }
         format!("{}{}{}", self.prefix, value.format(), self.suffix)
     }
 }

@@ -5,6 +5,7 @@ mod scramble;
 use std::time::Duration;
 
 use contracts::umbrella::{ADMIN, PLAY};
+use contracts::{ActivityCx, activity};
 use jiff::Timestamp;
 use serenity::all::{
     Colour,
@@ -24,6 +25,7 @@ use zayden_core::{
     update,
 };
 
+use crate::activity::game_won;
 use crate::custom_id::ArcadeId;
 use crate::error::{ArcadeError, Result};
 use crate::game::Game;
@@ -141,12 +143,12 @@ async fn catch_pie(
         .colour(Colour::GOLD);
     update::<ArcadeError>(http, cx.interaction, embed, Vec::new()).await?;
 
-    let guild = guild_id(cx.interaction.guild_id)?;
+    let guild = cx.interaction.guild_id.ok_or(ArcadeError::GuildOnly)?;
     scores::award(
         &cx.app.db,
         &cx.caps,
         cx.me.slot,
-        guild,
+        as_i64(guild.get()),
         as_i64(user.get()),
         Game::Pie,
         kind.points(),
@@ -161,6 +163,9 @@ async fn catch_pie(
     {
         tracing::warn!(?error, "arcade pie expire cancel failed");
     }
+    let won =
+        game_won(guild, cx.me.slot, user, cx.interaction.channel_id, message_id);
+    activity::emit(&ActivityCx { http, app: &cx.app, caps: &cx.caps }, &[won]).await;
     Ok(())
 }
 

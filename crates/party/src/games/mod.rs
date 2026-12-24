@@ -18,9 +18,11 @@ use serenity::all::{
     CreateCommandOption,
     CreateComponent,
     CreateEmbed,
+    EditInteractionResponse,
     EditMessage,
     GenericChannelId,
     GuildId,
+    Message,
     MessageId,
     Permissions,
 };
@@ -36,6 +38,7 @@ use zayden_core::{
     Umbrella,
     as_i64,
     edit_if_present,
+    reply,
 };
 
 use crate::action::EMOTE_COOLDOWN;
@@ -199,6 +202,8 @@ pub(crate) async fn run_autocomplete(
 ) -> Result<()> {
     if fragment == Fragment::Emote {
         emote::autocomplete(state, cx).await
+    } else if fragment == Fragment::Trivia {
+        trivia::play::autocomplete(cx).await
     } else {
         Ok(())
     }
@@ -292,6 +297,23 @@ fn guild_id(guild: Option<GuildId>) -> Result<i64> {
 
 pub(crate) fn base_embed(state: &PartyState, title: &str) -> CreateEmbed<'static> {
     CreateEmbed::new().title(title.to_owned()).colour(state.voice.colour)
+}
+
+/// Answers a command with a game's first message.
+async fn post(
+    cx: &InvocationCtx<'_>,
+    deferred: bool,
+    embed: CreateEmbed<'static>,
+    components: Vec<CreateComponent<'static>>,
+) -> Result<Message> {
+    let http = &cx.ctx.http;
+    if deferred {
+        let edit =
+            EditInteractionResponse::new().embed(embed).components(components);
+        return Ok(cx.interaction.edit_response(http, edit).await?);
+    }
+    reply::<PartyError>(http, cx.interaction, embed, components).await?;
+    Ok(cx.interaction.get_response(http).await?)
 }
 
 async fn edit_round_message(

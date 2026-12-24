@@ -1,9 +1,11 @@
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 
+use contracts::privacy;
 use jellyfin::JellyfinError;
 use jellyfin::embeds::COLOUR;
 use jellyfin::identity::JellyfinLinkRow;
+use jellyfin::section::INFO;
 use jellyfin::stats::{heatmap, streak};
 use serenity::all::{
     CreateAttachment,
@@ -11,7 +13,9 @@ use serenity::all::{
     EditInteractionResponse,
     ResolvedValue,
     User,
+    UserId,
 };
+use sqlx::PgPool;
 use zayden_core::{InvocationCtx, optional_option};
 
 use crate::error::Result;
@@ -22,7 +26,15 @@ pub async fn run<S: BuildHasher>(
 ) -> Result<()> {
     let target: Option<&User> = optional_option(&mut options, "user");
     let target = target.unwrap_or(&cx.interaction.user);
-    let is_self = target.id == cx.interaction.user.id;
+    let viewer = cx.interaction.user.id;
+    let is_self = target.id == viewer;
+
+    // Checked before the public defer, so the refusal stays with the caller.
+    if !may_see(&cx.app.db, viewer, target.id).await? {
+        return Err(
+            JellyfinError::StreakPrivate(target.display_name().to_owned()).into()
+        );
+    }
 
     cx.interaction.defer(&cx.ctx.http).await?;
 
@@ -34,13 +46,6 @@ pub async fn run<S: BuildHasher>(
                 JellyfinError::TargetNotLinked(target.display_name().to_owned())
             }
         })?;
-
-    // Streaks default to private, so viewing someone else's needs their opt-in.
-    if !is_self && !link.streak_public {
-        return Err(
-            JellyfinError::StreakPrivate(target.display_name().to_owned()).into()
-        );
-    }
 
     let stats = streak::load(&cx.app.db, &link.jellyfin_user_id).await?;
 
@@ -64,6 +69,17 @@ pub async fn run<S: BuildHasher>(
     cx.interaction.edit_response(&cx.ctx.http, response).await?;
 
     Ok(())
+}
+
+/// Your own streak is always yours to see; someone else's needs their choice.
+pub async fn may_see(pool: &PgPool, viewer: UserId, target: UserId) -> Result<bool> {
+    if viewer == target {
+        return Ok(true);
+    }
+
+    Ok(privacy::is_allowed(pool, &INFO.feature, target)
+        .await
+        .map_err(JellyfinError::from)?)
 }
 
 #[must_use]

@@ -34,6 +34,11 @@ fn description(text: &str) -> String {
 }
 
 fn shown(round: &Round, text: &str) -> String {
+    if round.question.is_one_off() { escape_markdown(text) } else { text.to_owned() }
+}
+
+/// A choice or accepted answer. Outside sources give those as plain names.
+fn shown_answer(round: &Round, text: &str) -> String {
     if round.question.prompt_id.is_none() {
         escape_markdown(text)
     } else {
@@ -56,7 +61,7 @@ pub(crate) fn render_question(
             .iter()
             .enumerate()
             .map(|(i, choice)| {
-                format!("**{}.** {}", letter(i), shown(round, choice))
+                format!("**{}.** {}", letter(i), shown_answer(round, choice))
             })
             .collect::<Vec<_>>()
             .join("\n");
@@ -109,7 +114,11 @@ pub(crate) fn render_reveal(
                 .enumerate()
                 .map(|(i, choice)| {
                     let mark = if i == *answer { " ✅" } else { "" };
-                    format!("**{}.** {}{mark}", letter(i), shown(round, choice))
+                    format!(
+                        "**{}.** {}{mark}",
+                        letter(i),
+                        shown_answer(round, choice)
+                    )
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
@@ -161,7 +170,7 @@ fn accepted_text(round: &Round, accepted: &[String]) -> String {
     }
     accepted
         .iter()
-        .map(|answer| shown(round, answer))
+        .map(|answer| shown_answer(round, answer))
         .collect::<Vec<_>>()
         .join(" / ")
 }
@@ -170,7 +179,7 @@ fn review_embed(round: &Round, sample: &str) -> CreateEmbed<'static> {
     let accepted = match &round.question.format {
         Trivia::Open { accepted } => accepted_text(round, accepted),
         Trivia::Choice { choices, answer } => {
-            choices.get(*answer).map_or_default(|choice| shown(round, choice))
+            choices.get(*answer).map_or_default(|choice| shown_answer(round, choice))
         },
     };
     CreateEmbed::new()

@@ -1,5 +1,7 @@
+use contracts::privacy::{DIRECT_MESSAGES, allowed};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
+use serenity::all::UserId;
 use sqlx::PgPool;
 use zayden_app::tasks::debounce::{
     Debounce,
@@ -8,8 +10,9 @@ use zayden_app::tasks::debounce::{
     retry_key,
 };
 use zayden_app::tasks::{NewTask, ScheduledTasks};
-use zayden_core::{after_now, as_i64};
+use zayden_core::{DM_TASK, DmPayload, after_now, as_i64, as_u64};
 
+use crate::automation::{NOTIFY_FANOUT, Notification};
 use crate::error::Result;
 use crate::state::CountingState;
 
@@ -88,6 +91,49 @@ pub async fn schedule(
         payload: serde_json::to_value(payload)?,
     };
     ScheduledTasks::replace(pool, application_id, &key, &[task]).await?;
+    Ok(())
+}
+
+/// Queues a direct message for each of `due`, except people who switched optional
+/// direct messages off.
+pub async fn queue_notifications(
+    pool: &PgPool,
+    application_id: i64,
+    due: &[Notification],
+    idx: i64,
+    message: &serde_json::Value,
+) -> Result<()> {
+    let user = |id| UserId::new(as_u64(id));
+    let users: Vec<_> = due.iter().map(|due| user(due.user_id)).collect();
+    let open = allowed(pool, &DIRECT_MESSAGES, &users).await?;
+    let wanted: Vec<_> =
+        due.iter().filter(|due| open.contains(&user(due.user_id))).collect();
+    if wanted.len() > NOTIFY_FANOUT {
+        tracing::debug!(
+            skipped = wanted.len().saturating_sub(NOTIFY_FANOUT),
+            "counting notification fan-out capped"
+        );
+    }
+    let now = Timestamp::now();
+    let tasks = wanted
+        .into_iter()
+        .take(NOTIFY_FANOUT)
+        .map(|notification| {
+            let payload = DmPayload {
+                user_id: as_u64(notification.user_id),
+                message: message.clone(),
+            };
+            Ok(NewTask {
+                kind: DM_TASK,
+                key: format!("counting:dm:{:016x}:{idx:016x}", notification.id),
+                run_at: now,
+                payload: serde_json::to_value(payload)?,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    if !tasks.is_empty() {
+        ScheduledTasks::ensure(pool, application_id, &tasks).await?;
+    }
     Ok(())
 }
 

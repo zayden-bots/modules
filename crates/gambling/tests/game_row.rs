@@ -16,7 +16,7 @@
 //! `GameDelta` — the *change* a game made, applied atomically at write time
 //! (`col = col + delta`) rather than as an absolute post-image.
 
-use gambling::{Coins, GameDelta, GameRow, Gems};
+use gambling::{Coins, GameDelta, GameRow};
 use serenity::all::UserId;
 
 const USER: UserId = UserId::new(1);
@@ -88,27 +88,6 @@ fn two_games_settling_together_are_both_charged() {
     // The absolute write the finding describes: the later writer persisted its
     // own `pre-image − its own bet`, so the other game was played for free.
     assert_eq!(second.coins, 9_700);
-}
-
-/// Goal rewards are granted by `Dispatch` **into the in-memory row**
-/// (`row.add_coins(5_000)` / `row.add_gems(1)`) and rely on the game's write to
-/// persist them, so they have to travel in the delta — on both columns.
-#[test]
-fn dispatch_goal_reward_travels_in_the_delta() {
-    let before = row_with(10_000, 2);
-
-    let mut after = before.clone();
-    after.bet(500);
-    // Daily goal completed, then the last goal of the day.
-    after.add_coins(5_000);
-    after.add_gems(1);
-    // …and the game itself paid out.
-    after.add_coins(1_000);
-
-    let delta = GameDelta::between(&before, &after);
-
-    assert_eq!(delta.coins, 5_500);
-    assert_eq!(delta.gems, 1);
 }
 
 /// The tic-tac-toe stake: each player's accepted wager is a plain coin debit,

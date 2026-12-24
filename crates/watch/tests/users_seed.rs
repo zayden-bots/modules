@@ -82,7 +82,6 @@ const fn round_started_by(
         game: "guess",
         kind: "movie",
         answer: "Arrival",
-        choices: None,
         reveal_image_url: None,
         application_id: 1,
     }

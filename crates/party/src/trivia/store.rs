@@ -28,8 +28,10 @@ struct RoundRow {
     channel_id: i64,
     host_id: i64,
     reveal_secs: i32,
+    source: String,
     round_no: i32,
     prompt_id: Option<i64>,
+    source_key: Option<String>,
     body: String,
     choices: Option<Vec<String>>,
     answer: Option<i16>,
@@ -62,8 +64,14 @@ impl TryFrom<RoundRow> for Round {
             channel_id: row.channel_id,
             host_id: row.host_id,
             reveal_secs: row.reveal_secs,
+            source: row.source,
             round_no: row.round_no,
-            question: Question { prompt_id: row.prompt_id, body: row.body, format },
+            question: Question {
+                prompt_id: row.prompt_id,
+                source_key: row.source_key,
+                body: row.body,
+                format,
+            },
             message_id: row.message_id,
             deadline: row.deadline.to_jiff(),
             revealed_at: row.revealed_at.map(jiff_sqlx::Timestamp::to_jiff),
@@ -71,31 +79,36 @@ impl TryFrom<RoundRow> for Round {
     }
 }
 
-pub async fn create_session(
-    pool: &PgPool,
-    guild_id: i64,
-    slot: Slot,
-    application_id: i64,
-    channel_id: i64,
-    host_id: i64,
-    reveal_secs: i32,
-) -> Result<i64> {
-    validate_reveal_secs(reveal_secs)?;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NewSession<'a> {
+    pub guild_id: i64,
+    pub slot: Slot,
+    pub application_id: i64,
+    pub channel_id: i64,
+    pub host_id: i64,
+    pub reveal_secs: i32,
+    /// The key of the source every later round draws from.
+    pub source: &'a str,
+}
+
+pub async fn create_session(pool: &PgPool, new: NewSession<'_>) -> Result<i64> {
+    validate_reveal_secs(new.reveal_secs)?;
 
     let mut tx = pool.begin().await?;
-    ensure_guild(&mut *tx, guild_id).await?;
+    ensure_guild(&mut *tx, new.guild_id).await?;
 
     let id = sqlx::query_scalar!(
         "INSERT INTO party_trivia_sessions
-            (guild_id, slot, application_id, channel_id, host_id, reveal_secs)
-        VALUES ($1, $2, $3, $4, $5, $6)
+            (guild_id, slot, application_id, channel_id, host_id, reveal_secs, source)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
         RETURNING id",
-        guild_id,
-        slot.as_str(),
-        application_id,
-        channel_id,
-        host_id,
-        reveal_secs
+        new.guild_id,
+        new.slot.as_str(),
+        new.application_id,
+        new.channel_id,
+        new.host_id,
+        new.reveal_secs,
+        new.source
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -115,13 +128,15 @@ pub async fn start_round(
 
     let id = sqlx::query_scalar!(
         "INSERT INTO party_trivia_rounds
-            (session_id, round_no, prompt_id, body, choices, answer, accepted, deadline)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text::timestamptz)
+            (session_id, round_no, prompt_id, source_key, body, choices, answer,
+            accepted, deadline)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text::timestamptz)
         ON CONFLICT (session_id, round_no) DO NOTHING
         RETURNING id",
         session_id,
         round_no,
         question.prompt_id,
+        question.source_key,
         question.body,
         columns.choices,
         columns.answer,
@@ -142,8 +157,8 @@ pub async fn round(pool: &PgPool, round_id: i64) -> Result<Option<Round>> {
         RoundRow,
         r#"SELECT
             r.id, r.session_id, s.guild_id, s.application_id, s.slot, s.channel_id,
-            s.host_id, s.reveal_secs, r.round_no, r.prompt_id, r.body,
-            r.choices, r.answer, r.accepted, r.message_id,
+            s.host_id, s.reveal_secs, s.source, r.round_no, r.prompt_id,
+            r.source_key, r.body, r.choices, r.answer, r.accepted, r.message_id,
             r.deadline AS "deadline: jiff_sqlx::Timestamp",
             r.revealed_at AS "revealed_at: jiff_sqlx::Timestamp"
         FROM party_trivia_rounds r
@@ -166,8 +181,8 @@ pub async fn round_by_no(
         RoundRow,
         r#"SELECT
             r.id, r.session_id, s.guild_id, s.application_id, s.slot, s.channel_id,
-            s.host_id, s.reveal_secs, r.round_no, r.prompt_id, r.body,
-            r.choices, r.answer, r.accepted, r.message_id,
+            s.host_id, s.reveal_secs, s.source, r.round_no, r.prompt_id,
+            r.source_key, r.body, r.choices, r.answer, r.accepted, r.message_id,
             r.deadline AS "deadline: jiff_sqlx::Timestamp",
             r.revealed_at AS "revealed_at: jiff_sqlx::Timestamp"
         FROM party_trivia_rounds r
@@ -180,6 +195,29 @@ pub async fn round_by_no(
     .await?
     .map(Round::try_from)
     .transpose()
+}
+
+/// Keys of sourced questions asked in a guild, newest first.
+pub async fn recent_source_keys(
+    pool: &PgPool,
+    guild_id: i64,
+    slot: Slot,
+    limit: i64,
+) -> Result<Vec<String>> {
+    let keys = sqlx::query_scalar!(
+        r#"SELECT r.source_key AS "source_key!"
+        FROM party_trivia_rounds r
+        JOIN party_trivia_sessions s ON s.id = r.session_id
+        WHERE s.guild_id = $1 AND s.slot = $2 AND r.source_key IS NOT NULL
+        ORDER BY r.id DESC
+        LIMIT $3"#,
+        guild_id,
+        slot.as_str(),
+        limit
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(keys)
 }
 
 pub async fn set_message(
@@ -207,7 +245,7 @@ pub async fn answer(
     if !round.is_open(now) {
         return Err(RoundError::Ended.into());
     }
-    if round.question.prompt_id.is_none() && round.host_id == user_id {
+    if round.question.is_one_off() && round.host_id == user_id {
         return Err(RoundError::HostCannotAnswer.into());
     }
 
@@ -443,12 +481,12 @@ pub async fn fail_pending(pool: &PgPool, round_id: i64) -> Result<u64> {
 }
 
 /// Counts each correct answer of a revealed round towards its member once;
-/// returns how many it counted.
+/// returns who it counted.
 pub async fn score_round(
     pool: &PgPool,
     caps: &Capabilities,
     round_id: i64,
-) -> Result<usize> {
+) -> Result<Vec<i64>> {
     let mut tx = pool.begin().await?;
     let rows = sqlx::query!(
         "SELECT a.user_id, s.guild_id, s.slot
@@ -464,7 +502,7 @@ pub async fn score_round(
     .fetch_all(&mut *tx)
     .await?;
     let Some(first) = rows.first() else {
-        return Ok(0);
+        return Ok(Vec::new());
     };
     let slot = parse_slot(&first.slot)?;
     let guild = GuildId::new(as_u64(first.guild_id));
@@ -486,7 +524,7 @@ pub async fn score_round(
     contracts::stats::record(&mut tx, caps, slot, Some(guild), &bumps).await?;
 
     tx.commit().await?;
-    Ok(users.len())
+    Ok(users)
 }
 
 pub async fn latest_round(pool: &PgPool, session_id: i64) -> Result<Round> {
@@ -494,8 +532,8 @@ pub async fn latest_round(pool: &PgPool, session_id: i64) -> Result<Round> {
         RoundRow,
         r#"SELECT
             r.id, r.session_id, s.guild_id, s.application_id, s.slot, s.channel_id,
-            s.host_id, s.reveal_secs, r.round_no, r.prompt_id, r.body,
-            r.choices, r.answer, r.accepted, r.message_id,
+            s.host_id, s.reveal_secs, s.source, r.round_no, r.prompt_id,
+            r.source_key, r.body, r.choices, r.answer, r.accepted, r.message_id,
             r.deadline AS "deadline: jiff_sqlx::Timestamp",
             r.revealed_at AS "revealed_at: jiff_sqlx::Timestamp"
         FROM party_trivia_rounds r
@@ -520,8 +558,8 @@ pub async fn rounds_awaiting_review(
         RoundRow,
         r#"SELECT
             r.id, r.session_id, s.guild_id, s.application_id, s.slot, s.channel_id,
-            s.host_id, s.reveal_secs, r.round_no, r.prompt_id, r.body,
-            r.choices, r.answer, r.accepted, r.message_id,
+            s.host_id, s.reveal_secs, s.source, r.round_no, r.prompt_id,
+            r.source_key, r.body, r.choices, r.answer, r.accepted, r.message_id,
             r.deadline AS "deadline: jiff_sqlx::Timestamp",
             r.revealed_at AS "revealed_at: jiff_sqlx::Timestamp"
         FROM party_trivia_rounds r

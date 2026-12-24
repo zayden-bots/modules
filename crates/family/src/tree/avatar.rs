@@ -1,9 +1,7 @@
 use std::collections::BTreeSet;
 
 use futures::StreamExt;
-use serenity::all::UserId;
-use tracing::warn;
-use zayden_graphics::{AVATAR_MAX_BYTES, Overlay, decode_avatar};
+use zayden_graphics::{Overlay, avatar};
 
 use crate::tree::AVATAR_FETCH_CONCURRENCY;
 use crate::tree::model::{FamilyGraph, NodeIdx};
@@ -18,49 +16,15 @@ pub fn selection(graph: &FamilyGraph) -> BTreeSet<NodeIdx> {
     BTreeSet::from([graph.focus])
 }
 
-fn avatar_url(user_id: UserId, hash: Option<&str>, size: u32) -> String {
-    hash.map_or_else(
-        || {
-            let index = (user_id.get() >> 22) % 6;
-            format!("https://cdn.discordapp.com/embed/avatars/{index}.png")
-        },
-        |hash| {
-            format!(
-                "https://cdn.discordapp.com/avatars/{user_id}/{hash}.png?size={size}"
-            )
-        },
-    )
-}
-
 async fn one(
     http: &reqwest::Client,
     slot: AvatarSlot,
     hash: Option<String>,
 ) -> Option<Overlay> {
-    let user_id = UserId::new(u64::try_from(slot.id).ok()?);
-    let requested = slot.size.next_power_of_two().clamp(16, 256);
-    let url = avatar_url(user_id, hash.as_deref(), requested);
+    let user_id = u64::try_from(slot.id).ok()?;
+    let pixmap = avatar::fetch(http, user_id, hash.as_deref(), slot.size).await?;
 
-    let response = http.get(&url).send().await.ok()?;
-    if !response.status().is_success() {
-        warn!(status = %response.status(), %user_id, "avatar fetch failed");
-        return None;
-    }
-
-    if response.content_length().is_some_and(|len| len > AVATAR_MAX_BYTES as u64) {
-        warn!(%user_id, "avatar exceeds the byte cap");
-        return None;
-    }
-
-    let bytes = response.bytes().await.ok()?;
-
-    match decode_avatar(&bytes, slot.size) {
-        Ok(pixmap) => Some(Overlay { pixmap, x: slot.x, y: slot.y }),
-        Err(e) => {
-            warn!(error = %e, %user_id, "avatar decode failed");
-            None
-        },
-    }
+    Some(Overlay { pixmap, x: slot.x, y: slot.y })
 }
 
 pub async fn fetch(

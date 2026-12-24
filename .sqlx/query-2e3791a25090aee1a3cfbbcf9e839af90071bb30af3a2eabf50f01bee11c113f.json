@@ -1,0 +1,72 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n                g.user_id,\n                g.coins,\n                g.gems,\n                g.stamina,\n                COALESCE(m.prestige, 0) AS \"prestige!: i64\"\n                FROM gambling g\n                LEFT JOIN gambling_mine m on m.slot = g.slot AND m.user_id = g.user_id\n                WHERE g.slot = $1 AND g.user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "coins",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling",
+            "name": "coins"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "gems",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling",
+            "name": "gems"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "stamina",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "gambling",
+            "name": "stamina"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "prestige!: i64",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "2e3791a25090aee1a3cfbbcf9e839af90071bb30af3a2eabf50f01bee11c113f"
+}

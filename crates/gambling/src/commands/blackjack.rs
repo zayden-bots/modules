@@ -17,9 +17,10 @@ use serenity::all::{
 use sqlx::PgPool;
 use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
-use zayden_core::{RuntimeState, sole_option};
+use zayden_core::{Capabilities, RuntimeState, sole_option};
 
 use super::Commands;
+use crate::events::Dispatch;
 use crate::games::blackjack::{
     GameDetails,
     Player,
@@ -50,6 +51,7 @@ impl Commands {
         mut options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
         slot: Slot,
+        caps: &Capabilities,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -62,7 +64,7 @@ impl Commands {
 
         tx.commit().await?;
 
-        EffectsManager::bet_limit(pool, slot, interaction.user.id, bet, coins)
+        EffectsManager::bet_limit(pool, caps, slot, interaction.user.id, bet, coins)
             .await?;
         if !GamblingManager::bet(pool, slot, interaction.user.id, bet).await? {
             return Err(GamblingError::InsufficientFunds {
@@ -109,38 +111,29 @@ impl Commands {
 
         let game = GameDetails::new(bet, player_hand, dealer_hand[0]);
 
+        let dispatch = Dispatch::new(
+            &ctx.http,
+            pool,
+            slot,
+            &emojis,
+            caps,
+            interaction.guild_id,
+        );
+        let player = Player {
+            user_id: interaction.user.id,
+            channel_id: interaction.channel_id,
+        };
+
         if player_value == 21 && dealer_value == 21 {
-            let response = game_end_draw(
-                ctx,
-                pool,
-                slot,
-                &emojis,
-                Player {
-                    user_id: interaction.user.id,
-                    channel_id: interaction.channel_id,
-                },
-                game,
-                &dealer_hand,
-            )
-            .await?;
+            let response =
+                game_end_draw(&dispatch, player, game, &dealer_hand).await?;
 
             interaction.edit_response(&ctx.http, response).await?;
 
             return Ok(());
         } else if player_value == 21 {
-            let response = game_end_blackjack(
-                ctx,
-                pool,
-                slot,
-                &emojis,
-                Player {
-                    user_id: interaction.user.id,
-                    channel_id: interaction.channel_id,
-                },
-                game,
-                &dealer_hand,
-            )
-            .await?;
+            let response =
+                game_end_blackjack(&dispatch, player, game, &dealer_hand).await?;
 
             interaction.edit_response(&ctx.http, response).await?;
 

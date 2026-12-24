@@ -1,3 +1,3 @@
 pub mod greeting;
 
-pub use greeting::{register, run};
+pub use greeting::{register, reply, run};

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM reward_counters\n            WHERE slot = $1 AND user_id = $2 AND day < (now() AT TIME ZONE 'UTC')::date",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fab135b04ba954692bf2c94490575fdaa4e317f836569e290db53723812c722b"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gambling_goals SET day = day - 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "d13a436901902b1b3b94f5e28dd3dec0d442229ff481443a812c24aa3240e351"
+}

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT badge FROM deadlock_players WHERE discord_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "badge",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "deadlock_players",
+            "name": "badge"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "098124388e10477e4c82e262552fc43cdc64d03f83a42fb1f198be0386853423"
+}

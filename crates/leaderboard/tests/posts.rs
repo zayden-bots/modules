@@ -4,12 +4,15 @@ mod apps;
 mod defs;
 #[path = "common/discord.rs"]
 mod discord;
+#[path = "common/faults.rs"]
+mod faults;
 #[path = "common/provider.rs"]
 mod provider;
 #[path = "common/queue.rs"]
 mod queue;
 
 use apps::{ZAYDEN_APP, register_apps};
+use contracts::privacy::LEADERBOARDS;
 use contracts::{BoardDef, BoardPeriod, Place, ScopeKind};
 use defs::{BASE, MEMBERS};
 use discord::{Call, Discord, FIRST_MESSAGE, Route, lock};
@@ -32,6 +35,7 @@ use serenity::all::{GenericChannelId, GuildId};
 use sqlx::PgPool;
 use tokio::sync::oneshot;
 use zayden_app::applications::Slot;
+use zayden_app::privacy::set;
 use zayden_core::EmojiCache;
 
 const GUILD: i64 = 10;
@@ -350,6 +354,33 @@ async fn refresh_posts_once_and_edits_on_a_change(pool: PgPool) {
     let second = only(&pool).await.unwrap();
     assert_eq!(second.message_id, first.message_id);
     assert_ne!(second.content_hash, first.content_hash);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_live_board_follows_a_members_choice(pool: PgPool) {
+    let discord = Discord::start().await;
+    let board = published(&discord, &pool).await.unwrap();
+    let post = only(&pool).await.unwrap();
+    assert_eq!(description(&discord.requests()[0].1), "🥇 <@100> — 5 pts");
+
+    for (shown, text) in
+        [(false, "🥇 Hidden member — 5 pts"), (true, "🥇 <@100> — 5 pts")]
+    {
+        let mut conn = pool.acquire().await.unwrap();
+        set(&mut conn, 100, &[(LEADERBOARDS.key, shown)]).await.unwrap();
+        drop(conn);
+
+        let current = only(&pool).await.unwrap();
+        refresh(&discord, &pool, &board, &current).await.unwrap();
+
+        let requests = discord.requests();
+        assert_eq!(calls(&requests), [Call::Edit {
+            channel: POSTED,
+            message: FIRST_MESSAGE,
+        }]);
+        assert_eq!(description(&requests[0].1), text);
+    }
+    assert_eq!(only(&pool).await.unwrap(), post);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]

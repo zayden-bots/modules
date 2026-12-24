@@ -13,7 +13,6 @@ pub struct JellyfinLinkRow {
     pub jellyfin_username: String,
     pub jellyseerr_user_id: Option<i32>,
     pub jellyseerr_checked_at: Option<Timestamp>,
-    pub streak_public: bool,
     pub letterboxd_username: Option<String>,
     pub serializd_username: Option<String>,
 }
@@ -26,7 +25,7 @@ impl JellyfinLinkRow {
             SELECT user_id, jellyfin_user_id, jellyfin_username,
                    jellyseerr_user_id,
                    jellyseerr_checked_at AS "jellyseerr_checked_at: Timestamp",
-                   streak_public, letterboxd_username, serializd_username
+                   letterboxd_username, serializd_username
             FROM jellyfin_users
             WHERE user_id = $1
             "#,
@@ -86,23 +85,6 @@ impl JellyfinLinkRow {
         .await?;
 
         Ok(result.rows_affected() > 0)
-    }
-
-    pub async fn set_streak_public(
-        pool: &PgPool,
-        user_id: UserId,
-        visible: bool,
-    ) -> sqlx::Result<()> {
-        sqlx::query!(
-            "UPDATE jellyfin_users SET streak_public = $2, updated_at = now() \
-             WHERE user_id = $1",
-            as_i64(user_id.get()),
-            visible
-        )
-        .execute(pool)
-        .await?;
-
-        Ok(())
     }
 
     pub async fn set_letterboxd(
@@ -166,7 +148,7 @@ impl JellyfinLinkRow {
             SELECT user_id, jellyfin_user_id, jellyfin_username,
                    jellyseerr_user_id,
                    jellyseerr_checked_at AS "jellyseerr_checked_at: Timestamp",
-                   streak_public, letterboxd_username, serializd_username
+                   letterboxd_username, serializd_username
             FROM jellyfin_users
             WHERE jellyfin_user_id = $1
             "#,

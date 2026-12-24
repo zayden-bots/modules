@@ -10,11 +10,14 @@ use serenity::all::{
     CreateActionRow,
     CreateButton,
     GenericChannelId,
+    GuildId,
     UserId,
 };
 use sqlx::PgPool;
+use zayden_app::presence::Presence;
 
-use crate::{Result, TempVoiceError, VoiceChannelRow, VoiceStateCache};
+use crate::presence::channel_of;
+use crate::{Result, TempVoiceError, VoiceChannelRow};
 
 pub const CLAIM: &str = "voice_claim";
 pub const TRANSFER: &str = "voice_transfer";
@@ -94,17 +97,19 @@ pub fn build_panel() -> Vec<CreateActionRow<'static>> {
 
 pub async fn resolve_target_channel(
     pool: &PgPool,
-    voice_states: &VoiceStateCache,
+    presence: &Presence,
+    guild_id: Option<GuildId>,
     channel_id: GenericChannelId,
     user_id: UserId,
 ) -> Result<(ChannelId, VoiceChannelRow)> {
+    let guild_id = guild_id.ok_or(TempVoiceError::MissingGuildId)?;
     let channel_id = channel_id.expect_channel();
 
     if let Some(row) = VoiceChannelRow::get(pool, channel_id).await? {
         return Ok((channel_id, row));
     }
 
-    if let Some(current) = voice_states.current_channel(user_id)
+    if let Some(current) = channel_of(presence, guild_id, user_id)
         && let Some(row) = VoiceChannelRow::get(pool, current).await?
     {
         return Ok((current, row));

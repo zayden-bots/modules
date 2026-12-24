@@ -5,134 +5,74 @@ mod discord;
 pub mod error;
 pub mod events;
 pub mod guild_manager;
+pub mod presence;
+pub mod rooms;
 pub mod voice_channel_manager;
 
 use std::time::Duration;
 
 pub use commands::VoiceCommand;
-use dashmap::DashMap;
 pub use discord::TempVoiceModule;
+use error::has_code;
 pub use error::{Result, TempVoiceError};
 pub use guild_manager::TempVoiceRow;
+pub use rooms::OwnedRooms;
 use serenity::all::{
     ChannelId,
-    Guild,
-    GuildChannel,
     GuildId,
     Http,
-    HttpError,
     JsonErrorCode,
     PermissionOverwrite,
     PermissionOverwriteType,
     Permissions,
     UserId,
-    VoiceState,
 };
 pub use voice_channel_manager::VoiceChannelRow;
+use zayden_app::presence::Presence;
 
-#[derive(Debug, Clone, Copy)]
-pub struct CachedState {
-    pub channel_id: Option<ChannelId>,
-    pub guild_id: GuildId,
-    pub user_id: UserId,
-}
+use crate::presence::occupants;
 
-impl CachedState {
-    #[must_use]
-    pub const fn new(
-        channel_id: Option<ChannelId>,
-        guild_id: GuildId,
-        user_id: UserId,
-    ) -> Self {
-        Self { channel_id, guild_id, user_id }
-    }
-}
+pub(crate) const MODULE: &str = "temp_voice";
 
-impl TryFrom<&VoiceState> for CachedState {
-    type Error = TempVoiceError;
-
-    fn try_from(state: &VoiceState) -> Result<Self> {
-        Ok(Self {
-            channel_id: state.channel_id,
-            guild_id: state.guild_id.ok_or(TempVoiceError::MissingGuildId)?,
-            user_id: state.user_id,
-        })
-    }
-}
-
-#[derive(Default)]
-pub struct VoiceStateCache {
-    states: DashMap<UserId, CachedState>,
-}
-
-impl VoiceStateCache {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn guild_create(&self, guild: &Guild) {
-        for state in
-            guild.voice_states.iter().filter(|state| state.channel_id.is_some())
-        {
-            self.states.insert(
-                state.user_id,
-                CachedState::new(state.channel_id, guild.id, state.user_id),
-            );
-        }
-    }
-
-    pub fn update(&self, new: &VoiceState) -> Result<Option<CachedState>> {
-        let old = if new.channel_id.is_none() {
-            self.states.remove(&new.user_id).map(|(_, state)| state)
-        } else {
-            self.states.insert(new.user_id, CachedState::try_from(new)?)
-        };
-
-        Ok(old)
-    }
-
-    #[must_use]
-    pub fn current_channel(&self, user_id: UserId) -> Option<ChannelId> {
-        self.states.get(&user_id).and_then(|state| state.channel_id)
-    }
-
-    #[must_use]
-    pub fn occupants(&self, channel_id: ChannelId) -> Vec<UserId> {
-        self.states
-            .iter()
-            .filter(|entry| entry.value().channel_id == Some(channel_id))
-            .map(|entry| *entry.key())
-            .collect()
-    }
-}
-
-pub async fn delete_voice_channel_if_inactive(
+/// Deletes a channel; one that is already gone counts as deleted.
+pub(crate) async fn delete_channel(
     http: &Http,
+    channel_id: ChannelId,
+    reason: &str,
+) -> serenity::Result<()> {
+    match channel_id.widen().delete(http, Some(reason)).await {
+        Err(e) if !has_code(&e, &JsonErrorCode::UnknownChannel) => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// Whether the channel is gone.
+pub(crate) async fn discard_channel(
+    http: &Http,
+    channel_id: ChannelId,
+    reason: &str,
+) -> bool {
+    let deleted = delete_channel(http, channel_id, reason).await;
+    if let Err(e) = &deleted {
+        tracing::error!(
+            error = ?e,
+            %channel_id,
+            "failed to delete an unused temp voice channel",
+        );
+    }
+    deleted.is_ok()
+}
+
+pub(crate) async fn delete_voice_channel_if_inactive(
+    http: &Http,
+    presence: &Presence,
     guild_id: GuildId,
-    user_id: UserId,
-    vc: &GuildChannel,
+    channel_id: ChannelId,
 ) -> bool {
     tokio::time::sleep(Duration::from_mins(1)).await;
 
-    match guild_id.get_user_voice_state(http, user_id).await {
-        Ok(voice_state) if voice_state.channel_id == Some(vc.id) => false,
-        _ => {
-            match vc.delete(http, Some("Empty and inactive channel")).await {
-                Ok(_) => {},
-                Err(serenity::Error::Http(HttpError::UnsuccessfulRequest(resp)))
-                    if resp.error.code == JsonErrorCode::UnknownChannel => {},
-                Err(e) => tracing::error!(
-                    error = ?e,
-                    channel_id = %vc.id,
-                    guild_id = %guild_id,
-                    "delete_voice_channel_if_inactive: vc.delete failed",
-                ),
-            }
-
-            true
-        },
-    }
+    occupants(presence, guild_id, channel_id).is_empty()
+        && discard_channel(http, channel_id, "Empty and inactive channel").await
 }
 
 #[must_use]

@@ -4,6 +4,7 @@ use serenity::all::{ChannelId, UserId};
 use sqlx::PgPool;
 use sqlx::postgres::PgQueryResult;
 use sqlx::prelude::FromRow;
+use zayden_app::parents::ensure_user;
 use zayden_core::{as_i64, as_u64};
 
 use crate::Result;
@@ -168,6 +169,8 @@ impl VoiceChannelRow {
         expected_owner: UserId,
         new_owner: UserId,
     ) -> sqlx::Result<bool> {
+        ensure_user(pool, as_i64(new_owner.get()), "Unknown").await?;
+
         let result = sqlx::query!(
             "UPDATE voice_channels SET owner_id = $2 WHERE id = $1 AND owner_id = $3",
             as_i64(id.get()),
@@ -184,6 +187,13 @@ impl VoiceChannelRow {
         let mode = TempVoiceMode::from(self.mode);
 
         let mut tx = pool.begin().await?;
+
+        for user in std::iter::once(&self.owner_id)
+            .chain(&self.trusted_ids)
+            .chain(&self.invites)
+        {
+            ensure_user(&mut *tx, *user, "Unknown").await?;
+        }
 
         #[expect(
             trivial_casts,
@@ -205,28 +215,35 @@ impl VoiceChannelRow {
         .execute(&mut *tx)
         .await?;
 
-        let result2 = sqlx::query!(
-            r#"
-            WITH deleted AS (
-                DELETE FROM voice_channel_trusted_users WHERE channel_id = $1
-            )
-            INSERT INTO voice_channel_trusted_users (channel_id, user_id)
-            SELECT $1, * FROM UNNEST($2::bigint[])
-            "#,
+        // A `DELETE` in the same statement would only run after the `INSERT`.
+        sqlx::query!(
+            "DELETE FROM voice_channel_trusted_users WHERE channel_id = $1",
+            self.id
+        )
+        .execute(&mut *tx)
+        .await?;
+
+        let trusted = sqlx::query!(
+            "INSERT INTO voice_channel_trusted_users (channel_id, user_id)
+             SELECT $1, * FROM UNNEST($2::bigint[])
+             ON CONFLICT DO NOTHING",
             self.id,
             &self.trusted_ids
         )
         .execute(&mut *tx)
         .await?;
 
-        let result3 = sqlx::query!(
-            r#"
-            WITH deleted AS (
-                DELETE FROM voice_channel_invites WHERE channel_id = $1
-            )
-            INSERT INTO voice_channel_invites (channel_id, user_id)
-            SELECT $1, * FROM UNNEST($2::bigint[])
-            "#,
+        sqlx::query!(
+            "DELETE FROM voice_channel_invites WHERE channel_id = $1",
+            self.id
+        )
+        .execute(&mut *tx)
+        .await?;
+
+        let invites = sqlx::query!(
+            "INSERT INTO voice_channel_invites (channel_id, user_id)
+             SELECT $1, * FROM UNNEST($2::bigint[])
+             ON CONFLICT DO NOTHING",
             self.id,
             &self.invites
         )
@@ -235,7 +252,7 @@ impl VoiceChannelRow {
 
         tx.commit().await?;
 
-        result.extend([result2, result3]);
+        result.extend([trusted, invites]);
 
         Ok(result)
     }

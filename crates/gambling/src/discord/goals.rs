@@ -22,7 +22,8 @@ impl CommandFragment for Goals {
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        Commands::goals(cx.ctx, cx.interaction, &cx.app.db, cx.me.slot).await?;
+        Commands::goals(cx.ctx, cx.interaction, &cx.app.db, cx.me.slot, &cx.caps)
+            .await?;
         Ok(())
     }
 }

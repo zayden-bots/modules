@@ -2,6 +2,7 @@ mod animal;
 mod chess;
 pub(crate) mod config;
 mod freegames;
+mod solve;
 
 use std::time::Duration;
 
@@ -12,6 +13,7 @@ use zayden_core::{
     Cooldown,
     CooldownScope,
     InvocationCtx,
+    ModalCtx,
     as_i64,
 };
 
@@ -82,9 +84,22 @@ pub(crate) async fn run_component(
     cx: &ComponentCtx<'_>,
 ) -> Result<()> {
     let custom_id = &cx.interaction.data.custom_id;
+    if let Some(id) = custom_id::parse_solve(custom_id) {
+        return solve::open(state, cx, id).await;
+    }
     let id = custom_id::parse_solution(custom_id)
         .ok_or_else(|| DiscoverError::InvalidCustomId(custom_id.to_string()))?;
     chess::show_solution(state, cx, id).await
+}
+
+pub(crate) async fn run_modal(
+    state: &DiscoverState,
+    cx: &ModalCtx<'_>,
+) -> Result<()> {
+    let custom_id = &cx.interaction.data.custom_id;
+    let id = custom_id::parse_solve(custom_id)
+        .ok_or_else(|| DiscoverError::InvalidCustomId(custom_id.to_string()))?;
+    solve::submit(state, cx, id).await
 }
 
 fn guild_id(guild: Option<GuildId>) -> Result<i64> {

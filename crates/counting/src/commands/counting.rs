@@ -35,6 +35,7 @@ use crate::engine::{
 };
 use crate::error::{CountingError, Result};
 use crate::global::GlobalStatus;
+use crate::section::may_see_counts;
 use crate::state::CountingState;
 use crate::store::{self, ChannelRow};
 use crate::{automation_store, saves, stats};
@@ -324,6 +325,9 @@ pub(super) async fn run(
             let target: Option<&serenity::all::User> =
                 optional_option(&mut options, "user");
             let user = target.map_or(invoker, |user| user.id);
+            if !may_see_counts(pool, invoker, user).await? {
+                return Err(CountingError::CountsPrivate);
+            }
             let summary =
                 stats::user_summary(pool, guild, as_i64(user.get())).await?;
             let personal = saves::user(pool, cx.me.slot, as_i64(user.get())).await?;

@@ -1,4 +1,4 @@
-use contracts::eligibility::is_eligible;
+use contracts::eligibility::RewardRules;
 use contracts::{
     BoardDef,
     BoardPeriod,
@@ -30,7 +30,7 @@ pub const MAX_RULES: i64 = 25;
 pub const MAX_PLACES: i16 = 25;
 
 /// Pages read to find enough members who can win.
-const MAX_PAGES: u32 = 10;
+const MAX_PAGES: u32 = 50;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
@@ -292,6 +292,8 @@ pub struct Podium<'a> {
     pub guild: GuildId,
     pub slot: Slot,
     pub emojis: &'a EmojiCache,
+    /// The guild's own.
+    pub rewards: RewardRules,
     pub now: Timestamp,
 }
 
@@ -340,7 +342,7 @@ impl Podium<'_> {
                 let Subject::User(user) = entry.subject else {
                     return None;
                 };
-                (entry.value > 0 && is_eligible(user, self.now))
+                (entry.value > 0 && self.rewards.accepts_account(user, self.now))
                     .then(|| (as_i64(user.get()), entry))
             }));
             if winners.len() >= places || !page.has_next {
@@ -470,9 +472,8 @@ impl Podium<'_> {
                     text: value_text(board, entry, self.emojis),
                 })
                 .collect(),
-            below: rule
-                .role_id
-                .map(|role| format!("They have <@&{role}> until the next winners.")),
+            below: None,
+            role: rule.role_id,
             footer: period_name(rule.period, start),
             by_name: false,
             attempt: 0,

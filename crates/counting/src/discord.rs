@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use contracts::{BoardProvider, StatSource};
+use contracts::{BoardProvider, ProfileSection, StatSource};
 use serenity::all::{CreateCommand, FullEvent, GuildId, Message, RoleId, UserId};
 use zayden_app::tasks::Task;
 use zayden_core::{
@@ -26,6 +26,7 @@ use crate::board::CountingBoards;
 use crate::commands::{self, Command};
 use crate::effects::{self, FAIL_RULE};
 use crate::error::Result;
+use crate::section::CountingSection;
 use crate::state::CountingState;
 use crate::stats::CountingStats;
 use crate::tasks::{self, FAIL_ROLE_EXPIRE, FailRolePayload, SYNC, TOPIC};
@@ -102,6 +103,7 @@ impl Module for CountingModule {
             Arc::new(CountingBoards::new(Arc::clone(&self.state))),
         );
         caps.offer::<dyn StatSource>("counting", Arc::new(CountingStats));
+        caps.offer::<dyn ProfileSection>("counting", Arc::new(CountingSection));
     }
 
     fn events(&self) -> &'static [EventKind] {

@@ -3,11 +3,13 @@ use rand::seq::IndexedRandom;
 use secrecy::ExposeSecret;
 use serenity::all::{
     CommandOptionType,
+    CreateAllowedMentions,
     CreateAttachment,
     CreateCommand,
     CreateCommandOption,
     EditInteractionResponse,
     User,
+    UserId,
 };
 use zayden_app::config::GreetingsSettingsRow;
 use zayden_app::entitlement::Feature;
@@ -24,7 +26,8 @@ use crate::cooldown::{COOLDOWNS, Verdict};
 use crate::error::{GreetingsError, Result};
 use crate::images::GreetingImage;
 use crate::kind::GreetingKind;
-use crate::settings::{GreetingsConfig, GreetingsSettings, GreetingsStore, render};
+use crate::settings::{GreetingsConfig, GreetingsSettings, GreetingsStore};
+use crate::variables::{Values, compose};
 
 async fn check_cooldown(
     cx: &InvocationCtx<'_>,
@@ -113,12 +116,19 @@ pub async fn run(cx: &InvocationCtx<'_>, store: &GreetingsStore) -> Result<()> {
         (None, Some(_)) => None,
     };
 
-    let mut response = EditInteractionResponse::new();
+    let content = match template {
+        Some(template) => {
+            let values = Values::load(
+                template, &cx.app.db, &cx.caps, cx.me.slot, guild_id, target.id,
+            )
+            .await;
 
-    if let Some(template) = template {
-        response =
-            response.content(render(template, target.id, interaction.user.id));
-    }
+            Some(compose(template, kind, target.id, interaction.user.id, &values))
+        },
+        None => None,
+    };
+
+    let mut response = reply(content, target.id);
 
     if let Some(attachment) = attachment {
         response = response.new_attachment(attachment);
@@ -127,6 +137,20 @@ pub async fn run(cx: &InvocationCtx<'_>, store: &GreetingsStore) -> Result<()> {
     interaction.edit_response(http, response).await?;
 
     Ok(())
+}
+
+/// The reply pings nobody but the person greeted.
+pub fn reply(
+    content: Option<String>,
+    target: UserId,
+) -> EditInteractionResponse<'static> {
+    let response = EditInteractionResponse::new()
+        .allowed_mentions(CreateAllowedMentions::new().users(vec![target]));
+
+    match content {
+        Some(content) => response.content(content),
+        None => response,
+    }
 }
 
 fn subcommand<'a>(kind: GreetingKind) -> CreateCommandOption<'a> {

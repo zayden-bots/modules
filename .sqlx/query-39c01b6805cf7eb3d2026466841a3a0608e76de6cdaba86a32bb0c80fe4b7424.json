@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO guild_reward_days (guild_id, slot, day, earned)\n        VALUES ($1, 'zayden', (now() AT TIME ZONE 'UTC')::date - 1, 9000)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "39c01b6805cf7eb3d2026466841a3a0608e76de6cdaba86a32bb0c80fe4b7424"
+}

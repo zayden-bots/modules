@@ -425,6 +425,7 @@ async fn each_listening_guild_of_the_slot_hears_once(pool: PgPool) {
             above: None,
             lines: vec![line(101, 500), line(100, 200)],
             below: Some("The next draw is on Friday.".to_owned()),
+            role: None,
             footer: "Week of 7 December 2026".to_owned(),
             by_name: true,
             attempt: 0,

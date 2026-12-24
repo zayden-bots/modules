@@ -1,15 +1,21 @@
+#[path = "common/ages.rs"]
+mod ages;
 #[path = "common/caps.rs"]
 mod caps;
 mod common;
 #[path = "common/store.rs"]
 mod store;
 
+use ages::{created_days_ago, set_account_age};
 use caps::{app, ledger};
 use common::{NONE, OF, add_rule, register_apps, roles_of};
+use contracts::StatRef;
+use jiff::{SignedDuration, Timestamp};
 use milestones::tasks::{self, MEMBER, MemberPayload, SYNC, SyncPayload};
 use serde_json::Value;
 use sqlx::PgPool;
 use store::{score, take_tasks};
+use zayden_app::applications::Slot;
 
 const GUILD: i64 = 10;
 const USER: i64 = 100;
@@ -143,4 +149,49 @@ async fn member_gives_the_role_to_an_old_enough_account(pool: PgPool) {
     assert_eq!(roles_of(&pool, OF, USER).await.unwrap(), [110]);
     assert_eq!(roles_of(&pool, OF, bystander).await.unwrap(), NONE);
     assert_eq!(take_tasks::<Value>(&pool, MEMBER).await.unwrap(), []);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_lower_account_age_lets_a_waiting_member_in(pool: PgPool) {
+    let waiting = created_days_ago(20).unwrap();
+    register_apps(&pool).await.unwrap();
+    set_account_age(&pool, GUILD, 30).await.unwrap();
+    score(&pool, OF, waiting, 12).await.unwrap();
+    add_rule(&pool, OF, 10, 110, true).await.unwrap();
+    let caps = ledger(&app(&pool));
+    tasks::member(&pool, &caps, OF.slot, &member_payload(waiting)).await.unwrap();
+
+    let queued = take_tasks::<MemberPayload>(&pool, MEMBER).await.unwrap();
+    let [(payload, run_at)] = queued.as_slice() else {
+        panic!("one look: {queued:?}");
+    };
+    let tomorrow = Timestamp::now() + SignedDuration::from_hours(24);
+    assert!(*run_at <= tomorrow.as_microsecond(), "not 10 days from now");
+
+    set_account_age(&pool, GUILD, 14).await.unwrap();
+    tasks::member(&pool, &caps, OF.slot, payload).await.unwrap();
+
+    assert_eq!(roles_of(&pool, OF, waiting).await.unwrap(), [110]);
+    assert_eq!(take_tasks::<Value>(&pool, MEMBER).await.unwrap(), []);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_resync_covers_every_stat_and_bot_of_one_guild(pool: PgPool) {
+    let maria = StatRef { slot: Slot::Maria, ..OF };
+    let pie = StatRef { stat: "arcade.pie", ..OF };
+    let elsewhere = StatRef { guild: 11.into(), ..OF };
+    register_apps(&pool).await.unwrap();
+    for (of, role) in [(OF, 1), (OF, 2), (maria, 3), (pie, 4), (elsewhere, 5)] {
+        add_rule(&pool, of, role, 100 + role, true).await.unwrap();
+    }
+    take_tasks::<Value>(&pool, SYNC).await.unwrap();
+
+    let mut conn = pool.acquire().await.unwrap();
+    tasks::resync_guild(&mut conn, GUILD).await.unwrap();
+
+    assert_eq!(queued_syncs(&pool).await.unwrap(), [
+        SyncPayload::all(GUILD, OF.stat),
+        SyncPayload::all(GUILD, pie.stat),
+        SyncPayload::all(GUILD, OF.stat),
+    ]);
 }

@@ -1,15 +1,21 @@
-use std::collections::HashSet;
 use std::sync::Arc;
-use std::time::Duration;
 
 use async_trait::async_trait;
 use contracts::umbrella::ME;
-use contracts::{BoardProvider, StatSource};
-use moka::future::Cache;
-use serenity::all::{Channel, CreateCommandOption, FullEvent, Http, Message};
-use sqlx::PgPool;
-use tracing::warn;
-use zayden_app::config::GuildSettings;
+use contracts::{
+    ActivitySink,
+    BoardProvider,
+    LevelReader,
+    ProfileSection,
+    StatSource,
+};
+use serenity::all::{
+    CreateCommandOption,
+    CreateInteractionResponse,
+    CreateInteractionResponseMessage,
+    FullEvent,
+    Message,
+};
 use zayden_core::{
     CapabilityBuilder,
     CommandFragment,
@@ -20,21 +26,23 @@ use zayden_core::{
     Module,
     OverlapError,
     RegistryBuilder,
+    StartCtx,
     Umbrella,
-    as_i64,
-    as_u64,
 };
 
-use crate::blocked;
-use crate::board::LevelsBoards;
-use crate::stats::LevelsStats;
-
-const CACHE_CAPACITY: u64 = 10_000;
-const PARENT_TTL: Duration = Duration::from_hours(1);
+use crate::activity::LevelsActivity;
+use crate::blocked::BlockedChannels;
+use crate::{
+    LevelsBoards,
+    LevelsReader,
+    LevelsSection,
+    LevelsStats,
+    may_see_level,
+    voice,
+};
 
 pub struct LevelsModule {
-    blocked: GuildSettings<i64, Arc<HashSet<u64>>>,
-    parents: Cache<u64, Option<u64>>,
+    blocked: Arc<BlockedChannels>,
 }
 
 impl Default for LevelsModule {
@@ -46,81 +54,14 @@ impl Default for LevelsModule {
 impl LevelsModule {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            blocked: GuildSettings::new(CACHE_CAPACITY),
-            parents: Cache::builder()
-                .max_capacity(CACHE_CAPACITY)
-                .time_to_live(PARENT_TTL)
-                .build(),
-        }
-    }
-
-    async fn blocked_set(
-        &self,
-        pool: &PgPool,
-        guild_id: i64,
-    ) -> Option<Arc<HashSet<u64>>> {
-        if let Some(set) = self.blocked.get(&guild_id).await {
-            return Some(set);
-        }
-
-        match blocked::list(pool, guild_id).await {
-            Ok(ids) => {
-                let set: Arc<HashSet<u64>> =
-                    Arc::new(ids.into_iter().map(as_u64).collect());
-                self.blocked.insert(guild_id, Arc::clone(&set)).await;
-                Some(set)
-            },
-            Err(e) => {
-                warn!(guild_id, error = %e, "failed to load blocked XP channels; awarding XP");
-                None
-            },
-        }
-    }
-
-    /// `None` means the parent could not be resolved.
-    async fn parent_of(&self, http: &Http, msg: &Message) -> Option<Option<u64>> {
-        let key = msg.channel_id.get();
-        if let Some(parent) = self.parents.get(&key).await {
-            return Some(parent);
-        }
-
-        match msg.channel_id.to_channel(http, msg.guild_id).await {
-            Ok(channel) => {
-                let parent = match channel {
-                    Channel::GuildThread(thread) => Some(thread.parent_id.get()),
-                    Channel::GuildViewable(_)
-                    | Channel::GuildObfuscated(_)
-                    | Channel::Private(_) => None,
-                };
-                self.parents.insert(key, parent).await;
-                Some(parent)
-            },
-            Err(e) => {
-                warn!(channel_id = key, error = %e, "failed to resolve channel parent; skipping XP");
-                None
-            },
-        }
+        Self { blocked: Arc::new(BlockedChannels::new()) }
     }
 
     async fn xp_blocked(&self, cx: &EventCtx<'_>, msg: &Message) -> bool {
-        let Some(guild_id) = msg.guild_id else {
+        let Some(guild) = msg.guild_id else {
             return false;
         };
-        let Some(set) = self.blocked_set(&cx.app.db, as_i64(guild_id.get())).await
-        else {
-            return false;
-        };
-        if set.is_empty() {
-            return false;
-        }
-        if set.contains(&msg.channel_id.get()) {
-            return true;
-        }
-
-        self.parent_of(&cx.ctx.http, msg)
-            .await
-            .is_none_or(|parent| parent.is_some_and(|parent| set.contains(&parent)))
+        self.blocked.covers(&cx.app.db, &cx.ctx.http, guild, msg.channel_id).await
     }
 }
 
@@ -138,6 +79,14 @@ impl Module for LevelsModule {
     fn provide(&self, caps: &mut CapabilityBuilder) {
         caps.offer::<dyn BoardProvider>("levels", Arc::new(LevelsBoards));
         caps.offer::<dyn StatSource>("levels", Arc::new(LevelsStats));
+        caps.offer::<dyn LevelReader>("levels", Arc::new(LevelsReader));
+        caps.offer::<dyn ProfileSection>("levels", Arc::new(LevelsSection));
+        let activity = LevelsActivity::new(Arc::clone(&self.blocked));
+        caps.offer::<dyn ActivitySink>("levels", Arc::new(activity));
+    }
+
+    fn on_start(&self, cx: &StartCtx<'_>) {
+        voice::spawn(cx);
     }
 
     fn events(&self) -> &'static [EventKind] {
@@ -177,6 +126,23 @@ impl CommandFragment for Rank {
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.options();
+        let viewer = cx.interaction.user.id;
+        if let Some(target) = crate::Rank::target(&options)
+            && !may_see_level(&cx.app.db, viewer, target)
+                .await
+                .map_err(HandlerError::new)?
+        {
+            let refusal = CreateInteractionResponseMessage::new()
+                .content("They keep their level private.")
+                .ephemeral(true);
+            cx.interaction
+                .create_response(
+                    &cx.ctx.http,
+                    CreateInteractionResponse::Message(refusal),
+                )
+                .await?;
+            return Ok(());
+        }
         crate::Rank::rank(
             &cx.ctx.http,
             cx.interaction,

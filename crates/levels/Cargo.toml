@@ -16,15 +16,17 @@ zayden-core = { workspace = true }
 contracts = { workspace = true }
 
 async-trait = { workspace = true }
+jiff = { workspace = true, features = ["std"] }
 moka = { workspace = true, features = ["future"] }
 rand = { workspace = true, features = ["thread_rng"] }
 serenity = { workspace = true, features = ["collector"] }
 sqlx = { workspace = true, features = ["migrate"] }
 thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt", "time"] }
 tracing = { workspace = true }
 
 [dev-dependencies]
 schema = { workspace = true }
 serde_json = { workspace = true, features = ["std"] }
 secrecy = { workspace = true }
-tokio = { workspace = true, features = ["macros"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net"] }

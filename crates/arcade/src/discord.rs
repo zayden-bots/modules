@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use contracts::{BoardProvider, StatSource};
+use contracts::{BoardProvider, ProfileSection, StatSource};
 use serenity::all::{
     CreateCommandOption,
     CreateEmbed,
@@ -35,6 +35,7 @@ use zayden_core::{
 use crate::board::{ARCADE_BOARDS, ARCADE_STATS};
 use crate::commands::{self, Command, cold_embed};
 use crate::error::Result;
+use crate::section::ArcadeSection;
 use crate::state::ArcadeState;
 use crate::tasks::{self, PIE_EXPIRE, PieMessage, SCRAMBLE_CLOSE, ScramblePayload};
 use crate::{custom_id, screen};
@@ -122,6 +123,7 @@ impl Module for ArcadeModule {
     fn provide(&self, caps: &mut CapabilityBuilder) {
         caps.offer::<dyn BoardProvider>("arcade", Arc::new(ARCADE_BOARDS));
         caps.offer::<dyn StatSource>("arcade", Arc::new(ARCADE_STATS));
+        caps.offer::<dyn ProfileSection>("arcade", Arc::new(ArcadeSection));
     }
 
     async fn screen_message(

@@ -42,7 +42,7 @@ async fn require_tier(ctx: &MusicCtx<'_>) -> Result<()> {
 
     let tier = feature_tier(
         ctx.http,
-        &ctx.entitlements,
+        &ctx.app.entitlements,
         Feature::Music,
         ctx.interaction.user.id,
         Some(ctx.guild_id),
@@ -58,20 +58,20 @@ async fn play(
 ) -> Result<()> {
     ctx.interaction.defer(ctx.http).await?;
 
-    if ctx.radio_stations.is_empty() {
+    if ctx.app.radio_stations.is_empty() {
         return Err(MusicError::NoStationsConfigured);
     }
 
     require_tier(ctx).await?;
 
     let settings = ctx.settings().await?;
-    ctx.require_privileged(&settings)?;
+    ctx.require_control(&settings).await?;
 
     let raw: &str = required_option(&mut options, "genre")?;
     let genre = Genre::from_value(raw)
         .ok_or_else(|| MusicError::UnknownGenre(raw.to_string()))?;
 
-    let pool: Vec<Arc<RadioStation>> = radio::pool(&ctx.radio_stations, genre)
+    let pool: Vec<Arc<RadioStation>> = radio::pool(&ctx.app.radio_stations, genre)
         .into_iter()
         .map(|station| Arc::new(station.clone()))
         .collect();
@@ -118,7 +118,7 @@ async fn stop(ctx: &MusicCtx<'_>) -> Result<()> {
     ctx.interaction.defer(ctx.http).await?;
 
     let settings = ctx.settings().await?;
-    ctx.require_privileged(&settings)?;
+    ctx.require_control(&settings).await?;
 
     let player = ctx.music.get(ctx.guild_id).ok_or(MusicError::NotConnected)?;
 

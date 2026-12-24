@@ -1,9 +1,15 @@
+#[path = "common/caps.rs"]
+mod caps;
 mod fake;
 
+use std::sync::Arc;
+
+use caps::{Listener, caps};
+use contracts::StatChange;
 use fake::{ABOVE_BOT, Change, LOW, ME};
 use serenity::all::{GuildId, RoleId, UserId};
 use sqlx::PgPool;
-use verify::{VerifyError, grant_verified};
+use verify::{VERIFIED, VerifyError, grant_verified};
 use zayden_core::error::Respond;
 use zayden_core::{Give, Granted, RoleError, RoleRefusal, as_i64};
 
@@ -38,51 +44,69 @@ fn verified(guild: u64) -> (i64, i64, i64, String, String, String) {
     )
 }
 
+/// What the stat listeners hear once.
+fn change(guild: u64) -> StatChange {
+    StatChange {
+        slot: ME.slot,
+        guild: GuildId::new(guild),
+        user: USER,
+        stat: VERIFIED.key.to_owned(),
+        value: 1,
+    }
+}
+
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn the_role_is_given_and_recorded(pool: PgPool) {
     let guild = 201;
     let discord = fake::setup(&pool, guild).await;
+    let listener = Arc::new(Listener::default());
     discord.member(USER.get(), &[]);
 
-    let granted =
-        grant_verified(&discord.http, &pool, ME, GuildId::new(guild), Give {
-            user: USER,
-            role: ROLE,
-            held: None,
-            reason: None,
-        })
-        .await
-        .unwrap();
+    let granted = grant_verified(
+        &discord.http,
+        &pool,
+        &caps(&pool, &listener),
+        ME,
+        GuildId::new(guild),
+        Give { user: USER, role: ROLE, held: None, reason: None },
+    )
+    .await
+    .unwrap();
 
     assert_eq!(granted, Granted::Placed);
     assert_eq!(discord.changes(), [Change::Add(USER.get(), LOW)]);
     assert_eq!(grants(&pool).await.unwrap(), [verified(guild)]);
+    assert_eq!(*listener.heard.lock().unwrap(), [change(guild)]);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn a_member_who_holds_the_role_is_only_recorded(pool: PgPool) {
     let guild = 202;
     let discord = fake::setup(&pool, guild).await;
+    let listener = Arc::new(Listener::default());
 
-    let granted =
-        grant_verified(&discord.http, &pool, ME, GuildId::new(guild), Give {
-            user: USER,
-            role: ROLE,
-            held: Some(&[ROLE]),
-            reason: None,
-        })
-        .await
-        .unwrap();
+    let granted = grant_verified(
+        &discord.http,
+        &pool,
+        &caps(&pool, &listener),
+        ME,
+        GuildId::new(guild),
+        Give { user: USER, role: ROLE, held: Some(&[ROLE]), reason: None },
+    )
+    .await
+    .unwrap();
 
     assert_eq!(granted, Granted::AlreadyHeld);
     assert_eq!(discord.changes(), []);
     assert_eq!(grants(&pool).await.unwrap(), [verified(guild)]);
+    assert_eq!(*listener.heard.lock().unwrap(), [change(guild)]);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn a_change_already_under_way_is_queued(pool: PgPool) {
     let guild = 203;
     let discord = fake::setup(&pool, guild).await;
+    let listener = Arc::new(Listener::default());
     sqlx::query!(
         "INSERT INTO role_placements (guild_id, user_id, role_id, slot, state)
         VALUES ($1, $2, $3, 'zayden', 'adding')",
@@ -94,37 +118,69 @@ async fn a_change_already_under_way_is_queued(pool: PgPool) {
     .await
     .unwrap();
 
-    let granted =
-        grant_verified(&discord.http, &pool, ME, GuildId::new(guild), Give {
-            user: USER,
-            role: ROLE,
-            held: Some(&[]),
-            reason: None,
-        })
-        .await
-        .unwrap();
+    let granted = grant_verified(
+        &discord.http,
+        &pool,
+        &caps(&pool, &listener),
+        ME,
+        GuildId::new(guild),
+        Give { user: USER, role: ROLE, held: Some(&[]), reason: None },
+    )
+    .await
+    .unwrap();
 
     assert_eq!(granted, Granted::Queued);
     assert_eq!(discord.changes(), []);
+    assert_eq!(*listener.heard.lock().unwrap(), [change(guild)]);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn a_refused_role_is_not_recorded(pool: PgPool) {
     let guild = 204;
     let discord = fake::setup(&pool, guild).await;
+    let listener = Arc::new(Listener::default());
 
-    let refused =
-        grant_verified(&discord.http, &pool, ME, GuildId::new(guild), Give {
+    let refused = grant_verified(
+        &discord.http,
+        &pool,
+        &caps(&pool, &listener),
+        ME,
+        GuildId::new(guild),
+        Give {
             user: USER,
             role: RoleId::new(ABOVE_BOT),
             held: Some(&[]),
             reason: None,
-        })
-        .await;
+        },
+    )
+    .await;
 
     assert!(matches!(refused, Err(RoleError::Refused(RoleRefusal::AboveBot))));
     assert_eq!(discord.changes(), []);
     assert_eq!(grants(&pool).await.unwrap(), []);
+    assert_eq!(*listener.heard.lock().unwrap(), []);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_failing_listener_does_not_undo_the_verification(pool: PgPool) {
+    let guild = 205;
+    let discord = fake::setup(&pool, guild).await;
+    let listener = Arc::new(Listener { fails: true, ..Listener::default() });
+
+    let granted = grant_verified(
+        &discord.http,
+        &pool,
+        &caps(&pool, &listener),
+        ME,
+        GuildId::new(guild),
+        Give { user: USER, role: ROLE, held: Some(&[]), reason: None },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(granted, Granted::Placed);
+    assert_eq!(*listener.heard.lock().unwrap(), [change(guild)]);
+    assert_eq!(grants(&pool).await.unwrap(), [verified(guild)]);
 }
 
 #[test]

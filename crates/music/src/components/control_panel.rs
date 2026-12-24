@@ -56,7 +56,7 @@ impl ControlPanel {
 
     async fn play_pause(ctx: &PanelCtx<'_>) -> Result<()> {
         let settings = ctx.settings().await?;
-        ctx.require_privileged(&settings)?;
+        ctx.require_control(&settings).await?;
 
         let player =
             ctx.music.get(ctx.guild_id).ok_or(MusicError::NothingPlaying)?;
@@ -82,7 +82,7 @@ impl ControlPanel {
 
     async fn skip(ctx: &PanelCtx<'_>) -> Result<()> {
         let settings = ctx.settings().await?;
-        ctx.require_privileged(&settings)?;
+        ctx.require_control(&settings).await?;
 
         let player =
             ctx.music.get(ctx.guild_id).ok_or(MusicError::NothingPlaying)?;
@@ -107,14 +107,14 @@ impl ControlPanel {
 
     async fn stop(ctx: &PanelCtx<'_>) -> Result<()> {
         let settings = ctx.settings().await?;
-        ctx.require_privileged(&settings)?;
+        ctx.require_control(&settings).await?;
 
         voice::end_session(&ctx.songbird, &ctx.music, ctx.guild_id).await
     }
 
     async fn cycle_loop(ctx: &PanelCtx<'_>) -> Result<()> {
         let settings = ctx.settings().await?;
-        ctx.require_privileged(&settings)?;
+        ctx.require_control(&settings).await?;
 
         let player =
             ctx.music.get(ctx.guild_id).ok_or(MusicError::NothingPlaying)?;
@@ -130,7 +130,7 @@ impl ControlPanel {
 
     async fn shuffle(ctx: &PanelCtx<'_>) -> Result<()> {
         let settings = ctx.settings().await?;
-        ctx.require_privileged(&settings)?;
+        ctx.require_control(&settings).await?;
 
         let player = ctx.music.get(ctx.guild_id).ok_or(MusicError::QueueEmpty)?;
         player.lock().await.queue.shuffle();

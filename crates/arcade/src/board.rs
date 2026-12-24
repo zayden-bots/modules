@@ -47,7 +47,7 @@ pub static ARCADE_BOARDS: LedgerBoards =
     LedgerBoards { group: &GROUP, boards: &BOARDS, stats: &BOARD_STATS };
 
 const fn stat(def: StatDef, game: Game, suffix: &'static str) -> StatInfo {
-    StatInfo { key: def.key, label: game.label(), prefix: "", suffix }
+    StatInfo { key: def.key, label: game.label(), prefix: "", suffix, flag: false }
 }
 
 const fn board(key: &'static str, game: Game, emoji: &'static str) -> BoardDef {

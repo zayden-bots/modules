@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO guild_levels AS l (slot, guild_id, user_id, xp, total_xp)\n            VALUES ($1, $2, $3, $4::bigint, $4::bigint)\n            ON CONFLICT (slot, guild_id, user_id) DO UPDATE\n            SET xp = l.xp + EXCLUDED.xp, total_xp = l.total_xp + EXCLUDED.total_xp\n            RETURNING xp, level",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "xp",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "guild_levels",
+            "name": "xp"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "level",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "guild_levels",
+            "name": "level"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "df04431bb269b3a7e90abff23af0a934c84f3d150eaf520a28d09b8b2b54c805"
+}

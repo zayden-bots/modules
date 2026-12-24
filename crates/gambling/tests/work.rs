@@ -57,23 +57,6 @@ fn gem_find_is_persisted_as_an_increment() {
     assert_eq!(7 + delta.gems, 8);
 }
 
-/// Goal rewards credited by `Dispatch::fire` (`add_coins(5_000)` / `add_gems(1)`)
-/// are inside the delta — the delta is taken *after* the dispatch, so they are
-/// persisted by the same atomic increment rather than by a separate write.
-#[test]
-fn goal_rewards_are_included_in_the_delta() {
-    let before = (1_000, 0);
-
-    // Payout, then a goal completing during dispatch.
-    let after_payout = (before.0 + 300, before.1);
-    let after_dispatch = (after_payout.0 + 5_000, after_payout.1 + 1);
-
-    let delta = WorkDelta::between(before, after_dispatch);
-
-    assert_eq!(delta.coins, 5_300);
-    assert_eq!(delta.gems, 1);
-}
-
 /// A shift that changes nothing produces a no-op delta, so the write cannot
 /// rewrite the row with stale values.
 #[test]

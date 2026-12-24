@@ -16,7 +16,9 @@ use serenity::all::{
 use serenity::nonmax::NonMaxU16;
 use sqlx::PgPool;
 use tracing::debug;
-use zayden_core::optional_option;
+use zayden_app::parents::ensure_user;
+use zayden_app::presence::Presence;
+use zayden_core::{as_i64, optional_option};
 
 use super::name::channel_name;
 use crate::{
@@ -31,6 +33,7 @@ pub(super) async fn create(
     http: &Http,
     interaction: &serenity::all::CommandInteraction,
     pool: &PgPool,
+    presence: &Presence,
     guild_id: GuildId,
     mut options: HashMap<&str, ResolvedValue<'_>>,
 ) -> Result<(), TempVoiceError> {
@@ -106,14 +109,15 @@ pub(super) async fn create(
     if let Err(serenity::Error::Http(HttpError::UnsuccessfulRequest(resp))) =
         &move_result
         && resp.error.code == JsonErrorCode::TargetUserNotConnectedToVoice
-        && delete_voice_channel_if_inactive(http, guild_id, interaction.user.id, &vc)
-            .await
+        && delete_voice_channel_if_inactive(http, presence, guild_id, vc.id).await
     {
         debug!(user_id = %interaction.user.id, channel_id = %vc.id, "created channel deleted: user did not join within timeout");
         return Ok(());
     }
 
-    let row = VoiceChannelRow::new(vc.id, interaction.user.id);
+    let user = &interaction.user;
+    ensure_user(pool, as_i64(user.id.get()), &user.name).await?;
+    let row = VoiceChannelRow::new(vc.id, user.id);
     row.save(pool).await?;
 
     Ok(())

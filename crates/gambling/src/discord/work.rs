@@ -22,7 +22,8 @@ impl CommandFragment for Work {
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        Commands::work(cx.ctx, cx.interaction, &cx.app.db, cx.me.slot).await?;
+        Commands::work(cx.ctx, cx.interaction, &cx.app.db, cx.me.slot, &cx.caps)
+            .await?;
         Ok(())
     }
 }

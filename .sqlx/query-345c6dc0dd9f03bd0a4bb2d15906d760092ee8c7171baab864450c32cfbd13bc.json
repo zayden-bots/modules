@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT user_id, jellyfin_user_id FROM jellyfin_users",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "jellyfin_users",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "jellyfin_user_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jellyfin_users",
+            "name": "jellyfin_user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "345c6dc0dd9f03bd0a4bb2d15906d760092ee8c7171baab864450c32cfbd13bc"
+}

@@ -72,25 +72,6 @@ fn concurrent_credit_survives_the_purchase_write() {
     assert_ne!(after.coins, 8_500, "absolute overwrite would drop the credit");
 }
 
-/// Goal rewards credited by `Dispatch::fire` (`add_coins(5_000)` /
-/// `add_gems(1)`) are inside the delta — it is taken *after* the dispatch, so
-/// they ride the same atomic increment rather than a separate write.
-#[test]
-fn goal_rewards_are_included_in_the_delta() {
-    let before = row(10_000, 3);
-
-    let mut after = row(10_000, 3);
-    after.coins -= 4_000;
-    // A goal completed while the purchase was dispatching.
-    after.coins += 5_000;
-    after.gems += 1;
-
-    let delta = ShopDelta::between(&before, &after);
-
-    assert_eq!(delta.coins, 1_000);
-    assert_eq!(delta.gems, 1);
-}
-
 /// Mine purchases move a `gambling_mine` column, and the same lost-update
 /// applies: two concurrent `miner` buys must both count.
 #[test]

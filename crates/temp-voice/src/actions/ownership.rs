@@ -1,12 +1,13 @@
-use serenity::all::{ChannelId, Http, UserId};
+use serenity::all::{ChannelId, GuildId, Http, UserId};
 use sqlx::PgPool;
+use zayden_app::presence::Presence;
 
 use super::require_owner;
+use crate::presence::channel_of;
 use crate::{
     Result,
     TempVoiceError,
     VoiceChannelRow,
-    VoiceStateCache,
     owner_perms,
     revoke_previous_owner,
 };
@@ -14,7 +15,8 @@ use crate::{
 pub async fn claim(
     http: &Http,
     pool: &PgPool,
-    voice_states: &VoiceStateCache,
+    presence: &Presence,
+    guild_id: GuildId,
     channel_id: ChannelId,
     row: VoiceChannelRow,
     user_id: UserId,
@@ -24,7 +26,7 @@ pub async fn claim(
     }
 
     let owner_present =
-        voice_states.current_channel(row.owner_id()) == Some(row.channel_id());
+        channel_of(presence, guild_id, row.owner_id()) == Some(row.channel_id());
 
     if !row.is_persistent() && owner_present {
         return Err(TempVoiceError::OwnerInChannel);

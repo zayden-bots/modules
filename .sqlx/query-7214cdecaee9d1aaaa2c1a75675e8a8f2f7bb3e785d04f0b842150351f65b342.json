@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO voice_channel_invites (channel_id, user_id)\n             SELECT $1, * FROM UNNEST($2::bigint[])\n             ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7214cdecaee9d1aaaa2c1a75675e8a8f2f7bb3e785d04f0b842150351f65b342"
+}

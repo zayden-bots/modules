@@ -119,6 +119,7 @@ fn announcement(
             })
             .collect(),
         below: won.note.clone(),
+        role: None,
         footer: period_name(closed.period, closed.start),
         by_name: true,
         attempt: 0,

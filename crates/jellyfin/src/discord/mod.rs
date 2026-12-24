@@ -5,7 +5,13 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use command::{Guess, Jellyfin};
-use contracts::{BoardProvider, StatSource};
+use contracts::{
+    BoardProvider,
+    PrivacySource,
+    ProfileSection,
+    QuestionSource,
+    StatSource,
+};
 use zayden_core::ctx::ComponentCtx;
 use zayden_core::error::HandlerError;
 use zayden_core::module::ModuleComponent;
@@ -15,7 +21,14 @@ use zayden_core::{CapabilityBuilder, Module, OverlapError, RegistryBuilder};
 use crate::board::JELLYFIN_STATS;
 use crate::components::link_cancel;
 use crate::quick_connect::CANCEL_PREFIX;
-use crate::{JELLYFIN_BOARDS, JellyfinError, JellyfinRuntime};
+use crate::{
+    JELLYFIN_BOARDS,
+    JellyfinError,
+    JellyfinPrivacy,
+    JellyfinQuestions,
+    JellyfinRuntime,
+    JellyfinSection,
+};
 
 #[derive(Clone)]
 pub struct RuntimeHandle(Option<Arc<JellyfinRuntime>>);
@@ -95,5 +108,12 @@ impl Module for JellyfinModule {
     fn provide(&self, caps: &mut CapabilityBuilder) {
         caps.offer::<dyn BoardProvider>("jellyfin", Arc::new(JELLYFIN_BOARDS));
         caps.offer::<dyn StatSource>("jellyfin", Arc::new(JELLYFIN_STATS));
+        caps.offer::<dyn ProfileSection>("jellyfin", Arc::new(JellyfinSection));
+        caps.offer::<dyn PrivacySource>("jellyfin", Arc::new(JellyfinPrivacy));
+
+        if let Some(runtime) = self.runtime.as_option() {
+            let questions = JellyfinQuestions::new(Arc::clone(runtime));
+            caps.offer::<dyn QuestionSource>("jellyfin", Arc::new(questions));
+        }
     }
 }

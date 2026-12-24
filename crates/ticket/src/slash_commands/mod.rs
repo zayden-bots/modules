@@ -18,7 +18,9 @@ use serenity::all::{
 };
 use zayden_app::state::AppState;
 use zayden_core::{
+    Capabilities,
     CoreError as ZaydenError,
+    Identity,
     StaffLevel,
     is_staff,
     parse_options,
@@ -43,6 +45,8 @@ impl Ticket {
         http: &Arc<Http>,
         interaction: &CommandInteraction,
         app: &Arc<AppState>,
+        caps: &Capabilities,
+        me: Identity,
         options: Vec<ResolvedOption<'_>>,
     ) -> Result<()> {
         let stores = TicketStores::from_app(app);
@@ -77,7 +81,8 @@ impl Ticket {
                 Self::remove(http, interaction, pool, options).await?;
             },
             "solved" => {
-                Self::solved(http, interaction, stores, app, guild_id).await?;
+                Self::solved(http, interaction, stores, app, caps, me, guild_id)
+                    .await?;
             },
             "triage" => {
                 Self::triage(http, interaction, stores, app, guild_id).await?;

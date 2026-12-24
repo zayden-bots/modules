@@ -4,10 +4,17 @@ mod slash_commands;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use components::{HostingCancel, HostingConfirm, HostingSpec};
+use components::{HostingCancel, HostingConfirm, HostingOrder, HostingSpec};
+use contracts::HostCatalog;
 use slash_commands::Server;
 use zayden_core::error::HandlerError;
-use zayden_core::{Module, ModuleCtx, OverlapError, RegistryBuilder};
+use zayden_core::{
+    CapabilityBuilder,
+    Module,
+    ModuleCtx,
+    OverlapError,
+    RegistryBuilder,
+};
 
 use crate::worker::runtime_from_config;
 use crate::{HostingError, HostingRuntime};
@@ -53,9 +60,19 @@ impl Module for HostingModule {
         b.add_command(Server { runtime: self.runtime.clone() })
             .add_autocomplete(Server { runtime: self.runtime.clone() })
             .add_modal(HostingSpec { runtime: self.runtime.clone() })?
+            .add_component(HostingOrder { runtime: self.runtime.clone() })?
             .add_component(HostingConfirm { runtime: self.runtime.clone() })?
             .add_component(HostingCancel)?;
 
         Ok(())
+    }
+
+    fn provide(&self, caps: &mut CapabilityBuilder) {
+        if let Some(runtime) = &self.runtime.0 {
+            caps.offer::<dyn HostCatalog>(
+                "hosting",
+                Arc::new(runtime.catalog.clone()),
+            );
+        }
     }
 }

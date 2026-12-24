@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use contracts::eligibility::RewardRules;
 use contracts::{BoardDef, BoardProvider};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -134,7 +135,8 @@ pub(crate) async fn run_guild(
     let emojis = cx.ctx.data::<RwLock<RuntimeState>>().read().await.emojis();
     let guild_id = as_i64(guild.get());
 
-    let podium = Podium { pool, guild, slot, emojis: &emojis, now };
+    let rewards = RewardRules::load(pool, guild_id).await?;
+    let podium = Podium { pool, guild, slot, emojis: &emojis, rewards, now };
     for rule in podium::list(pool, guild_id, slot).await? {
         let Some((provider, board)) = board_in(&boards, &rule.board) else {
             continue;

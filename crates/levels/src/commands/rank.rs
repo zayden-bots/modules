@@ -7,6 +7,7 @@ use serenity::all::{
     Http,
     ResolvedOption,
     ResolvedValue,
+    UserId,
 };
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
@@ -17,6 +18,18 @@ use crate::{RankRow, Result, level_up_xp};
 pub struct Rank;
 
 impl Rank {
+    /// The member asked about, when it isn't left out.
+    #[must_use]
+    pub fn target(options: &[ResolvedOption<'_>]) -> Option<UserId> {
+        options.iter().find(|option| option.name == "user").and_then(|option| {
+            if let ResolvedValue::User(user, _) = option.value {
+                Some(user.id)
+            } else {
+                None
+            }
+        })
+    }
+
     pub async fn rank(
         http: &Http,
         interaction: &CommandInteraction,

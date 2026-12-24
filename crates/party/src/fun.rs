@@ -1,6 +1,7 @@
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
+use serenity::all::UserId;
 
 use crate::error::{PartyError, Result};
 
@@ -107,6 +108,15 @@ pub fn spin_candidates(
         }
     }
     out
+}
+
+/// Who an event's bottle can land on; `None` when too few people are there.
+#[must_use]
+pub fn event_candidates(attendees: &[UserId], spinner: u64) -> Option<Vec<u64>> {
+    if attendees.len() < 2 {
+        return None;
+    }
+    Some(spin_candidates(attendees.iter().map(|user| (user.get(), false)), spinner))
 }
 
 #[must_use]

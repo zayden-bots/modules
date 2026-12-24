@@ -81,6 +81,8 @@ pub struct GuildPlayer {
     pub current: Option<NowPlaying>,
     pub loop_mode: LoopMode,
     pub volume: u8,
+    /// Set for this session only, so the server default must not replace it.
+    pub own_volume: bool,
     pub history: VecDeque<ResolvedTrack>,
     pub text_channel: GenericChannelId,
     pub skip_votes: HashSet<UserId>,
@@ -102,6 +104,7 @@ impl GuildPlayer {
             current: None,
             loop_mode: LoopMode::Off,
             volume: default_volume,
+            own_volume: false,
             history: VecDeque::new(),
             text_channel,
             skip_votes: HashSet::new(),

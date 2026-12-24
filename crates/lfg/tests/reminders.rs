@@ -1,6 +1,7 @@
+use contracts::privacy::DIRECT_MESSAGES;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
-use lfg::tasks::{ensure, key_prefix, reminders, schedule};
+use lfg::tasks::{ensure, key_prefix, recipients, reminders, schedule};
 use lfg::{PostBuilder, PostRow};
 use serenity::all::{ApplicationId, ThreadId, UserId};
 use sqlx::PgPool;
@@ -105,4 +106,28 @@ async fn ensure_keeps_a_due_reminder(pool: PgPool) {
     .await
     .unwrap();
     assert!(run_at.to_jiff() < Timestamp::now());
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn reminders_skip_members_who_opted_out(pool: PgPool) {
+    let mut row = post(Timestamp::now() + SignedDuration::from_hours(2));
+    row.fireteam.extend([4, 5]);
+
+    let mut conn = pool.acquire().await.unwrap();
+    zayden_app::privacy::set(&mut conn, 5, &[(DIRECT_MESSAGES.key, false)])
+        .await
+        .unwrap();
+    drop(conn);
+
+    let recipients = recipients(&pool, &row).await.unwrap();
+
+    assert_eq!(recipients, [UserId::new(3), UserId::new(4)]);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn nobody_is_messaged_when_choices_cannot_be_read(pool: PgPool) {
+    let row = post(Timestamp::now() + SignedDuration::from_hours(2));
+    pool.close().await;
+
+    assert!(recipients(&pool, &row).await.is_err());
 }

@@ -1,9 +1,21 @@
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::Duration;
+
+use moka::future::Cache;
+use serenity::all::{Channel, GenericChannelId, GuildId, Http};
 use sqlx::PgPool;
+use tracing::warn;
+use zayden_app::config::GuildSettings;
 use zayden_app::parents::ensure_guild;
+use zayden_core::{as_i64, as_u64};
 
 use crate::LevelsError;
 
 pub const MAX_BLOCKED_CHANNELS: i64 = 50;
+
+const CACHE_CAPACITY: u64 = 10_000;
+const PARENT_TTL: Duration = Duration::from_hours(1);
 
 pub async fn list(pool: &PgPool, guild_id: i64) -> sqlx::Result<Vec<i64>> {
     sqlx::query_scalar!(
@@ -91,4 +103,94 @@ pub async fn remove(
         > 0;
 
     Ok(removed)
+}
+
+/// Answers whether a channel gives XP, from caches shared by messages and
+/// activities.
+pub(crate) struct BlockedChannels {
+    blocked: GuildSettings<i64, Arc<HashSet<u64>>>,
+    parents: Cache<GenericChannelId, Option<u64>>,
+}
+
+impl BlockedChannels {
+    pub(crate) fn new() -> Self {
+        Self {
+            blocked: GuildSettings::new(CACHE_CAPACITY),
+            parents: Cache::builder()
+                .max_capacity(CACHE_CAPACITY)
+                .time_to_live(PARENT_TTL)
+                .build(),
+        }
+    }
+
+    /// Whether the channel, or the parent of a thread, gives no XP.
+    pub(crate) async fn covers(
+        &self,
+        pool: &PgPool,
+        http: &Http,
+        guild: GuildId,
+        channel: GenericChannelId,
+    ) -> bool {
+        let Some(set) = self.of(pool, as_i64(guild.get())).await else {
+            return false;
+        };
+        if set.is_empty() {
+            return false;
+        }
+        if set.contains(&channel.get()) {
+            return true;
+        }
+
+        self.parent_of(http, guild, channel)
+            .await
+            .is_none_or(|parent| parent.is_some_and(|parent| set.contains(&parent)))
+    }
+
+    async fn of(&self, pool: &PgPool, guild_id: i64) -> Option<Arc<HashSet<u64>>> {
+        if let Some(set) = self.blocked.get(&guild_id).await {
+            return Some(set);
+        }
+
+        match list(pool, guild_id).await {
+            Ok(ids) => {
+                let set: Arc<HashSet<u64>> =
+                    Arc::new(ids.into_iter().map(as_u64).collect());
+                self.blocked.insert(guild_id, Arc::clone(&set)).await;
+                Some(set)
+            },
+            Err(e) => {
+                warn!(guild_id, error = %e, "failed to load blocked XP channels; awarding XP");
+                None
+            },
+        }
+    }
+
+    /// `None` means the parent could not be resolved.
+    async fn parent_of(
+        &self,
+        http: &Http,
+        guild: GuildId,
+        channel: GenericChannelId,
+    ) -> Option<Option<u64>> {
+        if let Some(parent) = self.parents.get(&channel).await {
+            return Some(parent);
+        }
+
+        match channel.to_channel(http, Some(guild)).await {
+            Ok(found) => {
+                let parent = match found {
+                    Channel::GuildThread(thread) => Some(thread.parent_id.get()),
+                    Channel::GuildViewable(_)
+                    | Channel::GuildObfuscated(_)
+                    | Channel::Private(_) => None,
+                };
+                self.parents.insert(channel, parent).await;
+                Some(parent)
+            },
+            Err(e) => {
+                warn!(channel_id = %channel, error = %e, "failed to resolve channel parent; skipping XP");
+                None
+            },
+        }
+    }
 }

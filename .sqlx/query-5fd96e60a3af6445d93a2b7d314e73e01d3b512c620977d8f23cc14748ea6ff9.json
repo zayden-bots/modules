@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT payload #>> '{message,embeds,0,description}' AS \"text!\",\n                  payload ->> 'channel_id' AS \"channel!\"\n        FROM scheduled_tasks\n        WHERE kind = 'platform.post' AND application_id = $1\n        ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "text!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "channel!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "5fd96e60a3af6445d93a2b7d314e73e01d3b512c620977d8f23cc14748ea6ff9"
+}

@@ -10,6 +10,7 @@ use serenity::all::{
 };
 pub use serenity::all::{ChannelId, ForumTagId, GuildId, RoleId, ThreadId, UserId};
 
+pub mod activity;
 pub mod archive;
 mod batch;
 pub mod components;

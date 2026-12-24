@@ -1,0 +1,77 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, stat, threshold, name, colour FROM guild_badges\n         WHERE guild_id = $1 AND slot = $2\n         ORDER BY stat, threshold, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "guild_badges",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "stat",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "guild_badges",
+            "name": "stat"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "threshold",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "guild_badges",
+            "name": "threshold"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "guild_badges",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "colour",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "guild_badges",
+            "name": "colour"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a8f39f933b10660069201ef758516e11cc5f8262ca276b1f860124a7fbbb1795"
+}

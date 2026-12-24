@@ -16,7 +16,7 @@ pub(super) async fn run(
     ctx.interaction.defer(ctx.http).await?;
 
     let settings = ctx.settings().await?;
-    ctx.require_privileged(&settings)?;
+    ctx.require_control(&settings).await?;
 
     let query: &str = required_option(&mut options, "query")?;
     let (first, tail) = resolve_head(ctx, query).await?;

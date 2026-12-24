@@ -10,6 +10,7 @@ use serenity::all::{
     UserId,
 };
 use sqlx::PgPool;
+use zayden_app::presence::Presence;
 
 use super::{
     Components,
@@ -18,19 +19,20 @@ use super::{
     TRUST_MENU,
     resolve_target_channel,
 };
-use crate::{Result, TempVoiceError, VoiceStateCache, actions};
+use crate::{Result, TempVoiceError, actions};
 
 async fn open_user_select(
     http: &Http,
     interaction: &ComponentInteraction,
     pool: &PgPool,
-    voice_states: &VoiceStateCache,
+    presence: &Presence,
     menu_id: &'static str,
     prompt: &str,
 ) -> Result<()> {
     resolve_target_channel(
         pool,
-        voice_states,
+        presence,
+        interaction.guild_id,
         interaction.channel_id,
         interaction.user.id,
     )
@@ -74,13 +76,13 @@ impl Components {
         http: &Http,
         interaction: &ComponentInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
         open_user_select(
             http,
             interaction,
             pool,
-            voice_states,
+            presence,
             TRANSFER_MENU,
             "Select the user to transfer ownership to",
         )
@@ -91,7 +93,7 @@ impl Components {
         http: &Http,
         interaction: &ComponentInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
         interaction.defer_ephemeral(http).await?;
 
@@ -99,7 +101,8 @@ impl Components {
 
         let (channel_id, row) = resolve_target_channel(
             pool,
-            voice_states,
+            presence,
+            interaction.guild_id,
             interaction.channel_id,
             interaction.user.id,
         )
@@ -126,13 +129,13 @@ impl Components {
         http: &Http,
         interaction: &ComponentInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
         open_user_select(
             http,
             interaction,
             pool,
-            voice_states,
+            presence,
             TRUST_MENU,
             "Select the user to trust",
         )
@@ -143,7 +146,7 @@ impl Components {
         http: &Http,
         interaction: &ComponentInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
         interaction.defer_ephemeral(http).await?;
 
@@ -151,7 +154,8 @@ impl Components {
 
         let (channel_id, row) = resolve_target_channel(
             pool,
-            voice_states,
+            presence,
+            interaction.guild_id,
             interaction.channel_id,
             interaction.user.id,
         )
@@ -172,13 +176,13 @@ impl Components {
         http: &Http,
         interaction: &ComponentInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
         open_user_select(
             http,
             interaction,
             pool,
-            voice_states,
+            presence,
             KICK_MENU,
             "Select the user to kick",
         )
@@ -189,7 +193,7 @@ impl Components {
         http: &Http,
         interaction: &ComponentInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
         interaction.defer_ephemeral(http).await?;
 
@@ -199,7 +203,8 @@ impl Components {
 
         let (_, row) = resolve_target_channel(
             pool,
-            voice_states,
+            presence,
+            interaction.guild_id,
             interaction.channel_id,
             interaction.user.id,
         )

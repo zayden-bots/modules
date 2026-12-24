@@ -1,12 +1,15 @@
 mod common;
+#[path = "common/seed.rs"]
+mod seed;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
-use common::{app, seed_carryover, seed_guild_row};
+use common::app;
 use contracts::levels::level_for_total;
 use contracts::{ContractError, LevelUp, LevelUpListener};
 use levels::{LeaderboardRow, MessageXp, RankRow, XpRow, award_message};
+use seed::{seed_carryover, seed_guild_row};
 use serenity::all::{GuildId, UserId};
 use sqlx::{PgConnection, PgPool};
 use zayden_app::applications::Slot;
@@ -175,6 +178,32 @@ async fn listeners_get_guild_and_global_level_ups(pool: PgPool) {
         LevelUp { slot: Slot::Zayden, guild: Some(GUILD), user: USER, level: 1 },
         LevelUp { slot: Slot::Zayden, guild: None, user: USER, level: 2 },
     ]);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn one_message_can_cross_several_levels(pool: PgPool) {
+    let app = app(&pool);
+    let spy = Arc::new(Spy::default());
+    let caps = caps(&app, vec![("spy", Arc::<Spy>::clone(&spy))]);
+    // 100 XP for level 1 and 153 for level 2, so 465 + 5 reaches level 3 with 5
+    // left.
+    seed_guild_row(&pool, Slot::Zayden, GUILD, USER, 450, 0, 450).await.unwrap();
+
+    let award =
+        award_message(&pool, &caps, Slot::Zayden, GUILD, USER, MessageXp::new(20))
+            .await
+            .unwrap()
+            .unwrap();
+
+    assert_eq!(award.guild_level, Some(3));
+    assert_eq!((award.global_before, award.global_after), (2, 3));
+    let row =
+        XpRow::guild_get(&pool, Slot::Zayden, GUILD, USER).await.unwrap().unwrap();
+    assert_eq!((row.level, row.xp, row.total_xp), (3, 5, 470));
+    assert_eq!(
+        spy.events().iter().map(|e| (e.guild, e.level)).collect::<Vec<_>>(),
+        [(Some(GUILD), 1), (Some(GUILD), 2), (Some(GUILD), 3), (None, 3)]
+    );
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]

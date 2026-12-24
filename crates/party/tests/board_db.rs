@@ -15,6 +15,7 @@ use contracts::{
 };
 use jiff::civil::date;
 use jiff::{SignedDuration, Timestamp};
+use party::trivia::store::NewSession;
 use party::trivia::{Grader, Question, Response, store};
 use party::{PARTY_BOARDS, PartyModule, Rating, Trivia};
 use serenity::all::{GenericChannelId, GuildId, UserId};
@@ -52,9 +53,19 @@ async fn round(
     revealed: bool,
 ) -> party::Result<usize> {
     let guild = as_i64(guild.get());
-    let session = store::create_session(pool, guild, slot, 2, 3, HOST, 30).await?;
+    let new = NewSession {
+        guild_id: guild,
+        slot,
+        application_id: 2,
+        channel_id: 3,
+        host_id: HOST,
+        reveal_secs: 30,
+        source: "party",
+    };
+    let session = store::create_session(pool, new).await?;
     let question = Question {
         prompt_id: None,
+        source_key: None,
         body: "q".to_owned(),
         format: Trivia::Choice {
             choices: vec!["a".to_owned(), "b".to_owned()],
@@ -74,7 +85,8 @@ async fn round(
     if revealed {
         store::claim_reveal(pool, round.id).await?;
     }
-    store::score_round(pool, &caps::caps(pool), round.id).await
+    let scored = store::score_round(pool, &caps::caps(pool), round.id).await?;
+    Ok(scored.len())
 }
 
 /// A scored round in `HOME`.

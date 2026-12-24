@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT serving_application($1, $2) IS NOT DISTINCT FROM $3 AS \"serves!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "serves!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "47b75db8be33a91c6f06ed5c67efc60e01b73f668c61ad77d513db4eed275df3"
+}

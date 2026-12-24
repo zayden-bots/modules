@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT level AS \"level!\" FROM global_levels WHERE slot = $1 AND user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "level!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "global_levels",
+            "name": "level"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "45a27b78ef4bad2e03d99bb1411569847a0515e1b0823292a7f6bb467d6373d2"
+}

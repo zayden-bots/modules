@@ -49,7 +49,7 @@ pub(crate) async fn post_live(
     response: &Response,
 ) -> Result<()> {
     let verdict =
-        live_verdict(&round.question, round.key(), response, &state.verdicts);
+        live_verdict(&round.question, &round.key(), response, &state.verdicts);
     if verdict == LiveVerdict::Incorrect {
         return Ok(());
     }
@@ -126,7 +126,7 @@ pub(crate) async fn backfill(
         for (user_id, text) in store::awaiting_review(pool, round.id).await? {
             let verdict = live_verdict(
                 &round.question,
-                round.key(),
+                &round.key(),
                 &Response::Text(text.clone()),
                 &state.verdicts,
             );

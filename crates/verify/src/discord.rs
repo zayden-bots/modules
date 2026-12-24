@@ -1,6 +1,8 @@
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use async_trait::async_trait;
+use contracts::StatSource;
 use contracts::umbrella::ADMIN;
 use serenity::all::{
     CommandOptionType,
@@ -10,6 +12,7 @@ use serenity::all::{
     User,
 };
 use zayden_core::{
+    CapabilityBuilder,
     CommandFragment,
     CommandMetadata,
     ComponentCtx,
@@ -27,7 +30,9 @@ use zayden_core::{
     required_option,
 };
 
-use crate::VerifyError;
+use crate::{VerifyError, VerifyStats};
+
+const ID: &str = "verify";
 
 pub struct VerifyModule;
 
@@ -47,7 +52,11 @@ impl Default for VerifyModule {
 #[async_trait]
 impl Module for VerifyModule {
     fn id(&self) -> &'static str {
-        "verify"
+        ID
+    }
+
+    fn provide(&self, caps: &mut CapabilityBuilder) {
+        caps.offer::<dyn StatSource>(ID, Arc::new(VerifyStats));
     }
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
@@ -107,6 +116,7 @@ impl ModuleComponent for PanelCmd {
             cx.interaction,
             &cx.app.settings.roles,
             &cx.app.db,
+            &cx.caps,
             cx.me,
         )
         .await?;
@@ -160,12 +170,14 @@ impl CommandFragment for ManVerify {
             "User manually verified by {}.",
             cx.interaction.user.display_name()
         );
-        crate::grant_verified(&cx.ctx.http, &cx.app.db, cx.me, guild_id, Give {
-            user: user.id,
-            role,
-            held: None,
-            reason: Some(&reason),
-        })
+        crate::grant_verified(
+            &cx.ctx.http,
+            &cx.app.db,
+            &cx.caps,
+            cx.me,
+            guild_id,
+            Give { user: user.id, role, held: None, reason: Some(&reason) },
+        )
         .await
         .map_err(|error| {
             VerifyError::from_grant(error, VerifyError::RoleNotGiven)

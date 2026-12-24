@@ -4,6 +4,7 @@ mod endpoints;
 use std::sync::Arc;
 use std::time::Duration;
 
+pub(crate) use cache::cached_ranks;
 use deadlock_api::DeadlockClient;
 use deadlock_api::model::{
     AbilityOrderStats,

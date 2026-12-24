@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO deadlock_players (account_id, discord_id, badge) VALUES (1, 1, $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5d3c6561b34066df71aa81f96b6968b57fa2338fdee9cf02c9f9ee234f533f9c"
+}

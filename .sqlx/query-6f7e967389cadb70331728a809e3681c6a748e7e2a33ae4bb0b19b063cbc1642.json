@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO account_links (discord_id, provider, external_id)\n        VALUES (1, 'steam', '1')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "6f7e967389cadb70331728a809e3681c6a748e7e2a33ae4bb0b19b063cbc1642"
+}

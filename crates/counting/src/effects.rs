@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use jiff::{SignedDuration, Timestamp};
+use jiff::SignedDuration;
 use serenity::all::{
     CreateAllowedMentions,
     CreateMessage,
@@ -16,11 +16,8 @@ use serenity::small_fixed_array::FixedString;
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
 use zayden_app::role_grants::{RuleRef, Source};
-use zayden_app::tasks::{NewTask, ScheduledTasks};
 use zayden_core::{
     Capabilities,
-    DM_TASK,
-    DmPayload,
     Give,
     Identity,
     RoleError,
@@ -35,7 +32,6 @@ use crate::automation::{
     self,
     Action,
     MAX_PLAN_OPS,
-    NOTIFY_FANOUT,
     Notification,
     NotifyMode,
     Rule,
@@ -376,7 +372,7 @@ impl Runner<'_> {
             self.state.automation.invalidate(self.channel()).await;
         }
         let user = self.user();
-        let recipients: Vec<&Notification> = plan
+        let recipients: Vec<Notification> = plan
             .notify
             .iter()
             .filter(|notification| match notification.mode {
@@ -384,13 +380,8 @@ impl Runner<'_> {
                 NotifyMode::Each => true,
             })
             .filter(|notification| notification.user_id != user)
+            .copied()
             .collect();
-        if recipients.len() > NOTIFY_FANOUT {
-            tracing::debug!(
-                skipped = recipients.len().saturating_sub(NOTIFY_FANOUT),
-                "counting notification fan-out capped"
-            );
-        }
         let link = plan.message_id.map_or_else(String::new, |message| {
             format!(
                 ": https://discord.com/channels/{}/{}/{message}",
@@ -402,28 +393,14 @@ impl Runner<'_> {
             plan.vars.idx, plan.vars.count, plan.channel_id
         );
         let message = serde_json::to_value(CreateMessage::new().content(text))?;
-        let now = Timestamp::now();
-        let idx = plan.vars.idx;
-        let tasks = recipients
-            .into_iter()
-            .take(NOTIFY_FANOUT)
-            .map(|notification| {
-                let payload = DmPayload {
-                    user_id: as_u64(notification.user_id),
-                    message: message.clone(),
-                };
-                Ok(NewTask {
-                    kind: DM_TASK,
-                    key: format!("counting:dm:{:016x}:{idx:016x}", notification.id),
-                    run_at: now,
-                    payload: serde_json::to_value(payload)?,
-                })
-            })
-            .collect::<Result<Vec<_>>>()?;
-        if !tasks.is_empty() {
-            ScheduledTasks::ensure(self.pool, self.app, &tasks).await?;
-        }
-        Ok(())
+        tasks::queue_notifications(
+            self.pool,
+            self.app,
+            &recipients,
+            plan.vars.idx,
+            &message,
+        )
+        .await
     }
 }
 

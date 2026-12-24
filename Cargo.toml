@@ -231,6 +231,9 @@ flate2 = { version = "1", default-features = false, features = [
 gvas = { version = "0.11" }
 oozextract = { version = "0.5" }
 
+# -- Games
+cozy-chess = { version = "0.3", default-features = false }
+
 # -- Text and hashing
 # Majors pinned together: `hmac` 0.13, `md-5` 0.11 and `sha1` 0.11 all build on
 # `digest` 0.11, and `*` resolves `hmac` to 0.12 (digest 0.10), which will not compose.

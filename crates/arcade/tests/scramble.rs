@@ -30,10 +30,20 @@ fn normalize_guess_rules() {
     assert_eq!(normalize_guess("  Apple \n"), Some("apple".to_owned()));
     assert_eq!(normalize_guess(""), None);
     assert_eq!(normalize_guess("two words"), None);
-    assert_eq!(normalize_guess("caf\u{e9}"), None);
     assert_eq!(normalize_guess("a1"), None);
     assert_eq!(normalize_guess(&"a".repeat(32)), Some("a".repeat(32)));
     assert_eq!(normalize_guess(&"a".repeat(33)), None);
+}
+
+#[test]
+fn accented_guesses_are_folded() {
+    for typed in ["Caf\u{e9}", "CAF\u{c9}", "cafe\u{301}"] {
+        assert_eq!(normalize_guess(typed), Some("cafe".to_owned()), "{typed}");
+    }
+    assert_eq!(normalize_guess("stra\u{df}e"), Some("strasse".to_owned()));
+    assert_eq!(normalize_guess("a&b"), None);
+    assert_eq!(normalize_guess("\u{301}"), None);
+    assert!(is_solution("cafe", &normalize_guess("Caf\u{e9}").unwrap(), &[]));
 }
 
 #[test]

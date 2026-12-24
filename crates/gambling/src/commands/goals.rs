@@ -1,6 +1,5 @@
 use std::fmt::Write as _;
 
-use jiff_sqlx::Date;
 use serenity::all::{
     CommandInteraction,
     CommandOptionType,
@@ -8,169 +7,14 @@ use serenity::all::{
     CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
-    UserId,
 };
-use sqlx::{FromRow, PgPool};
+use sqlx::PgPool;
 use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
-use zayden_core::{RuntimeState, as_i64};
+use zayden_core::{Capabilities, RuntimeState};
 
 use super::Commands;
-use crate::{
-    Coins,
-    GamblingError,
-    GamblingGoalsRow,
-    Gems,
-    GoalHandler,
-    MaxBet,
-    Prestige,
-    Result,
-    tomorrow,
-};
-
-pub struct GoalsManager;
-
-impl GoalsManager {
-    pub async fn row(
-        pool: &PgPool,
-        slot: Slot,
-        id: UserId,
-    ) -> sqlx::Result<Option<GoalsRow>> {
-        sqlx::query_as!(
-            GoalsRow,
-            "SELECT
-                g.coins,
-                g.gems,
-
-                COALESCE(l.level, 0) AS level,
-                
-                COALESCE(m.prestige, 0) AS prestige
-
-                FROM gambling g
-                LEFT JOIN global_levels l ON l.slot = g.slot AND l.user_id = g.user_id
-                LEFT JOIN gambling_mine m on m.slot = g.slot AND m.user_id = g.user_id
-                WHERE g.slot = $1 AND g.user_id = $2;",
-            slot.as_str(),
-            as_i64(id.get())
-        )
-        .fetch_optional(pool)
-        .await
-    }
-
-    pub async fn full_rows(
-        pool: &PgPool,
-        slot: Slot,
-        id: UserId,
-    ) -> sqlx::Result<Vec<GamblingGoalsRow>> {
-        sqlx::query_as!(
-            GamblingGoalsRow,
-            r#"SELECT user_id, goal_id, day as "day: jiff_sqlx::Date", progress, target FROM gambling_goals WHERE slot = $1 AND user_id = $2"#,
-            slot.as_str(),
-            as_i64(id.get())
-        )
-        .fetch_all(pool)
-        .await
-    }
-
-    pub async fn update(
-        pool: &PgPool,
-        slot: Slot,
-        rows: &[GamblingGoalsRow],
-    ) -> sqlx::Result<Vec<GamblingGoalsRow>> {
-        let user_id = match rows.first() {
-            Some(row) => row.user_id,
-            None => return Ok(Vec::new()),
-        };
-
-        let mut tx = pool.begin().await?;
-
-        sqlx::query!(
-            "DELETE FROM gambling_goals WHERE slot = $1 AND user_id = $2",
-            slot.as_str(),
-            user_id
-        )
-        .execute(&mut *tx)
-        .await?;
-
-        let num_rows = rows.len();
-        let mut user_ids: Vec<i64> = Vec::with_capacity(num_rows);
-        let mut goal_ids: Vec<String> = Vec::with_capacity(num_rows);
-        let mut days: Vec<Date> = Vec::with_capacity(num_rows);
-        let mut progresses: Vec<i64> = Vec::with_capacity(num_rows);
-        let mut targets: Vec<i64> = Vec::with_capacity(num_rows);
-
-        for row in rows {
-            user_ids.push(row.user_id);
-            goal_ids.push(row.goal_id.clone());
-            days.push(row.day);
-            progresses.push(row.progress);
-            targets.push(row.target);
-        }
-
-        #[expect(
-            trivial_casts,
-            reason = "not a cast: `as T` is sqlx's bind-param type-override syntax, required because DATE[] has no built-in jiff mapping"
-        )]
-        let rows = sqlx::query_as!(
-            GamblingGoalsRow,
-            r#"INSERT INTO gambling_goals (slot, user_id, goal_id, day, progress, target)
-            SELECT $1, * FROM UNNEST($2::bigint[], $3::text[], $4::date[], $5::bigint[], $6::bigint[])
-            RETURNING user_id, goal_id, day as "day: jiff_sqlx::Date", progress, target;"#,
-            slot.as_str(),
-            &user_ids,
-            &goal_ids,
-            &days as &[Date],
-            &progresses,
-            &targets
-        )
-        .fetch_all(&mut *tx)
-        .await?;
-
-        tx.commit().await?;
-
-        Ok(rows)
-    }
-}
-
-#[derive(FromRow, Default)]
-pub struct GoalsRow {
-    pub coins: i64,
-    pub gems: i64,
-    pub level: Option<i32>,
-    pub prestige: Option<i64>,
-}
-
-impl Coins for GoalsRow {
-    fn coins(&self) -> i64 {
-        self.coins
-    }
-
-    fn coins_mut(&mut self) -> &mut i64 {
-        &mut self.coins
-    }
-}
-
-impl Gems for GoalsRow {
-    fn gems(&self) -> i64 {
-        self.gems
-    }
-
-    fn gems_mut(&mut self) -> &mut i64 {
-        &mut self.gems
-    }
-}
-
-impl Prestige for GoalsRow {
-    fn prestige(&self) -> i64 {
-        self.prestige.unwrap_or_default()
-    }
-}
-
-impl MaxBet for GoalsRow {
-    fn level(&self) -> i32 {
-        self.level.unwrap_or_default()
-    }
-}
+use crate::{GamblingError, GoalsManager, Result, tomorrow};
 
 impl Commands {
     pub async fn goals(
@@ -178,21 +22,23 @@ impl Commands {
         interaction: &CommandInteraction,
         pool: &PgPool,
         slot: Slot,
+        caps: &Capabilities,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
-        let row = GoalsManager::row(pool, slot, interaction.user.id)
-            .await?
-            .unwrap_or_default();
-
-        let mut desc =
-            GoalHandler::get_user_progress(pool, slot, interaction.user.id, &row)
-                .await?
-                .into_iter()
-                .fold(String::new(), |mut acc, goal| {
-                    let _ = write!(acc, "{}\n\n", goal.description());
-                    acc
-                });
+        let mut desc = GoalsManager::today(
+            pool,
+            caps,
+            slot,
+            interaction.guild_id,
+            interaction.user.id,
+        )
+        .await?
+        .into_iter()
+        .fold(String::new(), |mut acc, goal| {
+            let _ = write!(acc, "{}\n\n", goal.description());
+            acc
+        });
 
         let (coin, reset_ts) = {
             let data_lock = ctx.data::<RwLock<RuntimeState>>();

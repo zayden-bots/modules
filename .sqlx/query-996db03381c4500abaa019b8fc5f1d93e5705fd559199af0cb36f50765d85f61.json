@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT bool_and(day = (now() AT TIME ZONE 'UTC')::date) AS \"today!\"\n        FROM gambling_goals",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "today!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "996db03381c4500abaa019b8fc5f1d93e5705fd559199af0cb36f50765d85f61"
+}

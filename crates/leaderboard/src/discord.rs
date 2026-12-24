@@ -4,7 +4,15 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use contracts::board::MAX_PAGE;
 use contracts::umbrella::TOP;
-use contracts::{BoardDef, BoardProvider, BoardQuery, Place, ScopeKind};
+use contracts::{
+    BoardDef,
+    BoardProvider,
+    BoardQuery,
+    Place,
+    PrivacySource,
+    ProfileSection,
+    ScopeKind,
+};
 use jiff::Timestamp;
 use serenity::all::{
     CommandInteraction,
@@ -14,9 +22,12 @@ use serenity::all::{
     CreateCommandOption,
     CreateComponent,
     CreateEmbed,
+    CreateInteractionResponse,
+    CreateInteractionResponseMessage,
     EditInteractionResponse,
     GuildId,
     Http,
+    MessageFlags,
     UserId,
 };
 use sqlx::PgPool;
@@ -26,6 +37,7 @@ use zayden_app::tasks::Task;
 use zayden_core::paginate::{PAGE_SIZE, page_of_rank};
 use zayden_core::{
     Capabilities,
+    CapabilityBuilder,
     CommandFragment,
     ComponentCtx,
     CronJob,
@@ -52,9 +64,12 @@ use crate::announce::ANNOUNCE;
 use crate::custom_id::{self, LbId, LbNav};
 use crate::error::{LeaderboardError, Result};
 use crate::names::{Label, Names};
+use crate::privacy::{Audience, LeaderboardPrivacy};
 use crate::tasks::board_in;
+use crate::wins::WinsSection;
 use crate::{announce, close, me, options, posts, render, tasks};
 
+const ID: &str = "leaderboard";
 const TICK_ID: &str = "leaderboard_tick";
 /// A minute past, so a period has closed and its last writes are in.
 const TICK_SCHEDULE: &str = "0 1-59/10 * * * * *";
@@ -79,7 +94,7 @@ impl Default for LeaderboardModule {
 #[async_trait]
 impl Module for LeaderboardModule {
     fn id(&self) -> &'static str {
-        "leaderboard"
+        ID
     }
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
@@ -105,6 +120,11 @@ impl Module for LeaderboardModule {
         }
         b.add_fragment(MeFragment)?;
         Ok(())
+    }
+
+    fn provide(&self, caps: &mut CapabilityBuilder) {
+        caps.offer::<dyn PrivacySource>(ID, Arc::new(LeaderboardPrivacy));
+        caps.offer::<dyn ProfileSection>(ID, Arc::new(WinsSection));
     }
 
     fn entity_jobs(&self, me: Identity) -> Vec<CronResult> {
@@ -164,19 +184,53 @@ enum Target<'a> {
 }
 
 impl Target<'_> {
-    async fn defer(self, http: &Http) -> serenity::Result<()> {
+    /// Whether the button is on a message that only its presser sees.
+    fn is_private(self) -> bool {
         match self {
-            Self::Command(interaction) => interaction.defer(http).await,
-            Self::Component(interaction) => interaction.defer(http).await,
+            Self::Command(_) => false,
+            Self::Component(interaction) => interaction
+                .message
+                .flags
+                .is_some_and(|flags| flags.contains(MessageFlags::EPHEMERAL)),
+        }
+    }
+
+    /// `secret` answers with a new message that only the reader sees.
+    async fn defer(self, http: &Http, secret: bool) -> serenity::Result<()> {
+        match (self, secret) {
+            (Self::Command(interaction), false) => interaction.defer(http).await,
+            (Self::Command(interaction), true) => {
+                interaction.defer_ephemeral(http).await
+            },
+            (Self::Component(interaction), false) => interaction.defer(http).await,
+            (Self::Component(interaction), true) => {
+                interaction.defer_ephemeral(http).await
+            },
         }
     }
 
     async fn respond(
         self,
         http: &Http,
+        secret: bool,
         embed: CreateEmbed<'static>,
         components: Vec<CreateComponent<'static>>,
     ) -> serenity::Result<()> {
+        if secret {
+            let message = CreateInteractionResponseMessage::new()
+                .embed(embed)
+                .components(components)
+                .ephemeral(true);
+            let response = CreateInteractionResponse::Message(message);
+            return match self {
+                Self::Command(interaction) => {
+                    interaction.create_response(http, response).await
+                },
+                Self::Component(interaction) => {
+                    interaction.create_response(http, response).await
+                },
+            };
+        }
         match self {
             Self::Command(interaction) => {
                 reply(http, interaction, embed, components).await
@@ -215,22 +269,25 @@ async fn show(
     provider: &dyn BoardProvider,
     query: &BoardQuery,
     target: Target<'_>,
+    audience: Audience,
 ) -> Result<()> {
+    let secret = audience != Audience::Everyone && !target.is_private();
     let page = provider.page(pool, query).await?;
     let slow = page.entries.iter().any(|entry| {
         matches!(Label::of(query.place, entry.subject), Label::Name(_))
     });
     if slow {
-        target.defer(&ctx.http).await?;
+        target.defer(&ctx.http, secret).await?;
     }
 
-    let labels = names.resolve(&ctx.http, query.place, &page.entries).await;
+    let labels =
+        names.resolve(&ctx.http, pool, audience, query.place, &page.entries).await;
     let emojis = ctx.data::<RwLock<RuntimeState>>().read().await.emojis();
     let (embed, components) = render::render(query, &page, &labels, &emojis);
     if slow {
         target.edit(&ctx.http, embed, components).await?;
     } else {
-        target.respond(&ctx.http, embed, components).await?;
+        target.respond(&ctx.http, secret, embed, components).await?;
     }
     Ok(())
 }
@@ -275,7 +332,9 @@ impl BoardFragment {
         };
 
         let pool = &cx.app.db;
+        let mut audience = Audience::Everyone;
         if let Some(user) = selection.user {
+            audience = Audience::of(pool, cx.interaction.user.id, user.id).await?;
             query.page = page_with(pool, &*self.provider, &query, user.id)
                 .await?
                 .ok_or_else(|| {
@@ -291,6 +350,7 @@ impl BoardFragment {
             &*self.provider,
             &query,
             Target::Command(cx.interaction),
+            audience,
         )
         .await
     }
@@ -319,13 +379,17 @@ struct MeFragment;
 
 async fn show_ranks(cx: &InvocationCtx<'_>) -> Result<()> {
     let guild = cx.interaction.guild_id.ok_or(LeaderboardError::GuildOnly)?;
-    cx.interaction.defer(&cx.ctx.http).await?;
+    let user = cx.interaction.user.id;
+    // The reply names who asked.
+    match Audience::of(&cx.app.db, user, user).await? {
+        Audience::Everyone => cx.interaction.defer(&cx.ctx.http).await?,
+        Audience::Only(_) => cx.interaction.defer_ephemeral(&cx.ctx.http).await?,
+    }
 
     let slot = cx.me.slot;
     let providers =
         cx.caps.all::<dyn BoardProvider>(Scope::new(Some(guild), slot)).await;
-    let ranked =
-        me::ranks(&cx.app.db, slot, guild, cx.interaction.user.id, providers).await;
+    let ranked = me::ranks(&cx.app.db, slot, guild, user, providers).await;
     cx.interaction
         .edit_response(
             &cx.ctx.http,
@@ -387,20 +451,22 @@ impl BoardComponent {
             id.query(slot, guild, board).ok_or(LeaderboardError::OutOfDate)?;
 
         let pool = &cx.app.db;
+        let user = cx.interaction.user.id;
+        let target = Target::Component(cx.interaction);
+        let mut audience = if target.is_private() {
+            Audience::Only(user)
+        } else {
+            Audience::Everyone
+        };
         if id.nav == LbNav::Me {
-            query.page = page_with(pool, &*provider, &query, cx.interaction.user.id)
+            if audience == Audience::Everyone {
+                audience = Audience::of(pool, user, user).await?;
+            }
+            query.page = page_with(pool, &*provider, &query, user)
                 .await?
                 .ok_or(LeaderboardError::NotRanked)?;
         }
-        show(
-            cx.ctx,
-            pool,
-            &self.names,
-            &*provider,
-            &query,
-            Target::Component(cx.interaction),
-        )
-        .await
+        show(cx.ctx, pool, &self.names, &*provider, &query, target, audience).await
     }
 }
 

@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n    g.user_id,\n    g.coins,\n    g.gems,\n\n    COALESCE(m.prestige, 0) AS prestige\nFROM\n    gambling AS g\nLEFT JOIN\n    gambling_mine AS m\n    ON g.slot = m.slot\n        AND g.user_id = m.user_id\nWHERE\n    g.slot = $1\n    AND g.user_id = $2;\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "coins",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling",
+            "name": "coins"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "gems",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gambling",
+            "name": "gems"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "prestige",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "72b35f08118ee7706f8ddab46c5e55847358e9c979d1d95b5f8a1c92dbb18bc9"
+}

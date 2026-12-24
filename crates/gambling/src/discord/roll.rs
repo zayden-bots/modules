@@ -41,8 +41,15 @@ impl CommandFragment for Roll {
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.options();
-        Commands::roll(cx.ctx, cx.interaction, options, &cx.app.db, cx.me.slot)
-            .await?;
+        Commands::roll(
+            cx.ctx,
+            cx.interaction,
+            options,
+            &cx.app.db,
+            cx.me.slot,
+            &cx.caps,
+        )
+        .await?;
         Ok(())
     }
 }

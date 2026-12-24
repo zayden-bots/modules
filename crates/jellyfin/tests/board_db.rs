@@ -1,3 +1,4 @@
+mod app;
 mod caps;
 
 use contracts::{
@@ -12,7 +13,7 @@ use contracts::{
     Subject,
 };
 use jellyfin::games::score::POINTS_CORRECT;
-use jellyfin::games::{GUESS, Play, ScoreRow, TRIVIA};
+use jellyfin::games::{GUESS, Play, ScoreRow};
 use jellyfin::{JELLYFIN_BOARDS, JellyfinModule};
 use jiff::civil::date;
 use serenity::all::{GenericChannelId, GuildId, UserId};
@@ -45,7 +46,6 @@ async fn play(
     slot: Slot,
     guild: GuildId,
     user: u64,
-    game: &str,
     rounds: &[bool],
 ) -> jellyfin::Result<()> {
     let caps = caps::caps(pool);
@@ -54,7 +54,7 @@ async fn play(
             slot,
             guild,
             user: UserId::new(user),
-            game,
+            game: GUESS,
             correct: *correct,
         })
         .await?;
@@ -62,8 +62,7 @@ async fn play(
     Ok(())
 }
 
-/// 23 guess players sharing three scores, 11 trivia players, and rows no board
-/// of `HOME` may show.
+/// 23 players sharing three scores, and rows no board of `HOME` may show.
 async fn seed(pool: &PgPool) -> jellyfin::Result<()> {
     let (zayden, maria) = (Slot::Zayden, Slot::Maria);
     for user in 1..=23 {
@@ -72,14 +71,11 @@ async fn seed(pool: &PgPool) -> jellyfin::Result<()> {
             1 => &[true, false, true],
             _ => &[true, true, true],
         };
-        play(pool, zayden, HOME, user, GUESS, rounds).await?;
+        play(pool, zayden, HOME, user, rounds).await?;
     }
-    for user in 20..=30 {
-        play(pool, zayden, HOME, user, TRIVIA, &[true]).await?;
-    }
-    play(pool, zayden, HOME, 90, GUESS, &[false, false]).await?;
-    play(pool, zayden, AWAY, 91, GUESS, &[true]).await?;
-    play(pool, maria, HOME, 92, GUESS, &[true]).await
+    play(pool, zayden, HOME, 90, &[false, false]).await?;
+    play(pool, zayden, AWAY, 91, &[true]).await?;
+    play(pool, maria, HOME, 92, &[true]).await
 }
 
 async fn entries(
@@ -121,7 +117,6 @@ fn boards_follow_the_contract() {
     assert_eq!(boards, [
         ("jellyfin.all", "all", "All games"),
         ("jellyfin.guess", GUESS, "Guess the title"),
-        ("jellyfin.trivia", TRIVIA, "Watch trivia"),
     ]);
     assert_eq!(JELLYFIN_BOARDS.group().option, "game");
     assert!(JELLYFIN_BOARDS.boards().iter().all(|board| board.periods == PERIODS));
@@ -131,7 +126,7 @@ fn boards_follow_the_contract() {
 async fn the_module_offers_its_boards_and_stats(pool: PgPool) {
     let mut builder = CapabilityBuilder::new();
     JellyfinModule::new(None).provide(&mut builder);
-    let caps = builder.build(caps::app(&pool));
+    let caps = builder.build(app::app(&pool));
 
     let boards: Vec<_> = caps
         .offered::<dyn BoardProvider>()
@@ -145,10 +140,10 @@ async fn the_module_offers_its_boards_and_stats(pool: PgPool) {
     assert_eq!(*module, "jellyfin");
     let described: Vec<_> =
         source.stats().iter().map(|stat| (stat.key, stat.describe(2))).collect();
-    assert_eq!(described, [
-        ("jellyfin.guess", "2 points in Guess the title".to_owned()),
-        ("jellyfin.trivia", "2 points in Watch trivia".to_owned()),
-    ]);
+    assert_eq!(described, [(
+        "jellyfin.guess",
+        "2 points in Guess the title".to_owned()
+    )]);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
@@ -175,64 +170,42 @@ async fn a_game_board_is_ordered_by_points_then_who_got_there_first(pool: PgPool
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn a_wrong_answer_does_not_move_a_tie(pool: PgPool) {
     for user in [9, 3, 5] {
-        play(&pool, Slot::Zayden, HOME, user, GUESS, &[true]).await.unwrap();
+        play(&pool, Slot::Zayden, HOME, user, &[true]).await.unwrap();
     }
     let q = query(board("jellyfin.guess").unwrap(), HOME, 1);
     assert_eq!(users(&entries(&pool, q).await.unwrap()), [9, 3, 5]);
 
-    play(&pool, Slot::Zayden, HOME, 9, GUESS, &[false]).await.unwrap();
+    play(&pool, Slot::Zayden, HOME, 9, &[false]).await.unwrap();
     let found = entries(&pool, q).await.unwrap();
     assert_eq!(users(&found), [9, 3, 5]);
     assert_eq!(found[0].extra, [1, 2]);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn all_games_are_added_up(pool: PgPool) {
+async fn all_games_holds_the_one_game_there_is(pool: PgPool) {
     seed(&pool).await.unwrap();
     let all = board("jellyfin.all").unwrap();
+    let guess = board("jellyfin.guess").unwrap();
+
     let found = entries(&pool, query(all, HOME, 1)).await.unwrap();
 
-    assert_eq!(found.len(), 30);
-    assert_eq!(found[0], Entry {
-        subject: Subject::User(UserId::new(20)),
-        value: i64::from(4 * POINTS_CORRECT),
-        extra: vec![4, 4],
-        text: None,
-        live: false,
-    });
-
-    let guess = board("jellyfin.guess").unwrap();
-    let trivia = board("jellyfin.trivia").unwrap();
-    let guess = entries(&pool, query(guess, HOME, 1)).await.unwrap();
-    let trivia = entries(&pool, query(trivia, HOME, 1)).await.unwrap();
-    for entry in &found {
-        let parts: Vec<&Entry> = guess
-            .iter()
-            .chain(&trivia)
-            .filter(|part| part.subject == entry.subject)
-            .collect();
-        let value: i64 = parts.iter().map(|part| part.value).sum();
-        let extra: Vec<i64> = (0..2)
-            .map(|index| parts.iter().map(|part| part.extra[index]).sum())
-            .collect();
-
-        assert_eq!((entry.value, &entry.extra), (value, &extra));
-    }
+    assert_eq!(found.len(), 23);
+    assert_eq!(found, entries(&pool, query(guess, HOME, 1)).await.unwrap());
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn an_eleventh_player_makes_a_next_page(pool: PgPool) {
-    let trivia = board("jellyfin.trivia").unwrap();
+    let guess = board("jellyfin.guess").unwrap();
     for user in 1..=10 {
-        play(&pool, Slot::Zayden, HOME, user, TRIVIA, &[true]).await.unwrap();
+        play(&pool, Slot::Zayden, HOME, user, &[true]).await.unwrap();
     }
-    let page = JELLYFIN_BOARDS.page(&pool, &query(trivia, HOME, 1)).await.unwrap();
+    let page = JELLYFIN_BOARDS.page(&pool, &query(guess, HOME, 1)).await.unwrap();
     assert_eq!((page.entries.len(), page.has_next), (10, false));
 
-    play(&pool, Slot::Zayden, HOME, 11, TRIVIA, &[true]).await.unwrap();
-    let page = JELLYFIN_BOARDS.page(&pool, &query(trivia, HOME, 1)).await.unwrap();
+    play(&pool, Slot::Zayden, HOME, 11, &[true]).await.unwrap();
+    let page = JELLYFIN_BOARDS.page(&pool, &query(guess, HOME, 1)).await.unwrap();
     assert_eq!((page.entries.len(), page.has_next), (10, true));
-    let page = JELLYFIN_BOARDS.page(&pool, &query(trivia, HOME, 2)).await.unwrap();
+    let page = JELLYFIN_BOARDS.page(&pool, &query(guess, HOME, 2)).await.unwrap();
     assert_eq!((users(&page.entries), page.has_next), (vec![11], false));
 }
 
@@ -268,9 +241,7 @@ async fn jellyfin_ranks_equal_page_positions(pool: PgPool) {
     seed(&pool).await.unwrap();
 
     for period in PERIODS {
-        for (key, ranked) in
-            [("jellyfin.all", 30), ("jellyfin.guess", 23), ("jellyfin.trivia", 11)]
-        {
+        for (key, ranked) in [("jellyfin.all", 23), ("jellyfin.guess", 23)] {
             let q = BoardQuery { period, ..query(board(key).unwrap(), HOME, 1) };
             let found = users(&entries(&pool, q).await.unwrap());
             assert_eq!(found.len(), ranked, "{key}");

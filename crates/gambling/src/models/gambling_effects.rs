@@ -7,7 +7,7 @@ use sqlx::postgres::PgQueryResult;
 use sqlx::postgres::types::PgInterval;
 use sqlx::{PgConnection, PgPool};
 use zayden_app::applications::Slot;
-use zayden_core::as_i64;
+use zayden_core::{Capabilities, as_i64};
 
 use crate::models::effects::get_effect;
 use crate::models::gambling::GamblingManager;
@@ -112,6 +112,7 @@ impl EffectsManager {
 
     pub async fn bet_limit(
         pool: &PgPool,
+        caps: &Capabilities,
         slot: Slot,
         user_id: UserId,
         bet: i64,
@@ -132,7 +133,7 @@ impl EffectsManager {
 
         let mut conn = pool.acquire().await?;
 
-        let max = GamblingManager::max_bet(&mut conn, slot, user_id).await?;
+        let max = GamblingManager::max_bet(&mut conn, caps, slot, user_id).await?;
 
         if bet > max {
             let all_in = bet == coins;

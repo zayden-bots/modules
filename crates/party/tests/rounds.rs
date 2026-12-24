@@ -118,3 +118,15 @@ fn round_store() {
     assert_eq!(store.with(id, |v| *v), Some(6));
     assert_eq!(store.with(id.wrapping_add(1), |v| *v), None);
 }
+
+#[test]
+fn most_likely_seats_attendees_after_the_host_until_full() {
+    let mut r = round();
+    r.seat([player(2), player(1), player(2), player(3)]);
+    let ids: Vec<u64> = r.players().iter().map(|p| p.id).collect();
+    assert_eq!(ids, vec![1, 2, 3]);
+
+    r.seat((4..100).map(player));
+    assert_eq!(r.players().len(), MAX_PLAYERS);
+    assert_eq!(r.phase(), Phase::Joining);
+}

@@ -1,7 +1,5 @@
-use contracts::umbrella::PLAY;
 use jellyfin::JellyfinModule;
 use serde_json::Value;
-use serenity::all::Permissions;
 use watch::WatchModule;
 use zayden_core::fragment::{assemble, check_limits, fragment_path};
 use zayden_core::{Module, OverlapError, RegistryBuilder, RegistryParts};
@@ -29,28 +27,9 @@ fn option_names(definition: &Value) -> Option<Vec<&str>> {
 }
 
 #[test]
-fn trivia_is_the_only_fragment() {
+fn watch_adds_no_fragments() {
     let parts = parts(&[&WatchModule::new(None)]).unwrap();
-    assert_eq!(paths(&parts), ["play jellyfin trivia"]);
-
-    let trivia = &parts.fragments[0];
-    assert_eq!(trivia.umbrella(), &PLAY);
-    assert_eq!(trivia.module(), Some("jellyfin"));
-    assert_eq!(trivia.metadata().required_perms, Permissions::empty());
-    assert_eq!(trivia.metadata().cooldown, None);
-}
-
-#[test]
-fn trivia_keeps_its_options() {
-    let parts = parts(&[&WatchModule::new(None)]).unwrap();
-    let json = serde_json::to_value(parts.fragments[0].definition()).unwrap();
-
-    assert_eq!(json["type"], 1);
-    assert_eq!(json["description"], "A question from watch history");
-    assert_eq!(option_names(&json).unwrap(), ["scope", "tier"]);
-    assert_eq!(json["options"][0]["required"], true);
-    assert_eq!(json["options"][0]["choices"].as_array().unwrap().len(), 2);
-    assert_eq!(json["options"][1]["choices"].as_array().unwrap().len(), 3);
+    assert_eq!(paths(&parts), Vec::<String>::new());
 }
 
 #[test]
@@ -66,7 +45,6 @@ fn the_command_keeps_the_other_subcommands() {
         "binge",
         "warnings",
         "streak",
-        "privacy",
         "recommend",
         "party"
     ]);
@@ -74,17 +52,17 @@ fn the_command_keeps_the_other_subcommands() {
 }
 
 #[test]
-fn both_crates_share_the_jellyfin_group() {
+fn the_jellyfin_group_holds_only_guess() {
     let parts =
         parts(&[&JellyfinModule::new(None), &WatchModule::new(None)]).unwrap();
-    assert_eq!(paths(&parts), ["play jellyfin guess", "play jellyfin trivia"]);
+    assert_eq!(paths(&parts), ["play jellyfin guess"]);
 
     let commands = assemble(&parts.fragments, |module| module == "jellyfin");
     assert_eq!(check_limits(&commands), Ok(()));
     let json = serde_json::to_value(&commands).unwrap();
     assert_eq!(json.as_array().unwrap().len(), 1);
     assert_eq!(option_names(&json[0]).unwrap(), ["jellyfin"]);
-    assert_eq!(option_names(&json[0]["options"][0]).unwrap(), ["guess", "trivia"]);
+    assert_eq!(option_names(&json[0]["options"][0]).unwrap(), ["guess"]);
 
     assert!(assemble(&parts.fragments, |_| false).is_empty());
 }

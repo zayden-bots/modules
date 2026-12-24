@@ -3,17 +3,16 @@ mod dispatch;
 pub use dispatch::Dispatch;
 use serenity::all::UserId;
 
-use crate::{Coins, Gems, MaxBet};
-
-pub trait EventRow: Coins + Gems + MaxBet + Send + Sync {}
-
-impl<T: Coins + Gems + MaxBet + Send + Sync> EventRow for T {}
-
 pub enum Event {
     Game(GameEvent),
     ShopPurchase(ShopPurchaseEvent),
     Send(SendEvent),
     Work(UserId),
+    /// A correct trivia answer. Like the next two, it has nothing at stake.
+    Answer(UserId),
+    /// A game won outside the casino.
+    Won(UserId),
+    Counted(UserId),
 }
 
 impl Event {
@@ -21,7 +20,10 @@ impl Event {
     pub const fn user_id(&self) -> UserId {
         match self {
             Self::Game(event) => event.user_id,
-            Self::Work(id) => *id,
+            Self::Work(id)
+            | Self::Answer(id)
+            | Self::Won(id)
+            | Self::Counted(id) => *id,
             Self::Send(event) => event.sender,
             Self::ShopPurchase(event) => event.user_id,
         }

@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use contracts::HostCatalog;
 use jiff::Timestamp;
 use jiff::civil::Date;
 use serenity::all::{
@@ -9,12 +10,13 @@ use serenity::all::{
     CreateAttachment,
     CreateEmbed,
     CreateMessage,
+    GuildId,
 };
 use serenity::http::Http;
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
 use zayden_app::state::AppState;
-use zayden_core::{CronJob, CronResult, Identity, as_u64};
+use zayden_core::{CronJob, CronResult, Identity, Scope, as_u64};
 
 use crate::chess::{self, PNG_NAME};
 use crate::freegames::{self, Store};
@@ -40,12 +42,11 @@ pub(crate) fn chess_job(state: Arc<DiscoverState>, me: Identity) -> CronResult {
 }
 
 pub(crate) fn freegames_job(state: Arc<DiscoverState>, me: Identity) -> CronResult {
-    let application = me.application_i64();
     CronJob::new(FREEGAMES_ID, FREEGAMES_SCHEDULE).map(|job| {
         job.set_action(move |ctx: Context, pool: PgPool| {
             let state = Arc::clone(&state);
             async move {
-                freegames_tick(&state, &ctx.http, &pool, application).await;
+                freegames_tick(&state, &ctx.http, &pool, me).await;
             }
         })
     })
@@ -156,17 +157,27 @@ async fn post_chess(
     }
 }
 
+/// `None` when the bot has just started, hosting is off here, or it isn't set up.
+async fn host_catalog(
+    state: &DiscoverState,
+    guild: i64,
+    slot: Slot,
+) -> Option<Arc<dyn HostCatalog>> {
+    let scope = Scope::new(Some(GuildId::new(as_u64(guild))), slot);
+    state.caps()?.get::<dyn HostCatalog>(scope).await
+}
+
 async fn freegames_tick(
     state: &DiscoverState,
     http: &Http,
     pool: &PgPool,
-    application: i64,
+    me: Identity,
 ) {
     let Some(app) = state.app() else {
         tracing::debug!("discover free-games tick before start");
         return;
     };
-    let rows = match settings::list_freegames(pool, application).await {
+    let rows = match settings::list_freegames(pool, me.application_i64()).await {
         Ok(rows) => rows,
         Err(error) => {
             tracing::error!(?error, "discover free-games row query failed");
@@ -187,7 +198,8 @@ async fn freegames_tick(
         if !enabled(app, row.guild_id).await {
             continue;
         }
-        post_freegames(http, pool, row, &items).await;
+        let catalog = host_catalog(state, row.guild_id, me.slot).await;
+        post_freegames(http, pool, row, &items, catalog.as_deref()).await;
     }
 }
 
@@ -196,6 +208,7 @@ async fn post_freegames(
     pool: &PgPool,
     row: &DiscoverSettings,
     items: &[freegames::Giveaway],
+    catalog: Option<&dyn HostCatalog>,
 ) {
     let guild = row.guild_id;
     let Some(change) = freegames::detect_change(&row.freegames_seen_ids, items)
@@ -224,12 +237,15 @@ async fn post_freegames(
     let Some(channel) = row.freegames_channel_id else {
         return;
     };
+    let buttons =
+        catalog.and_then(|catalog| freegames::host_buttons(&change.new, catalog));
     let message = CreateMessage::new()
         .embed(
             CreateEmbed::new()
                 .title("New free games")
                 .description(freegames::gamerpower_description(&change.new, None)),
         )
+        .components(Vec::from_iter(buttons))
         .allowed_mentions(CreateAllowedMentions::new());
     if let Err(error) =
         ChannelId::new(as_u64(channel)).widen().send_message(http, message).await

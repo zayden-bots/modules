@@ -21,11 +21,17 @@ use serenity::all::{
     CreateComponent,
     ResolvedValue,
     User,
+    UserId,
 };
 pub use tree::TreeImage;
 use zayden_core::{InvocationCtx, optional_option, parse_options, parse_subcommand};
 
+use crate::section::ensure_shared;
 use crate::{FamilyError, Result};
+
+/// Subcommands that show the family of whoever they name.
+const LOOKUPS: [&str; 6] =
+    ["tree", "relationship", "children", "parents", "partner", "siblings"];
 
 pub struct Command;
 
@@ -50,6 +56,11 @@ impl Command {
     pub async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
         let (name, sub_options) = parse_subcommand(cx.interaction.data.options())?;
         let options = parse_options(sub_options);
+
+        if LOOKUPS.contains(&name) {
+            let shown: Vec<_> = options.values().filter_map(user_id).collect();
+            ensure_shared(&cx.app.db, cx.interaction.user.id, &shown).await?;
+        }
 
         match name {
             "marry" => marry::run(cx, options).await,
@@ -83,6 +94,13 @@ fn user_option(
 ) -> CreateCommandOption<'static> {
     CreateCommandOption::new(CommandOptionType::User, "user", description)
         .required(required)
+}
+
+const fn user_id(option: &ResolvedValue<'_>) -> Option<UserId> {
+    let ResolvedValue::User(user, _) = option else {
+        return None;
+    };
+    Some(user.id)
 }
 
 fn required_user<'a>(

@@ -24,7 +24,8 @@ use serenity::secrets::Token;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use temp_voice::error::PermissionError;
-use temp_voice::{TempVoiceError, VoiceChannelRow, VoiceStateCache, actions};
+use temp_voice::{TempVoiceError, VoiceChannelRow, actions};
+use zayden_app::presence::Presence;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -221,6 +222,17 @@ async fn kick_rejects_untrusted() -> TestResult {
 }
 
 #[tokio::test]
+async fn invite_rejects_untrusted() -> TestResult {
+    let Clients { http, pool } = clients()?;
+
+    assert_not_trusted(
+        &actions::invite(&http, &pool, CHANNEL, &row(), OUTSIDER, OUTSIDER).await,
+    );
+
+    Ok(())
+}
+
+#[tokio::test]
 async fn privacy_rejects_untrusted() -> TestResult {
     let Clients { http, .. } = clients()?;
 
@@ -228,7 +240,7 @@ async fn privacy_rejects_untrusted() -> TestResult {
         &actions::privacy(
             &http,
             GUILD,
-            &VoiceStateCache::new(),
+            &Presence::new(),
             CHANNEL,
             &row(),
             OUTSIDER,
@@ -294,7 +306,7 @@ async fn region_rejects_untrusted() -> TestResult {
 // `claim` is the eleventh mutation and deliberately uses neither guard — it is
 // how a non-owner takes over an abandoned channel. Only its own first-statement
 // invariant is reachable offline; the `OwnerInChannel` and `ClaimFailed` arms
-// need the voice-state cache populated and a live pool respectively.
+// need a populated `Presence` and a live pool respectively.
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
@@ -305,7 +317,8 @@ async fn claim_rejects_the_current_owner() -> TestResult {
         &actions::claim(
             &http,
             &pool,
-            &VoiceStateCache::new(),
+            &Presence::new(),
+            GUILD,
             CHANNEL,
             row(),
             OWNER,

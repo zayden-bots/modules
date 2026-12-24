@@ -10,14 +10,16 @@ use serenity::all::{
     UserId,
 };
 use serenity::small_fixed_array::FixedArray;
+use zayden_app::presence::Presence;
 
 use super::require_trusted;
-use crate::{Result, TempVoiceError, VoiceChannelRow, VoiceStateCache};
+use crate::presence::occupants;
+use crate::{Result, TempVoiceError, VoiceChannelRow};
 
 pub async fn privacy(
     http: &Http,
     guild_id: GuildId,
-    voice_states: &VoiceStateCache,
+    presence: &Presence,
     channel_id: ChannelId,
     row: &VoiceChannelRow,
     user_id: UserId,
@@ -27,7 +29,7 @@ pub async fn privacy(
 
     let everyone_role = guild_id.everyone_role();
     let channel = channel_id.to_guild_channel(http, Some(guild_id)).await?;
-    let users = voice_states.occupants(channel_id);
+    let users = occupants(presence, guild_id, channel_id);
     let perms = channel.permission_overwrites;
 
     let builder = match privacy {

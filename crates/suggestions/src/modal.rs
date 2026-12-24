@@ -1,3 +1,4 @@
+use contracts::ActivityCx;
 use serenity::all::{
     AutoArchiveDuration,
     ChannelId,
@@ -14,16 +15,20 @@ use serenity::all::{
     ModalInteraction,
     ThreadId,
 };
+use zayden_core::Identity;
 
+use crate::activity::{Accepted, reward_author};
 use crate::layout::{parse_link, thread_name};
 use crate::{Result, Suggestions, SuggestionsError};
 
 impl Suggestions {
     pub async fn modal(
-        http: &Http,
+        cx: &ActivityCx<'_>,
+        me: Identity,
         modal: &ModalInteraction,
         accepted: bool,
     ) -> Result<()> {
+        let http = cx.http;
         let response = match modal.data.components.first() {
             Some(ModalComponent::Label(label)) => match &label.component {
                 LabelComponent::InputText(input_text) => &input_text.value,
@@ -107,19 +112,40 @@ impl Suggestions {
         let title =
             if accepted { "Suggestion Accepted" } else { "Suggestion Rejected" };
 
-        thread_id
-            .widen()
-            .send_message(
-                http,
-                CreateMessage::new()
-                    .embed(CreateEmbed::new().title(title).description(response)),
-            )
-            .await?
-            .pin(http, Some("Mod response pinned"))
-            .await?;
+        let posted = post_response(http, thread_id, title, response).await;
 
-        Ok(())
+        if accepted && let Some(guild) = modal.guild_id {
+            reward_author(cx, me, Accepted {
+                guild,
+                reviewer: modal.user.id,
+                thread: thread_id,
+                starter: (channel_id, message_id),
+            })
+            .await;
+        }
+
+        posted
     }
+}
+
+async fn post_response(
+    http: &Http,
+    thread_id: ThreadId,
+    title: &str,
+    response: &str,
+) -> Result<()> {
+    thread_id
+        .widen()
+        .send_message(
+            http,
+            CreateMessage::new()
+                .embed(CreateEmbed::new().title(title).description(response)),
+        )
+        .await?
+        .pin(http, Some("Mod response pinned"))
+        .await?;
+
+    Ok(())
 }
 
 async fn suggestion_thread(

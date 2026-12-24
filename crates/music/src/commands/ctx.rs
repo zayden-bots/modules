@@ -1,25 +1,27 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 
-use serenity::all::{CommandInteraction, GuildId, Http, UserId};
+use contracts::Room;
+use serenity::all::{ChannelId, CommandInteraction, GuildId, Http, UserId};
 use songbird::Songbird;
-use zayden_app::config::{MusicSettingsRow, RadioStation, SettingsStore};
-use zayden_app::entitlement::EntitlementService;
+use zayden_app::config::MusicSettingsRow;
+use zayden_app::state::AppState;
+use zayden_core::{Capabilities, Identity};
 
 use crate::error::{MusicError, Result};
 use crate::manager::MusicManager;
-use crate::permissions;
 use crate::player::AnnounceConfig;
 use crate::resolve::TrackResolver;
 use crate::voice::{Playback, SessionRequest};
+use crate::{permissions, voice};
 
 pub struct MusicServices {
     pub http: Arc<Http>,
     pub songbird: Arc<Songbird>,
     pub music: Arc<MusicManager>,
     pub resolver: Arc<dyn TrackResolver>,
-    pub settings: Arc<SettingsStore<MusicSettingsRow>>,
-    pub entitlements: Arc<EntitlementService>,
-    pub radio_stations: Arc<[RadioStation]>,
+    pub app: Arc<AppState>,
+    pub caps: Arc<Capabilities>,
 }
 
 pub struct MusicCtx<'a> {
@@ -27,20 +29,19 @@ pub struct MusicCtx<'a> {
     pub http_owned: Arc<Http>,
     pub interaction: &'a CommandInteraction,
     pub guild_id: GuildId,
-    pub bot_id: UserId,
+    pub me: Identity,
     pub songbird: Arc<Songbird>,
     pub music: Arc<MusicManager>,
     pub resolver: Arc<dyn TrackResolver>,
-    pub settings: Arc<SettingsStore<MusicSettingsRow>>,
-    pub entitlements: Arc<EntitlementService>,
-    pub radio_stations: Arc<[RadioStation]>,
+    pub app: Arc<AppState>,
+    pub caps: Arc<Capabilities>,
 }
 
 impl<'a> MusicCtx<'a> {
     pub fn new(
         http: &'a Http,
         interaction: &'a CommandInteraction,
-        bot_id: UserId,
+        me: Identity,
         services: MusicServices,
     ) -> Result<Self> {
         let guild_id = interaction.guild_id.ok_or(MusicError::MissingGuildId)?;
@@ -49,18 +50,18 @@ impl<'a> MusicCtx<'a> {
             http_owned: services.http,
             interaction,
             guild_id,
-            bot_id,
+            me,
             songbird: services.songbird,
             music: services.music,
             resolver: services.resolver,
-            settings: services.settings,
-            entitlements: services.entitlements,
-            radio_stations: services.radio_stations,
+            app: services.app,
+            caps: services.caps,
         })
     }
 
     pub async fn settings(&self) -> Result<Arc<MusicSettingsRow>> {
-        Ok(self.settings.get(zayden_core::as_i64(self.guild_id.get())).await?)
+        let guild_id = zayden_core::as_i64(self.guild_id.get());
+        Ok(self.app.settings.music.get(guild_id).await?)
     }
 
     #[must_use]
@@ -68,7 +69,7 @@ impl<'a> MusicCtx<'a> {
         SessionRequest {
             guild_id: self.guild_id,
             user_id: self.interaction.user.id,
-            bot_id: self.bot_id,
+            bot_id: self.me.user_id,
             text_channel: self.interaction.channel_id,
             default_volume: u8::try_from(settings.default_volume).unwrap_or(100),
             auto_disconnect_secs: zayden_core::as_u64(i64::from(
@@ -76,7 +77,8 @@ impl<'a> MusicCtx<'a> {
             )),
             stay_connected: settings.stay_connected,
             announce: AnnounceConfig::from(settings),
-            entitlements: Arc::clone(&self.entitlements),
+            entitlements: Arc::clone(&self.app.entitlements),
+            presence: Arc::clone(&self.app.presence),
             http: Arc::clone(&self.http_owned),
         }
     }
@@ -91,21 +93,39 @@ impl<'a> MusicCtx<'a> {
         }
     }
 
-    #[must_use]
-    pub fn is_privileged(&self, settings: &MusicSettingsRow) -> bool {
-        let member = self.interaction.member.as_ref();
-        permissions::is_privileged(
-            member.map_or(&[], |m| m.roles.as_slice()),
-            member.and_then(|m| m.permissions),
+    /// The rule for server settings, which owning a channel doesn't change.
+    pub fn require_privileged(&self, settings: &MusicSettingsRow) -> Result<()> {
+        self.check(settings, None)
+    }
+
+    /// The rule for the queue and playback of the channel the bot is in.
+    pub async fn require_control(&self, settings: &MusicSettingsRow) -> Result<()> {
+        let room =
+            permissions::current_room(&self.app, &self.caps, self.me, self.guild_id)
+                .await;
+        self.check(settings, room.as_ref())
+    }
+
+    fn check(&self, settings: &MusicSettingsRow, room: Option<&Room>) -> Result<()> {
+        permissions::require_control(
+            self.interaction.user.id,
+            self.interaction.member.as_deref(),
             settings.dj_role_id,
+            room,
         )
     }
 
-    pub fn require_privileged(&self, settings: &MusicSettingsRow) -> Result<()> {
-        if self.is_privileged(settings) {
-            Ok(())
-        } else {
-            Err(MusicError::NotPrivileged)
-        }
+    pub fn bot_channel(&self) -> Result<ChannelId> {
+        self.channel_of(self.me.user_id).ok_or(MusicError::NotConnected)
+    }
+
+    #[must_use]
+    pub fn channel_of(&self, user_id: UserId) -> Option<ChannelId> {
+        voice::channel_of(&self.app.presence, self.guild_id, user_id)
+    }
+
+    #[must_use]
+    pub fn listeners(&self, channel_id: ChannelId) -> HashSet<UserId> {
+        voice::humans(&self.app.presence, self.guild_id, channel_id)
     }
 }

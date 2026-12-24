@@ -7,9 +7,11 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use bungie_api::BungieClient;
 pub use cache_listener::spawn_cache_listener;
+use contracts::QuestionSource;
 use sqlx::PgPool;
 use zayden_core::error::HandlerError;
 use zayden_core::{
+    CapabilityBuilder,
     Module,
     ModuleCtx,
     ModuleError,
@@ -18,6 +20,7 @@ use zayden_core::{
     StartCtx,
 };
 
+use crate::trivia::DestinyTrivia;
 use crate::worker::clients_from_config;
 
 #[async_trait]
@@ -56,6 +59,10 @@ impl Module for Destiny2Module {
             bungie_client: Arc::clone(&self.bungie_client),
         });
         Ok(())
+    }
+
+    fn provide(&self, caps: &mut CapabilityBuilder) {
+        caps.offer::<dyn QuestionSource>("destiny2", Arc::new(DestinyTrivia::new()));
     }
 
     fn on_start(&self, cx: &StartCtx<'_>) {

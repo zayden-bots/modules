@@ -13,7 +13,7 @@ pub(super) async fn run(
     ctx.interaction.defer(ctx.http).await?;
 
     let settings = ctx.settings().await?;
-    ctx.require_privileged(&settings)?;
+    ctx.require_control(&settings).await?;
 
     let requested: Option<bool> = optional_option(&mut options, "enabled");
 

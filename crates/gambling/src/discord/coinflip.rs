@@ -41,8 +41,15 @@ impl CommandFragment for Coinflip {
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.options();
-        Commands::coinflip(cx.ctx, cx.interaction, options, &cx.app.db, cx.me.slot)
-            .await?;
+        Commands::coinflip(
+            cx.ctx,
+            cx.interaction,
+            options,
+            &cx.app.db,
+            cx.me.slot,
+            &cx.caps,
+        )
+        .await?;
         Ok(())
     }
 }

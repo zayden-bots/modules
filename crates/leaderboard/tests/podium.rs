@@ -8,6 +8,7 @@ mod provider;
 mod queue;
 
 use apps::{ZAYDEN_APP, register_apps};
+use contracts::eligibility::RewardRules;
 use contracts::{BoardDef, BoardPeriod, ScopeKind};
 use defs::{BASE, MEMBERS};
 use jiff::Timestamp;
@@ -115,7 +116,8 @@ async fn apply(
 ) -> leaderboard::Result<()> {
     let emojis = EmojiCache::default();
     let guild = GuildId::new(GUILD.cast_unsigned());
-    Podium { pool, guild, slot: Slot::Zayden, emojis: &emojis, now }
+    let rewards = RewardRules::load(pool, GUILD).await?;
+    Podium { pool, guild, slot: Slot::Zayden, emojis: &emojis, rewards, now }
         .apply(rule, board, &MEMBERS)
         .await
 }
@@ -394,6 +396,7 @@ async fn a_new_week_rule_settles_only_last_week(pool: PgPool) {
         line(102, "30 pts"),
     ]);
     assert!(!post.by_name);
+    assert_eq!(post.role, Some(ROLE));
     assert_eq!(post.footer, "Week of 7 December 2026");
 
     clear_queue(&pool).await.unwrap();
@@ -482,6 +485,28 @@ async fn young_accounts_and_zero_scores_are_skipped(pool: PgPool) {
         (LAST_WEEK, 2, 102, 20),
     ]);
     assert_eq!(grants(&pool, &rule).await.unwrap(), [(ROLE, 101), (ROLE, 102)]);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_server_sets_its_own_account_age(pool: PgPool) {
+    register_apps(&pool).await.unwrap();
+    let rule = save(&pool, &standing_rule()).await.unwrap();
+    let fresh = young(WEDNESDAY, 1);
+    let board = Fake::default();
+    board.set(BoardPeriod::All, None, vec![entry(fresh, 9), entry(100, 8)]);
+
+    for (days, winner) in [(7, 100), (0, fresh.cast_signed()), (30, 100)] {
+        let rules = RewardRules { min_account_days: days, min_member_days: 0 };
+        rules.save(&pool, GUILD).await.unwrap();
+
+        apply(&pool, &rule, &board, WEDNESDAY).await.unwrap();
+
+        assert_eq!(
+            grants(&pool, &rule).await.unwrap(),
+            [(ROLE, winner)],
+            "{days} days"
+        );
+    }
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]

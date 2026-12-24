@@ -14,7 +14,7 @@ pub(super) async fn run(
     ctx.interaction.defer(ctx.http).await?;
 
     let settings = ctx.settings().await?;
-    ctx.require_privileged(&settings)?;
+    ctx.require_control(&settings).await?;
 
     let mode: &str = required_option(&mut options, "mode")?;
     let mode = match mode {

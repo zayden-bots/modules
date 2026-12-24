@@ -15,10 +15,11 @@ dependencies = [
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "url",
+ "zayden-app",
  "zayden-core",
 ]
 
@@ -243,7 +244,7 @@ dependencies = [
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-app",
@@ -295,7 +296,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_urlencoded",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -789,9 +790,11 @@ version = "1.0.0"
 dependencies = [
  "async-trait",
  "jiff 1.1.1",
+ "schema",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
+ "tokio",
  "tracing",
  "zayden-app",
  "zayden-core",
@@ -849,13 +852,28 @@ dependencies = [
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-app",
  "zayden-core",
  "zayden-graphics",
 ]
+
+[[package]]
+name = "cozy-chess"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "27029a361056fc4f85ee27c02c8b3d219be061cb5ee95392541d4d5fc8aaff68"
+dependencies = [
+ "cozy-chess-types",
+]
+
+[[package]]
+name = "cozy-chess-types"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "276b4804775347af35852c80665ad23d62a9ee742a14656e7da6a7b1cee74ee9"
 
 [[package]]
 name = "cpubits"
@@ -1217,7 +1235,7 @@ dependencies = [
  "scrypt",
  "sha2 0.10.9",
  "subtle",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tracing",
 ]
 
@@ -1239,7 +1257,7 @@ dependencies = [
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-app",
@@ -1345,15 +1363,18 @@ version = "1.0.0"
 dependencies = [
  "async-trait",
  "bungie-api",
+ "contracts",
  "futures",
  "google-sheets-api",
  "itertools 0.16.0",
+ "moka",
+ "rand 0.10.5",
  "schema",
  "secrecy",
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-app",
@@ -1400,16 +1421,18 @@ version = "1.0.0"
 dependencies = [
  "async-trait",
  "contracts",
+ "cozy-chess",
  "jiff 1.1.1",
  "jiff-sqlx",
  "moka",
  "reqwest 0.13.5",
  "schema",
+ "secrecy",
  "serde",
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-app",
@@ -1690,6 +1713,7 @@ name = "family"
 version = "1.0.0"
 dependencies = [
  "async-trait",
+ "contracts",
  "futures",
  "jiff 1.1.1",
  "reqwest 0.13.5",
@@ -1698,7 +1722,6 @@ dependencies = [
  "serenity",
  "sqlx",
  "tokio",
- "tracing",
  "zayden-app",
  "zayden-core",
  "zayden-graphics",
@@ -2010,6 +2033,7 @@ dependencies = [
  "rand_distr",
  "regex",
  "schema",
+ "secrecy",
  "serde",
  "serde_json",
  "serenity",
@@ -2140,7 +2164,7 @@ dependencies = [
  "reqwest 0.13.5",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "url",
 ]
 
@@ -2149,6 +2173,7 @@ name = "greetings"
 version = "1.0.0"
 dependencies = [
  "async-trait",
+ "contracts",
  "rand 0.10.5",
  "reqwest 0.13.5",
  "schema",
@@ -2396,7 +2421,7 @@ dependencies = [
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-app",
@@ -2408,6 +2433,7 @@ name = "hosting"
 version = "1.0.0"
 dependencies = [
  "async-trait",
+ "contracts",
  "jiff 1.1.1",
  "jiff-sqlx",
  "rand 0.10.5",
@@ -2415,9 +2441,10 @@ dependencies = [
  "schema",
  "secrecy",
  "serde",
+ "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-app",
@@ -2890,6 +2917,7 @@ dependencies = [
  "jiff-sqlx",
  "moka",
  "quick-xml",
+ "rand 0.10.5",
  "reqwest 0.13.5",
  "schema",
  "secrecy",
@@ -2897,7 +2925,7 @@ dependencies = [
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "url",
@@ -3043,7 +3071,7 @@ dependencies = [
  "jni-sys",
  "log",
  "simd_cesu8",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "windows-link 0.100.0",
 ]
 
@@ -3153,7 +3181,7 @@ dependencies = [
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-app",
@@ -3177,6 +3205,7 @@ version = "1.0.0"
 dependencies = [
  "async-trait",
  "contracts",
+ "jiff 1.1.1",
  "moka",
  "rand 0.10.5",
  "schema",
@@ -3184,7 +3213,7 @@ dependencies = [
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-app",
@@ -3196,6 +3225,7 @@ name = "lfg"
 version = "1.0.0"
 dependencies = [
  "async-trait",
+ "contracts",
  "futures",
  "jiff 1.1.1",
  "jiff-sqlx",
@@ -3489,7 +3519,7 @@ dependencies = [
  "schema",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-core",
@@ -3572,7 +3602,7 @@ dependencies = [
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-app",
@@ -3661,7 +3691,7 @@ dependencies = [
  "metrics",
  "metrics-util",
  "quanta",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
 ]
@@ -3696,7 +3726,7 @@ dependencies = [
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "zayden-app",
  "zayden-core",
@@ -3779,7 +3809,7 @@ dependencies = [
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "zayden-app",
  "zayden-core",
 ]
@@ -3825,11 +3855,13 @@ name = "music"
 version = "1.0.0"
 dependencies = [
  "async-trait",
+ "contracts",
  "dashmap",
  "jiff 1.1.1",
  "rand 0.10.5",
  "reqwest 0.13.5",
  "rspotify",
+ "schema",
  "secrecy",
  "serde",
  "serde_json",
@@ -3837,7 +3869,7 @@ dependencies = [
  "songbird",
  "sqlx",
  "symphonia",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "url",
@@ -4074,7 +4106,7 @@ dependencies = [
  "rayon",
  "serde",
  "serde_bytes",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tls_codec",
  "zeroize",
 ]
@@ -4103,7 +4135,7 @@ dependencies = [
  "openmls_traits",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -4127,7 +4159,7 @@ dependencies = [
  "rand_chacha 0.3.1",
  "serde",
  "sha2 0.10.9",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tls_codec",
 ]
 
@@ -4265,7 +4297,7 @@ dependencies = [
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-app",
@@ -4355,6 +4387,7 @@ dependencies = [
  "ai",
  "async-trait",
  "contracts",
+ "futures",
  "jiff 1.1.1",
  "jiff-sqlx",
  "moka",
@@ -4366,7 +4399,7 @@ dependencies = [
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-app",
@@ -4398,7 +4431,7 @@ dependencies = [
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "url",
@@ -4787,6 +4820,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "profile"
+version = "1.0.0"
+dependencies = [
+ "async-trait",
+ "contracts",
+ "futures",
+ "schema",
+ "secrecy",
+ "serde_json",
+ "serenity",
+ "sqlx",
+ "thiserror 2.0.24",
+ "tokio",
+ "tracing",
+ "zayden-app",
+ "zayden-core",
+ "zayden-graphics",
+]
+
+[[package]]
 name = "punishment"
 version = "1.0.0"
 dependencies = [
@@ -4798,7 +4851,7 @@ dependencies = [
  "schema",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-app",
@@ -4807,9 +4860,9 @@ dependencies = [
 
 [[package]]
 name = "pxfm"
-version = "0.2.2"
+version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f"
+checksum = "ea015e6c901a4b227b5ac92585b059d1720fe90df351638af4557da4823a5aca"
 
 [[package]]
 name = "quanta"
@@ -4849,7 +4902,7 @@ dependencies = [
  "rustc-hash",
  "rustls",
  "socket2",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "web-time",
@@ -4872,7 +4925,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "slab",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tinyvec",
  "tracing",
  "web-time",
@@ -5075,7 +5128,7 @@ dependencies = [
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-app",
@@ -5372,7 +5425,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "url",
 ]
 
@@ -5387,7 +5440,7 @@ dependencies = [
  "maybe-async",
  "reqwest 0.12.28",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -5407,7 +5460,7 @@ dependencies = [
  "serde",
  "serde_json",
  "strum 0.27.2",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -5605,7 +5658,7 @@ checksum = "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078"
 [[package]]
 name = "schema"
 version = "1.0.0"
-source = "git+https://github.com/zayden-bots/schema#03231313a109ee72c43050dbc25765da9ee06183"
+source = "git+https://github.com/zayden-bots/schema#df42681b4978baf00779d45b90cd3bf01dd3915f"
 dependencies = [
  "sqlx",
 ]
@@ -5826,7 +5879,7 @@ dependencies = [
 [[package]]
 name = "serenity"
 version = "0.12.5"
-source = "git+https://github.com/serenity-rs/serenity?branch=next#787d2d45942162c953ee8b95b8a14f54437d76d3"
+source = "git+https://github.com/serenity-rs/serenity?branch=next#aa15eeeeefd51883df155dc74654a3c5caaa61be"
 dependencies = [
  "aformat",
  "arrayvec",
@@ -6176,7 +6229,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "smallvec",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-stream",
  "tracing",
@@ -6218,7 +6271,7 @@ dependencies = [
  "sqlx-postgres",
  "sqlx-sqlite",
  "syn 2.0.119",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "url",
 ]
@@ -6246,7 +6299,7 @@ dependencies = [
  "sha1",
  "sha2 0.11.3",
  "sqlx-core",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tracing",
 ]
 
@@ -6282,7 +6335,7 @@ dependencies = [
  "smallvec",
  "sqlx-core",
  "stringprep",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tracing",
  "whoami",
 ]
@@ -6306,7 +6359,7 @@ dependencies = [
  "percent-encoding",
  "serde",
  "sqlx-core",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tracing",
  "url",
 ]
@@ -6460,7 +6513,9 @@ name = "suggestions"
 version = "1.0.0"
 dependencies = [
  "async-trait",
+ "contracts",
  "futures",
+ "jiff 1.1.1",
  "serenity",
  "sqlx",
  "tracing",
@@ -6642,13 +6697,16 @@ name = "temp-voice"
 version = "1.0.0"
 dependencies = [
  "async-trait",
- "dashmap",
- "futures",
+ "contracts",
+ "jiff 1.1.1",
+ "schema",
+ "secrecy",
  "serde_json",
  "serenity",
  "sqlx",
  "tokio",
  "tracing",
+ "zayden-app",
  "zayden-core",
 ]
 
@@ -6659,7 +6717,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -6717,11 +6775,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.21"
+version = "2.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+checksum = "c21300cb2a837045128c2d4c73955e9e85128ad08d789c1b41c24ee1b116d8d6"
 dependencies = [
- "thiserror-impl 2.0.21",
+ "thiserror-impl 2.0.24",
 ]
 
 [[package]]
@@ -6737,9 +6795,9 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.21"
+version = "2.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+checksum = "a34eeede7ab47a68da2c8682932c532f95f05d48040854615b1abea0beb3f2a1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -6761,6 +6819,7 @@ version = "1.0.0"
 dependencies = [
  "ai",
  "async-trait",
+ "contracts",
  "dashmap",
  "futures",
  "htmd",
@@ -7194,7 +7253,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "sha1",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "url",
 ]
 
@@ -7393,9 +7452,9 @@ checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 
 [[package]]
 name = "uuid"
-version = "1.29.3"
+version = "1.30.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
+checksum = "22fba122fa19a06b197404c06a270ca3f71336b6be37e3caacbb1f8060bd844b"
 dependencies = [
  "getrandom 0.4.4",
  "js-sys",
@@ -7421,10 +7480,11 @@ dependencies = [
  "async-trait",
  "contracts",
  "schema",
+ "secrecy",
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-app",
@@ -7568,7 +7628,7 @@ dependencies = [
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-app",
@@ -7994,7 +8054,7 @@ dependencies = [
  "serenity",
  "sha1",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "url",
@@ -8005,7 +8065,7 @@ dependencies = [
 [[package]]
 name = "zayden-app"
 version = "1.0.0"
-source = "git+https://github.com/zayden-bots/platform#0f2874804847fcad42a78f1cd5766dcc1fcd4b08"
+source = "git+https://github.com/zayden-bots/platform#635f4ca9b6cba3c37d5c0d4183c71444d9873d2d"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -8020,7 +8080,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "toml",
  "tracing",
@@ -8029,7 +8089,7 @@ dependencies = [
 [[package]]
 name = "zayden-core"
 version = "1.0.0"
-source = "git+https://github.com/zayden-bots/platform#0f2874804847fcad42a78f1cd5766dcc1fcd4b08"
+source = "git+https://github.com/zayden-bots/platform#635f4ca9b6cba3c37d5c0d4183c71444d9873d2d"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -8044,7 +8104,7 @@ dependencies = [
  "serde_json",
  "serenity",
  "sqlx",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zayden-app",
@@ -8053,9 +8113,10 @@ dependencies = [
 [[package]]
 name = "zayden-graphics"
 version = "1.0.0"
-source = "git+https://github.com/zayden-bots/platform#0f2874804847fcad42a78f1cd5766dcc1fcd4b08"
+source = "git+https://github.com/zayden-bots/platform#635f4ca9b6cba3c37d5c0d4183c71444d9873d2d"
 dependencies = [
  "png",
+ "reqwest 0.13.5",
  "resvg",
  "tokio",
  "tracing",
@@ -8169,15 +8230,15 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zune-core"
-version = "0.5.5"
+version = "0.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3514e5fd6f1c692bc739bae3db0800e91556c305919b06c4d757f69be1da4453"
+checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
 
 [[package]]
 name = "zune-jpeg"
-version = "0.5.17"
+version = "0.5.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6eb1cee40a2340f6da285a47e41ff72a40a3a62b23ded56a1612683014489165"
+checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
 dependencies = [
  "zune-core",
 ]

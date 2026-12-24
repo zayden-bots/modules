@@ -27,90 +27,91 @@ use components::{
     VoiceTrust,
     VoiceTrustMenu,
 };
-use serenity::all::{FullEvent, GuildCreateGuild};
+use contracts::Rooms;
+use serenity::all::VoiceState;
+use tracing::error;
+use zayden_app::presence::VoiceMove;
 use zayden_core::error::HandlerError;
-use zayden_core::{EventCtx, EventKind, Module, OverlapError, RegistryBuilder};
+use zayden_core::{
+    CapabilityBuilder,
+    EventCtx,
+    EventKind,
+    Module,
+    OverlapError,
+    RegistryBuilder,
+};
 
-use crate::VoiceStateCache;
 use crate::events::voice_state_update::{channel_creator, channel_deleter};
+use crate::{MODULE, OwnedRooms};
 
-pub struct TempVoiceModule {
-    voice_states: Arc<VoiceStateCache>,
-}
+#[derive(Default)]
+pub struct TempVoiceModule;
 
 impl TempVoiceModule {
     #[must_use]
-    pub fn new() -> Self {
-        Self { voice_states: Arc::new(VoiceStateCache::new()) }
-    }
-}
-
-impl Default for TempVoiceModule {
-    fn default() -> Self {
-        Self::new()
+    pub const fn new() -> Self {
+        Self
     }
 }
 
 #[async_trait]
 impl Module for TempVoiceModule {
     fn id(&self) -> &'static str {
-        "temp_voice"
+        MODULE
     }
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
-        let vs = &self.voice_states;
-
-        b.add_command(Voice { voice_states: Arc::clone(vs) })
-            .add_component(VoiceClaim { voice_states: Arc::clone(vs) })?
-            .add_component(VoiceDelete { voice_states: Arc::clone(vs) })?
-            .add_component(VoiceRename { voice_states: Arc::clone(vs) })?
-            .add_component(VoiceLimit { voice_states: Arc::clone(vs) })?
-            .add_component(VoiceBitrate { voice_states: Arc::clone(vs) })?
-            .add_component(VoicePassword { voice_states: Arc::clone(vs) })?
-            .add_component(VoicePrivacy { voice_states: Arc::clone(vs) })?
-            .add_component(VoiceRegion { voice_states: Arc::clone(vs) })?
-            .add_component(VoiceTransfer { voice_states: Arc::clone(vs) })?
-            .add_component(VoiceTrust { voice_states: Arc::clone(vs) })?
-            .add_component(VoiceKick { voice_states: Arc::clone(vs) })?
-            .add_component(VoicePrivacyMenu { voice_states: Arc::clone(vs) })?
-            .add_component(VoiceRegionMenu { voice_states: Arc::clone(vs) })?
-            .add_component(VoiceTransferMenu { voice_states: Arc::clone(vs) })?
-            .add_component(VoiceTrustMenu { voice_states: Arc::clone(vs) })?
-            .add_component(VoiceKickMenu { voice_states: Arc::clone(vs) })?
-            .add_modal(VoiceRenameModal { voice_states: Arc::clone(vs) })?
-            .add_modal(VoiceLimitModal { voice_states: Arc::clone(vs) })?
-            .add_modal(VoiceBitrateModal { voice_states: Arc::clone(vs) })?
-            .add_modal(VoicePasswordModal { voice_states: Arc::clone(vs) })?;
+        b.add_command(Voice)
+            .add_component(VoiceClaim)?
+            .add_component(VoiceDelete)?
+            .add_component(VoiceRename)?
+            .add_component(VoiceLimit)?
+            .add_component(VoiceBitrate)?
+            .add_component(VoicePassword)?
+            .add_component(VoicePrivacy)?
+            .add_component(VoiceRegion)?
+            .add_component(VoiceTransfer)?
+            .add_component(VoiceTrust)?
+            .add_component(VoiceKick)?
+            .add_component(VoicePrivacyMenu)?
+            .add_component(VoiceRegionMenu)?
+            .add_component(VoiceTransferMenu)?
+            .add_component(VoiceTrustMenu)?
+            .add_component(VoiceKickMenu)?
+            .add_modal(VoiceRenameModal)?
+            .add_modal(VoiceLimitModal)?
+            .add_modal(VoiceBitrateModal)?
+            .add_modal(VoicePasswordModal)?;
 
         Ok(())
     }
 
-    fn events(&self) -> &'static [EventKind] {
-        &[EventKind::VoiceStateUpdate, EventKind::GuildCreate]
+    fn provide(&self, caps: &mut CapabilityBuilder) {
+        caps.offer::<dyn Rooms>(MODULE, Arc::new(OwnedRooms));
     }
 
-    async fn on_event(
+    fn events(&self) -> &'static [EventKind] {
+        &[EventKind::VoiceStateUpdate]
+    }
+
+    async fn on_voice(
         &self,
         cx: &EventCtx<'_>,
-        ev: &FullEvent,
+        moved: &VoiceMove,
+        state: &VoiceState,
     ) -> Result<(), HandlerError> {
-        if let FullEvent::GuildCreate { guild, .. } = ev {
-            if let GuildCreateGuild::Available(guild) = guild {
-                self.voice_states.guild_create(guild);
-            }
-            return Ok(());
+        let http = &cx.ctx.http;
+
+        // Both run to the end: a failed creation must not cancel a deletion.
+        let (created, deleted) = tokio::join!(
+            channel_creator(http, &cx.app, &cx.caps, cx.me.slot, moved, state),
+            channel_deleter(http, &cx.app.db, &cx.app.presence, moved),
+        );
+
+        if let Err(e) = created {
+            error!(module = MODULE, error = ?e, "failed to create a temp voice channel");
         }
-
-        let FullEvent::VoiceStateUpdate { new, .. } = ev else {
-            return Ok(());
-        };
-
-        let old = self.voice_states.update(new)?;
-
-        futures::try_join!(
-            channel_creator(&cx.ctx.http, &cx.app.db, new),
-            channel_deleter(cx.ctx, &cx.app.db, &self.voice_states, old.as_ref()),
-        )?;
+        deleted?;
 
         Ok(())
     }

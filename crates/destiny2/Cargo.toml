@@ -13,9 +13,12 @@ workspace = true
 [dependencies]
 async-trait = { workspace = true }
 bungie-api = { workspace = true }
+contracts = { workspace = true }
 futures = { workspace = true }
 google-sheets-api = { workspace = true }
 itertools = { workspace = true }
+moka = { workspace = true, features = ["future"] }
+rand = { workspace = true, features = ["thread_rng"] }
 secrecy = { workspace = true }
 serenity = { workspace = true }
 sqlx = { workspace = true }

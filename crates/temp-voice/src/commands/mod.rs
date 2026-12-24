@@ -49,9 +49,11 @@ use transfer::transfer;
 use trust::trust;
 use unblock::unblock;
 use untrust::untrust;
-use zayden_core::{optional_option, parse_options, parse_subcommand};
+use zayden_app::parents::ensure_user;
+use zayden_app::presence::Presence;
+use zayden_core::{as_i64, optional_option, parse_options, parse_subcommand};
 
-use crate::{Result, TempVoiceError, VoiceChannelRow, VoiceStateCache};
+use crate::{Result, TempVoiceError, VoiceChannelRow};
 
 #[must_use]
 pub fn has_manage_channels(permissions: Option<Permissions>) -> bool {
@@ -65,7 +67,7 @@ impl VoiceCommand {
         ctx: &Context,
         interaction: &CommandInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
         let guild_id = interaction.guild_id.ok_or(TempVoiceError::MissingGuildId)?;
 
@@ -75,7 +77,8 @@ impl VoiceCommand {
 
         match sub_name {
             "create" => {
-                create(&ctx.http, interaction, pool, guild_id, options).await?;
+                create(&ctx.http, interaction, pool, presence, guild_id, options)
+                    .await?;
 
                 return Ok(());
             },
@@ -109,8 +112,9 @@ impl VoiceCommand {
                     return Err(TempVoiceError::IneligibleChannel);
                 }
 
-                let row =
-                    VoiceChannelRow::new_persistent(channel_id, interaction.user.id);
+                let user = &interaction.user;
+                ensure_user(pool, as_i64(user.id.get()), &user.name).await?;
+                let row = VoiceChannelRow::new_persistent(channel_id, user.id);
 
                 row.clone().save(pool).await?;
 
@@ -121,7 +125,8 @@ impl VoiceCommand {
 
         match sub_name {
             "claim" => {
-                claim(ctx, interaction, pool, voice_states, channel_id, row).await?;
+                claim(ctx, interaction, pool, presence, guild_id, channel_id, row)
+                    .await?;
             },
             "join" => {
                 join(&ctx.http, interaction, options, guild_id, channel_id, &row)
@@ -140,7 +145,7 @@ impl VoiceCommand {
                 privacy(
                     ctx,
                     interaction,
-                    voice_states,
+                    presence,
                     options,
                     guild_id,
                     channel_id,
@@ -157,7 +162,8 @@ impl VoiceCommand {
                     .await?;
             },
             "invite" => {
-                invite(&ctx.http, interaction, options, channel_id, row).await?;
+                invite(&ctx.http, interaction, pool, options, channel_id, &row)
+                    .await?;
             },
             "kick" => {
                 kick(&ctx.http, interaction, options, guild_id, &row).await?;

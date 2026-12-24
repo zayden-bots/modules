@@ -17,20 +17,11 @@ use sqlx::PgPool;
 use sqlx::prelude::FromRow;
 use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
-use zayden_core::{FormatNum, RuntimeState, as_i64};
+use zayden_core::{Capabilities, FormatNum, RuntimeState, as_i64};
 
-use crate::events::{Dispatch, SendEvent};
-use crate::transfer::{fire_goals, reserve};
-use crate::{
-    Coins,
-    GamblingError,
-    Gems,
-    MaxBet,
-    Prestige,
-    Result,
-    START_AMOUNT,
-    tomorrow,
-};
+use crate::events::{Dispatch, Event, SendEvent};
+use crate::transfer::reserve;
+use crate::{Coins, GamblingError, Gems, Prestige, Result, START_AMOUNT, tomorrow};
 
 const GIFT_AMOUNT: i64 = START_AMOUNT * 5 / 2;
 
@@ -52,12 +43,9 @@ impl GiftManager {
                 g.gems,
                 g.gift as "gift: jiff_sqlx::Timestamp",
 
-                COALESCE(l.level, 0) AS "level!",
-                
                 m.prestige
 
                 FROM gambling g
-                LEFT JOIN global_levels l ON l.slot = g.slot AND l.user_id = g.user_id
                 LEFT JOIN gambling_mine m on m.slot = g.slot AND m.user_id = g.user_id
                 WHERE g.slot = $1 AND g.user_id = $2;"#,
             slot.as_str(),
@@ -117,7 +105,6 @@ pub struct SenderRow {
     pub coins: i64,
     pub gems: i64,
     pub gift: Timestamp,
-    pub level: Option<i32>,
     pub prestige: Option<i64>,
 }
 
@@ -129,7 +116,6 @@ impl SenderRow {
             coins: 0,
             gems: 0,
             gift: jiff::Timestamp::default().to_sqlx(),
-            level: Some(0),
             prestige: Some(0),
         }
     }
@@ -158,12 +144,6 @@ impl Gems for SenderRow {
 impl Prestige for SenderRow {
     fn prestige(&self) -> i64 {
         self.prestige.unwrap_or_default()
-    }
-}
-
-impl MaxBet for SenderRow {
-    fn level(&self) -> i32 {
-        self.level.unwrap_or_default()
     }
 }
 
@@ -197,6 +177,7 @@ impl Commands {
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
         slot: Slot,
+        caps: &Capabilities,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -214,7 +195,7 @@ impl Commands {
             return Err(GamblingError::NotInServer);
         }
 
-        let mut user_row = GiftManager::sender(pool, slot, interaction.user.id)
+        let user_row = GiftManager::sender(pool, slot, interaction.user.id)
             .await?
             .unwrap_or_else(|| SenderRow::new(interaction.user.id));
 
@@ -240,13 +221,12 @@ impl Commands {
             data.emojis()
         };
 
-        fire_goals(
-            &Dispatch::new(&ctx.http, pool, slot, &emojis),
-            interaction.channel_id,
-            &mut user_row,
-            SendEvent::new(amount, interaction.user.id),
-        )
-        .await;
+        Dispatch::new(&ctx.http, pool, slot, &emojis, caps, interaction.guild_id)
+            .fire_or_log(
+                interaction.channel_id,
+                &Event::Send(SendEvent::new(amount, interaction.user.id)),
+            )
+            .await;
 
         let embed = CreateEmbed::new()
             .description(format!(

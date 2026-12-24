@@ -13,7 +13,7 @@ use serenity::all::{
 use sqlx::PgPool;
 use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
-use zayden_core::{RuntimeState, parse_options};
+use zayden_core::{Capabilities, RuntimeState, parse_options};
 
 use super::Commands;
 use crate::events::{Dispatch, Event, GameEvent};
@@ -31,6 +31,7 @@ impl Commands {
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
         slot: Slot,
+        caps: &Capabilities,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -48,15 +49,19 @@ impl Commands {
             return Err(GamblingError::InvalidAmount);
         };
 
-        let mut row = GameRow::get(pool, slot, interaction.user.id)
+        let row = GameRow::get(pool, slot, interaction.user.id)
             .await?
             .unwrap_or_else(|| GameRow::new(interaction.user.id));
 
-        let before = row.clone();
-
-        EffectsManager::bet_limit(pool, slot, interaction.user.id, bet, row.coins())
-            .await?;
-        row.bet(bet);
+        EffectsManager::bet_limit(
+            pool,
+            caps,
+            slot,
+            interaction.user.id,
+            bet,
+            row.coins(),
+        )
+        .await?;
 
         let heads = rand::random_bool(0.5);
         let winner = matches!(prediction, CoinSide::Heads) == heads;
@@ -74,19 +79,13 @@ impl Commands {
             data.emojis()
         };
 
-        Dispatch::new(&ctx.http, pool, slot, &emojis)
-            .fire(
-                interaction.channel_id,
-                &mut row,
-                Event::Game(GameEvent::new(
-                    "coinflip",
-                    interaction.user.id,
-                    bet,
-                    payout,
-                    winner,
-                )),
-            )
-            .await?;
+        let event = Event::Game(GameEvent::new(
+            "coinflip",
+            interaction.user.id,
+            bet,
+            payout,
+            winner,
+        ));
 
         let payout_result = EffectsManager::payout(
             pool,
@@ -100,14 +99,16 @@ impl Commands {
         .await;
         payout = payout_result.payout;
 
-        row.add_coins(payout);
-
-        let delta = GameDelta::between(&before, &row);
-
-        let coins = GameRow::commit(pool, slot, interaction.user.id, &delta)
-            .await?
-            .ok_or(GamblingError::TransactionConflict)?
-            .coins;
+        let coins = Dispatch::new(
+            &ctx.http,
+            pool,
+            slot,
+            &emojis,
+            caps,
+            interaction.guild_id,
+        )
+        .settle(interaction.channel_id, &GameDelta::coins(payout - bet), &event)
+        .await?;
 
         let (coin, title) = if edge {
             (prediction, "Coin Flip - EDGE ROLL!")

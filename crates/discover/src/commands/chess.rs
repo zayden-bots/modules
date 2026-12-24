@@ -8,8 +8,9 @@ use serenity::all::{
 };
 use zayden_core::{ComponentCtx, InvocationCtx, guild_command};
 
+use crate::attempts::Solver;
 use crate::chess::{self, PNG_NAME};
-use crate::error::Result;
+use crate::error::{DiscoverError, Result};
 use crate::state::DiscoverState;
 
 pub(super) fn definition() -> CreateCommand<'static> {
@@ -48,7 +49,21 @@ pub(super) async fn show_solution(
 ) -> Result<()> {
     let content = match state.puzzle_by_id(&cx.app.http, id, Timestamp::now()).await
     {
-        Ok(Some(puzzle)) => chess::solution_text(&puzzle),
+        Ok(Some(puzzle)) => {
+            let solver = Solver {
+                guild: cx.interaction.guild_id.ok_or(DiscoverError::GuildOnly)?,
+                slot: cx.me.slot,
+                user: cx.interaction.user.id,
+                puzzle: &puzzle.id,
+            };
+            let spoiled = solver.mark_seen(&cx.app.db).await?;
+            let mut content = chess::solution_text(&puzzle);
+            if spoiled {
+                content.push('\n');
+                content.push_str(chess::SPOILED);
+            }
+            content
+        },
         Ok(None) => rotated(id),
         Err(error) => {
             tracing::warn!(?error, puzzle_id = id, "chess solution lookup failed");

@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use serenity::all::{GuildId, UserId};
 use sqlx::PgConnection;
 use zayden_app::applications::Slot;
+use zayden_core::{Capabilities, Scope};
 
 use crate::ContractError;
 
@@ -47,4 +48,36 @@ pub trait LevelUpListener: Send + Sync {
         conn: &mut PgConnection,
         ev: &LevelUp,
     ) -> Result<(), ContractError>;
+}
+
+#[async_trait]
+pub trait LevelReader: Send + Sync {
+    async fn global_level(
+        &self,
+        conn: &mut PgConnection,
+        slot: Slot,
+        user: UserId,
+    ) -> Result<i32, ContractError>;
+
+    async fn guild_level(
+        &self,
+        conn: &mut PgConnection,
+        slot: Slot,
+        guild: GuildId,
+        user: UserId,
+    ) -> Result<i32, ContractError>;
+}
+
+/// The level over all servers, whether or not this one has levels on. 0 in a bot
+/// without levels.
+pub async fn global_level(
+    conn: &mut PgConnection,
+    caps: &Capabilities,
+    slot: Slot,
+    user: UserId,
+) -> Result<i32, ContractError> {
+    match caps.get::<dyn LevelReader>(Scope::new(None, slot)).await {
+        Some(levels) => levels.global_level(conn, slot, user).await,
+        None => Ok(0),
+    }
 }

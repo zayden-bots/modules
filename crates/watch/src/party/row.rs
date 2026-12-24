@@ -144,6 +144,33 @@ impl PartyRow {
             .await
     }
 
+    /// Host and guest ids of the parties running in a channel, one row per guest.
+    pub async fn running_in(
+        pool: &PgPool,
+        guild_id: GuildId,
+        channel_id: GenericChannelId,
+    ) -> sqlx::Result<Vec<(i64, Option<i64>)>> {
+        // Nothing sets `state` to running, so the times decide.
+        let rows = sqlx::query!(
+            r#"
+            SELECT p.host_id, g.user_id AS "guest_id?"
+            FROM jellyfin_parties AS p
+            LEFT JOIN jellyfin_party_guests AS g
+                ON g.party_id = p.id AND g.deleted_at IS NULL
+            WHERE p.guild_id = $1 AND p.channel_id = $2
+              AND p.state <> 'cancelled' AND p.cleaned_at IS NULL
+              AND p.starts_at <= now() AND p.ends_at > now()
+            ORDER BY p.starts_at, p.id, g.joined_at, g.user_id
+            "#,
+            as_i64(guild_id.get()),
+            as_i64(channel_id.get())
+        )
+        .fetch_all(pool)
+        .await?;
+
+        Ok(rows.into_iter().map(|row| (row.host_id, row.guest_id)).collect())
+    }
+
     pub async fn upcoming(
         pool: &PgPool,
         guild_id: GuildId,

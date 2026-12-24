@@ -1,10 +1,8 @@
 pub mod binge;
 pub mod justwatch;
 pub mod party;
-pub mod privacy;
 pub mod recommend;
 pub mod streak;
-pub mod trivia;
 pub mod warnings;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -73,17 +71,6 @@ impl Watch {
                     ),
                 ),
             )
-            .add_option(
-                sub("privacy", "Choose whether others can see your watch streak")
-                    .add_sub_option(
-                        CreateCommandOption::new(
-                            CommandOptionType::Boolean,
-                            "visible",
-                            "True to let others run /watch streak on you",
-                        )
-                        .required(true),
-                    ),
-            )
             .add_option(recommend_group())
             .add_option(party_group())
     }
@@ -105,22 +92,19 @@ impl Watch {
 
         let options = parse_options(sub_options);
 
-        // Split in two rather than one wide match: the combined future of every
-        // handler inlined into a single `async fn` is large enough that the
-        // compiler stops being able to prove its higher-ranked lifetime bound at
-        // the `async_trait` call site (rust-lang/rust#100013).
-        if is_library_subcommand(name) {
-            library(cx, runtime, name, options).await?;
+        // Kept out of this function rather than matched in one wide block: the
+        // combined future of every handler inlined into a single `async fn` is
+        // large enough that the compiler stops being able to prove its
+        // higher-ranked lifetime bound at the `async_trait` call site
+        // (rust-lang/rust#100013).
+        if name == "streak" {
+            streak::run(cx, options).await?;
         } else {
-            history(cx, name, options).await?;
+            library(cx, runtime, name, options).await?;
         }
 
         Ok(Scheduled::Nothing)
     }
-}
-
-fn is_library_subcommand(name: &str) -> bool {
-    matches!(name, "justwatch" | "binge" | "warnings")
 }
 
 async fn library(
@@ -133,18 +117,6 @@ async fn library(
         "justwatch" => justwatch::run(cx, runtime, options).await,
         "binge" => binge::run(cx, runtime, options).await,
         "warnings" => warnings::run(cx, runtime, options).await,
-        _ => Err(WatchError::UnknownSubcommand(name.to_string())),
-    }
-}
-
-async fn history(
-    cx: &InvocationCtx<'_>,
-    name: &str,
-    options: HashMap<&str, ResolvedValue<'_>>,
-) -> Result<()> {
-    match name {
-        "streak" => streak::run(cx, options).await,
-        "privacy" => privacy::run(cx, options).await,
         _ => Err(WatchError::UnknownSubcommand(name.to_string())),
     }
 }

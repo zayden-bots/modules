@@ -54,6 +54,7 @@ impl CommandFragment for HigherLower {
             options,
             &cx.app.db,
             cx.me.slot,
+            &cx.caps,
         )
         .await?;
         Ok(())
@@ -87,6 +88,7 @@ impl ModuleComponent for HigherLower {
             cx.interaction,
             &cx.app.db,
             cx.me.slot,
+            &cx.caps,
         )
         .await?;
         Ok(())

@@ -23,6 +23,7 @@ use zayden_app::entitlement::Tier;
 
 use crate::pricing::{self, Plan};
 
+pub const ORDER_PREFIX: &str = "hosting_order:";
 pub const MODAL_PREFIX: &str = "hosting_spec:";
 pub const CONFIRM_PREFIX: &str = "hosting_confirm:";
 pub const CANCEL_PREFIX: &str = "hosting_cancel:";

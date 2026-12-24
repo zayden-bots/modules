@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -7,6 +8,8 @@ use songbird::tracks::TrackHandle;
 use songbird::{Call, Event, Songbird, TrackEvent};
 use tokio::sync::Mutex;
 use zayden_app::entitlement::EntitlementService;
+use zayden_app::presence::Presence;
+use zayden_core::{as_i64, as_u64};
 
 use crate::error::{MusicError, Result};
 use crate::events::{InactivityCheck, TrackEndNotifier, TrackErrorNotifier};
@@ -29,7 +32,63 @@ where
         .map_err(|e| MusicError::Songbird(e.to_string()))
 }
 
+#[must_use]
+pub fn channel_of(
+    presence: &Presence,
+    guild_id: GuildId,
+    user_id: UserId,
+) -> Option<ChannelId> {
+    presence
+        .channel_of(as_i64(guild_id.get()), as_i64(user_id.get()))
+        .map(|id| ChannelId::new(as_u64(id)))
+}
+
+#[must_use]
+pub fn humans(
+    presence: &Presence,
+    guild_id: GuildId,
+    channel_id: ChannelId,
+) -> HashSet<UserId> {
+    presence
+        .humans(as_i64(guild_id.get()), as_i64(channel_id.get()))
+        .into_iter()
+        .map(|id| UserId::new(as_u64(id)))
+        .collect()
+}
+
 pub async fn end_session(
+    songbird: &Arc<Songbird>,
+    music: &MusicManager,
+    guild_id: GuildId,
+) -> Result<()> {
+    let session = music.lock_session(guild_id).await;
+    let ended = close_session(songbird, music, guild_id).await;
+    drop(session);
+    ended
+}
+
+/// Ends the session of a bot that was disconnected, unless it joined again since.
+/// Songbird sees a voice change before any module, so its call is up to date.
+pub async fn end_lost_session(
+    songbird: &Arc<Songbird>,
+    music: &MusicManager,
+    guild_id: GuildId,
+) -> Result<()> {
+    let session = music.lock_session(guild_id).await;
+
+    let ended = match get_call(songbird, guild_id) {
+        Some(call) if call.lock().await.current_channel().is_some() => Ok(()),
+        Some(_) => close_session(songbird, music, guild_id).await,
+        None => {
+            let _ = music.remove(guild_id);
+            Ok(())
+        },
+    };
+    drop(session);
+    ended
+}
+
+async fn close_session(
     songbird: &Arc<Songbird>,
     music: &MusicManager,
     guild_id: GuildId,
@@ -64,6 +123,7 @@ pub struct SessionRequest {
     pub stay_connected: bool,
     pub announce: AnnounceConfig,
     pub entitlements: Arc<EntitlementService>,
+    pub presence: Arc<Presence>,
     pub http: Arc<Http>,
 }
 
@@ -72,10 +132,11 @@ pub async fn ensure_session(
     music: &Arc<MusicManager>,
     request: SessionRequest,
 ) -> Result<(ChannelId, Arc<Mutex<Call>>)> {
-    let channel_id = music
-        .occupancy()
-        .channel_of(request.guild_id, request.user_id)
-        .ok_or(MusicError::UserNotInVoice)?;
+    let session = music.lock_session(request.guild_id).await;
+
+    let channel_id =
+        channel_of(&request.presence, request.guild_id, request.user_id)
+            .ok_or(MusicError::UserNotInVoice)?;
 
     let call = join(songbird, request.guild_id, channel_id).await?;
     let player = music.get_or_create_player(
@@ -86,7 +147,9 @@ pub async fn ensure_session(
 
     let mut guard = player.lock().await;
     guard.set_announce(request.announce);
-    guard.volume = request.default_volume;
+    if !guard.own_volume {
+        guard.volume = request.default_volume;
+    }
 
     if !guard.periodic_registered {
         let mut call_guard = call.lock().await;
@@ -94,11 +157,11 @@ pub async fn ensure_session(
             Event::Periodic(Duration::from_secs(30), None),
             InactivityCheck {
                 guild_id: request.guild_id,
-                channel_id,
                 bot_id: request.bot_id,
                 user_id: request.user_id,
                 music: Arc::clone(music),
                 songbird: Arc::clone(songbird),
+                presence: Arc::clone(&request.presence),
                 entitlements: Arc::clone(&request.entitlements),
                 http: Arc::clone(&request.http),
                 auto_disconnect_secs: request.auto_disconnect_secs,
@@ -109,6 +172,7 @@ pub async fn ensure_session(
         guard.periodic_registered = true;
     }
     drop(guard);
+    drop(session);
 
     Ok((channel_id, call))
 }
@@ -129,13 +193,15 @@ pub async fn start_playback(
 ) -> Result<()> {
     let Playback { songbird, music, resolver, .. } = playback;
 
+    let player = music.get(guild_id).ok_or(MusicError::NotConnected)?;
     let call = get_call(songbird, guild_id).ok_or(MusicError::NotConnected)?;
     let input = resolver.stream(&track).await?;
 
-    let volume = match music.get(guild_id) {
-        Some(player) => player.lock().await.volume,
-        None => 100,
-    };
+    // Resolving takes seconds, in which the session may have ended.
+    if !music.is_current(guild_id, &player) {
+        return Err(MusicError::NotConnected);
+    }
+    let volume = player.lock().await.volume;
 
     let handle = {
         let mut call_guard = call.lock().await;
@@ -162,13 +228,12 @@ pub async fn start_playback(
         })
         .map_err(|e| MusicError::Songbird(e.to_string()))?;
 
-    if let Some(player) = music.get(guild_id) {
-        let mut guard = player.lock().await;
-        if guard.generation == generation {
-            guard.current =
-                Some(NowPlaying { track, handle, started_at: Instant::now() });
-        }
+    let mut guard = player.lock().await;
+    if guard.generation == generation {
+        guard.current =
+            Some(NowPlaying { track, handle, started_at: Instant::now() });
     }
+    drop(guard);
 
     Ok(())
 }

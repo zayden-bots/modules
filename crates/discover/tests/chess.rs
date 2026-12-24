@@ -38,6 +38,7 @@ fn rejects_bad_variants() {
     assert!(variant(|p| p["rating"] = Value::from(0)).is_err());
     assert!(variant(|p| p["solution"] = Value::Array(Vec::new())).is_err());
     assert!(variant(|p| p["solution"][1] = Value::from("zz99")).is_err());
+    assert!(variant(|p| p["solution"][2] = Value::from("f3a8")).is_err());
 }
 
 #[test]
@@ -80,4 +81,56 @@ fn custom_id_round_trip() {
     let long = format!("discover:sol:{}", "a".repeat(17));
     assert_eq!(custom_id::parse_solution(&long), None);
     assert_eq!(custom_id::parse_solution("other:sol:abc"), None);
+}
+
+#[test]
+fn solve_id_round_trip() {
+    let id = custom_id::solve("HEZam");
+    assert_eq!(id, "discover:solve:HEZam");
+    assert_eq!(custom_id::parse_solve(&id), Some("HEZam"));
+    assert_eq!(custom_id::parse_solution(&id), None);
+    assert_eq!(custom_id::parse_solve("discover:sol:HEZam"), None);
+    assert_eq!(custom_id::parse_solve("discover:solve:a/b"), None);
+}
+
+#[test]
+fn nothing_public_holds_the_solution() {
+    let puzzle = chess::parse_daily(FIXTURE).unwrap();
+    let shown = [
+        serde_json::to_string(&chess::embed(&puzzle)).unwrap(),
+        serde_json::to_string(&chess::components(&puzzle)).unwrap(),
+        serde_json::to_string(&chess::solve_form(&puzzle.id, false)).unwrap(),
+        format!("{puzzle:?}"),
+    ];
+    for text in shown {
+        for mv in &puzzle.solution {
+            assert!(!text.contains(&mv.to_string()), "{mv} in {text}");
+        }
+        for san in ["Bxc6", "Qxf7", "Rd1"] {
+            assert!(!text.contains(san), "{san} in {text}");
+        }
+    }
+}
+
+#[test]
+fn the_buttons_carry_only_the_puzzle_id() {
+    let puzzle = chess::parse_daily(FIXTURE).unwrap();
+    let json = serde_json::to_value(chess::components(&puzzle)).unwrap();
+    let ids: Vec<&str> = json[0]["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|button| button["custom_id"].as_str())
+        .collect();
+    assert_eq!(ids, ["discover:solve:HEZam", "discover:sol:HEZam"]);
+}
+
+#[test]
+fn the_form_is_the_same_for_every_puzzle() {
+    let form = |id: &str| {
+        serde_json::to_string(&chess::solve_form(id, false)).unwrap().replace(id, "")
+    };
+    assert_eq!(form("HEZam"), form("abc12"));
+    let spoiled = serde_json::to_string(&chess::solve_form("HEZam", true)).unwrap();
+    assert!(spoiled.contains(chess::SPOILED));
 }

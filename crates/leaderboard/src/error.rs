@@ -29,6 +29,8 @@ pub enum LeaderboardError {
     NotRanked,
     #[error("{0} isn't on this board yet.")]
     MemberNotRanked(String),
+    #[error("They keep their place on leaderboards private.")]
+    Hidden,
 }
 
 impl Respond for LeaderboardError {
@@ -40,7 +42,8 @@ impl Respond for LeaderboardError {
             | Self::Unsupported { .. }
             | Self::NoMembers(_)
             | Self::NotRanked
-            | Self::MemberNotRanked(_) => Some(Cow::Owned(self.to_string())),
+            | Self::MemberNotRanked(_)
+            | Self::Hidden => Some(Cow::Owned(self.to_string())),
             Self::Contract(_)
             | Self::Db(_)
             | Self::Payload(_)

@@ -8,13 +8,14 @@ use serenity::all::{
     GuildId,
     ResolvedValue,
 };
+use zayden_app::presence::Presence;
 
-use crate::{TempVoiceError, VoiceChannelRow, VoiceStateCache, actions};
+use crate::{TempVoiceError, VoiceChannelRow, actions};
 
 pub(super) async fn privacy(
     ctx: &Context,
     interaction: &CommandInteraction,
-    voice_states: &VoiceStateCache,
+    presence: &Presence,
     mut options: HashMap<&str, ResolvedValue<'_>>,
     guild_id: GuildId,
     channel_id: ChannelId,
@@ -30,7 +31,7 @@ pub(super) async fn privacy(
     let msg = actions::privacy(
         &ctx.http,
         guild_id,
-        voice_states,
+        presence,
         channel_id,
         &row,
         interaction.user.id,

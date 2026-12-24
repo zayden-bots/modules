@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "ALTER TABLE gambling_goals ADD CONSTRAINT broken CHECK (progress < 7)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "ee3b0b604e490368d042003927d439e9e7cb2fa5515c940e46cd7865c545f02a"
+}

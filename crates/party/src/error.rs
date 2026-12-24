@@ -35,6 +35,12 @@ pub enum RoundError {
     InvalidChoice,
     #[error("You wrote this question, so you can't answer it.")]
     HostCannotAnswer,
+    #[error("That question source isn't available here.")]
+    SourceUnavailable,
+    #[error("That question source has nothing new to ask right now.")]
+    SourceEmpty,
+    #[error("That question source isn't working right now. Try again in a bit.")]
+    SourceFailed,
 }
 
 #[derive(Debug, thiserror::Error)]

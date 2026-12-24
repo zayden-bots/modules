@@ -11,10 +11,11 @@ use serenity::all::{
     ModalInteraction,
 };
 use sqlx::PgPool;
+use zayden_app::presence::Presence;
 use zayden_core::parse_modal_components;
 
 use super::{BITRATE, Components, LIMIT, PASSWORD, RENAME, resolve_target_channel};
-use crate::{Result, TempVoiceError, VoiceStateCache, actions};
+use crate::{Result, TempVoiceError, actions};
 
 struct ModalSpec {
     custom_id: &'static str,
@@ -28,12 +29,13 @@ async fn open_modal(
     http: &Http,
     interaction: &ComponentInteraction,
     pool: &PgPool,
-    voice_states: &VoiceStateCache,
+    presence: &Presence,
     spec: ModalSpec,
 ) -> Result<()> {
     resolve_target_channel(
         pool,
-        voice_states,
+        presence,
+        interaction.guild_id,
         interaction.channel_id,
         interaction.user.id,
     )
@@ -63,9 +65,9 @@ impl Components {
         http: &Http,
         interaction: &ComponentInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
-        open_modal(http, interaction, pool, voice_states, ModalSpec {
+        open_modal(http, interaction, pool, presence, ModalSpec {
             custom_id: RENAME,
             title: "Rename Channel",
             label: "New name",
@@ -79,7 +81,7 @@ impl Components {
         http: &Http,
         interaction: &ModalInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
         interaction.defer_ephemeral(http).await?;
 
@@ -89,7 +91,8 @@ impl Components {
 
         let (channel_id, row) = resolve_target_channel(
             pool,
-            voice_states,
+            presence,
+            interaction.guild_id,
             interaction.channel_id,
             interaction.user.id,
         )
@@ -109,9 +112,9 @@ impl Components {
         http: &Http,
         interaction: &ComponentInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
-        open_modal(http, interaction, pool, voice_states, ModalSpec {
+        open_modal(http, interaction, pool, presence, ModalSpec {
             custom_id: LIMIT,
             title: "User Limit",
             label: "User limit (0-99)",
@@ -125,7 +128,7 @@ impl Components {
         http: &Http,
         interaction: &ModalInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
         interaction.defer_ephemeral(http).await?;
 
@@ -135,7 +138,8 @@ impl Components {
 
         let (channel_id, row) = resolve_target_channel(
             pool,
-            voice_states,
+            presence,
+            interaction.guild_id,
             interaction.channel_id,
             interaction.user.id,
         )
@@ -155,9 +159,9 @@ impl Components {
         http: &Http,
         interaction: &ComponentInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
-        open_modal(http, interaction, pool, voice_states, ModalSpec {
+        open_modal(http, interaction, pool, presence, ModalSpec {
             custom_id: BITRATE,
             title: "Bitrate",
             label: "Bitrate (kbps)",
@@ -171,7 +175,7 @@ impl Components {
         http: &Http,
         interaction: &ModalInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
         interaction.defer_ephemeral(http).await?;
 
@@ -181,7 +185,8 @@ impl Components {
 
         let (channel_id, row) = resolve_target_channel(
             pool,
-            voice_states,
+            presence,
+            interaction.guild_id,
             interaction.channel_id,
             interaction.user.id,
         )
@@ -202,9 +207,9 @@ impl Components {
         http: &Http,
         interaction: &ComponentInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
-        open_modal(http, interaction, pool, voice_states, ModalSpec {
+        open_modal(http, interaction, pool, presence, ModalSpec {
             custom_id: PASSWORD,
             title: "Channel Password",
             label: "Password",
@@ -218,7 +223,7 @@ impl Components {
         http: &Http,
         interaction: &ModalInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
         interaction.defer_ephemeral(http).await?;
 
@@ -230,7 +235,8 @@ impl Components {
 
         let (channel_id, row) = resolve_target_channel(
             pool,
-            voice_states,
+            presence,
+            interaction.guild_id,
             interaction.channel_id,
             interaction.user.id,
         )

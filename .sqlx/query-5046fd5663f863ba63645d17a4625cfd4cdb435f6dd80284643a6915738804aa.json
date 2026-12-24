@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO guild_slot_modules (guild_id, slot, module, enabled)\n        VALUES (1, 'zayden', 'family', FALSE)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "5046fd5663f863ba63645d17a4625cfd4cdb435f6dd80284643a6915738804aa"
+}

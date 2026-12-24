@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 
-use serenity::all::{ChannelId, Mentionable};
+use contracts::ContractError;
+use serenity::all::{ChannelId, HttpError, JsonErrorCode, Mentionable};
 use zayden_core::CoreError;
 use zayden_core::error::{HandlerError, Respond};
 
@@ -140,6 +141,17 @@ impl From<sqlx::Error> for TempVoiceError {
     }
 }
 
+impl From<ContractError> for TempVoiceError {
+    fn from(value: ContractError) -> Self {
+        match value {
+            ContractError::Db(e) => Self::Sqlx(e),
+            ContractError::InvalidAmount(_)
+            | ContractError::UnsupportedQuery(_)
+            | ContractError::Other(_) => Self::Internal(value.to_string()),
+        }
+    }
+}
+
 impl From<TempVoiceError> for HandlerError {
     fn from(e: TempVoiceError) -> Self {
         Self::from_respond(e)
@@ -154,4 +166,12 @@ impl From<HandlerError> for TempVoiceError {
             HandlerError::Module { .. } => Self::MissingGuildId,
         }
     }
+}
+
+pub(crate) fn has_code(error: &serenity::Error, code: &JsonErrorCode) -> bool {
+    matches!(
+        error,
+        serenity::Error::Http(HttpError::UnsuccessfulRequest(response))
+            if response.error.code == *code
+    )
 }

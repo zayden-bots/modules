@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use contracts::privacy::LEADERBOARDS;
 use contracts::umbrella::TOP;
 use contracts::{
     BoardDef,
@@ -11,6 +12,8 @@ use contracts::{
     BoardProvider,
     BoardQuery,
     ContractError,
+    PrivacySource,
+    ProfileSection,
     ScopeKind,
     Unit,
 };
@@ -237,4 +240,25 @@ async fn a_disabled_modules_board_is_turned_off(pool: PgPool) {
         Err("This board is turned off for this server.".to_owned())
     );
     assert_eq!(found(&caps, "levels.xp").await.as_deref(), Ok("levels.xp"));
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn the_privacy_choice_and_the_wins_are_offered(pool: PgPool) {
+    let mut builder = CapabilityBuilder::new();
+    LeaderboardModule::new().provide(&mut builder);
+    let caps = builder.build(app(&pool));
+
+    let features: Vec<_> = caps
+        .offered::<dyn PrivacySource>()
+        .iter()
+        .flat_map(|(_, source)| source.features())
+        .copied()
+        .collect();
+    assert_eq!(features, [&LEADERBOARDS]);
+    let sections: Vec<_> = caps
+        .offered::<dyn ProfileSection>()
+        .iter()
+        .map(|(_, section)| section.info().feature.key)
+        .collect();
+    assert_eq!(sections, ["profile.wins"]);
 }

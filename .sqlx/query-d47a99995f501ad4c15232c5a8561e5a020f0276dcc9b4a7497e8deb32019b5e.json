@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jellyfin_playback_daily (jellyfin_user_id, day, seconds, items)\n         VALUES ('jf', $1, 60, 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d47a99995f501ad4c15232c5a8561e5a020f0276dcc9b4a7497e8deb32019b5e"
+}

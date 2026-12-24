@@ -15,7 +15,7 @@ pub(super) async fn run(
     ctx.interaction.defer(ctx.http).await?;
 
     let settings = ctx.settings().await?;
-    ctx.require_privileged(&settings)?;
+    ctx.require_control(&settings).await?;
 
     let timestamp: &str = required_option(&mut options, "timestamp")?;
     let target = match parse_seek(timestamp).ok_or(MusicError::InvalidTimestamp)? {

@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use contracts::{ContractError, StatChange, StatListener};
 use jiff::{SignedDuration, Timestamp};
 use party::tasks::{self, TRIVIA_SCORE};
-use party::trivia::store::ReviewPost;
+use party::trivia::store::{NewSession, ReviewPost};
 use party::trivia::{Grader, Question, Response, Round, Verdict, score, store};
 use party::{PartyError, RoundError, Trivia};
 use serenity::all::GuildId;
@@ -15,9 +15,22 @@ use sqlx::{PgConnection, PgPool};
 use zayden_app::applications::Slot;
 use zayden_core::CapabilityBuilder;
 
+const fn new_session(guild_id: i64, slot: Slot) -> NewSession<'static> {
+    NewSession {
+        guild_id,
+        slot,
+        application_id: 2,
+        channel_id: 3,
+        host_id: 4,
+        reveal_secs: 30,
+        source: "party",
+    }
+}
+
 fn question() -> Question {
     Question {
         prompt_id: None,
+        source_key: None,
         body: "q".to_owned(),
         format: Trivia::Choice {
             choices: vec!["a".to_owned(), "b".to_owned()],
@@ -27,7 +40,7 @@ fn question() -> Question {
 }
 
 async fn open_round(pool: &PgPool) -> party::Result<(i64, Round)> {
-    let session = store::create_session(pool, 1, Slot::Zayden, 2, 3, 4, 30).await?;
+    let session = store::create_session(pool, new_session(1, Slot::Zayden)).await?;
     let deadline = Timestamp::now() + SignedDuration::from_hours(1);
     let round = store::start_round(pool, session, 1, &question(), deadline)
         .await?
@@ -45,9 +58,10 @@ async fn awaiting_review_skips_recent_and_posted_answers(pool: PgPool) {
     .await
     .unwrap();
     let session =
-        store::create_session(&pool, 1, Slot::Zayden, 2, 3, 4, 30).await.unwrap();
+        store::create_session(&pool, new_session(1, Slot::Zayden)).await.unwrap();
     let open = Question {
         prompt_id: None,
+        source_key: None,
         body: "q".to_owned(),
         format: Trivia::Open { accepted: vec!["x".to_owned()] },
     };
@@ -179,7 +193,7 @@ async fn one_off_rounds_count_everywhere(pool: PgPool) {
         5, 1
     )]);
     let caps = caps::caps(&pool);
-    assert_eq!(store::score_round(&pool, &caps, round.id).await.unwrap(), 1);
+    assert_eq!(store::score_round(&pool, &caps, round.id).await.unwrap(), [5]);
     assert_eq!(total(&pool, 5).await.unwrap(), 1);
 }
 
@@ -233,10 +247,11 @@ async fn has_answered_tracks_the_answer(pool: PgPool) {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn review_posts_round_trip(pool: PgPool) {
     let session =
-        store::create_session(&pool, 1, Slot::Zayden, 2, 3, 4, 30).await.unwrap();
+        store::create_session(&pool, new_session(1, Slot::Zayden)).await.unwrap();
     let deadline = Timestamp::now() + SignedDuration::from_hours(1);
     let question = Question {
         prompt_id: None,
+        source_key: None,
         body: "q".to_owned(),
         format: Trivia::Open { accepted: vec!["x".to_owned()] },
     };
@@ -270,10 +285,11 @@ async fn review_posts_round_trip(pool: PgPool) {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn open_round_without_accepted_answers_round_trips(pool: PgPool) {
     let session =
-        store::create_session(&pool, 1, Slot::Zayden, 2, 3, 4, 30).await.unwrap();
+        store::create_session(&pool, new_session(1, Slot::Zayden)).await.unwrap();
     let deadline = Timestamp::now() + SignedDuration::from_hours(1);
     let question = Question {
         prompt_id: None,
+        source_key: None,
         body: "q".to_owned(),
         format: Trivia::Open { accepted: Vec::new() },
     };
@@ -311,12 +327,15 @@ async fn a_round_is_scored_only_once_revealed(pool: PgPool) {
     let (_, round) = open_round(&pool).await.unwrap();
     graded(&pool, &round, &[(10, true), (11, true), (12, false)]).await.unwrap();
 
-    assert_eq!(store::score_round(&pool, &caps, round.id).await.unwrap(), 0);
+    let scored = store::score_round(&pool, &caps, round.id).await.unwrap();
+    assert_eq!(scored, Vec::<i64>::new());
     assert_eq!(total(&pool, 10).await.unwrap(), 0);
 
     store::claim_reveal(&pool, round.id).await.unwrap();
-    assert_eq!(store::score_round(&pool, &caps, round.id).await.unwrap(), 2);
-    assert_eq!(store::score_round(&pool, &caps, round.id).await.unwrap(), 0);
+    let scored = store::score_round(&pool, &caps, round.id).await.unwrap();
+    assert_eq!(scored, [10, 11]);
+    let again = store::score_round(&pool, &caps, round.id).await.unwrap();
+    assert_eq!(again, Vec::<i64>::new());
 
     for (user, points) in [(10, 1), (11, 1), (12, 0)] {
         assert_eq!(total(&pool, user).await.unwrap(), points, "{user}");
@@ -365,7 +384,7 @@ async fn concurrent_calls_score_a_round_once(pool: PgPool) {
     let mut counted = [first.unwrap(), second.unwrap()];
     counted.sort_unstable();
 
-    assert_eq!(counted, [0, 2]);
+    assert_eq!(counted, [vec![], vec![10, 11]]);
     assert_eq!(slow.calls.load(Ordering::SeqCst), 2);
     for user in [10, 11] {
         assert_eq!(total(&pool, user).await.unwrap(), 1, "{user}");
@@ -381,14 +400,14 @@ async fn a_late_staff_mark_is_counted_by_the_next_call(pool: PgPool) {
         .await
         .unwrap();
     store::claim_reveal(&pool, round.id).await.unwrap();
-    assert_eq!(store::score_round(&pool, &caps, round.id).await.unwrap(), 1);
+    assert_eq!(store::score_round(&pool, &caps, round.id).await.unwrap(), [10]);
 
     store::set_verdicts(&pool, round.id, Grader::Staff, &[(11, true)])
         .await
         .unwrap();
     assert_eq!(total(&pool, 11).await.unwrap(), 0);
 
-    assert_eq!(store::score_round(&pool, &caps, round.id).await.unwrap(), 1);
+    assert_eq!(store::score_round(&pool, &caps, round.id).await.unwrap(), [11]);
     for user in [10, 11] {
         assert_eq!(total(&pool, user).await.unwrap(), 1, "{user}");
     }
@@ -404,7 +423,8 @@ async fn incorrect_and_pending_answers_never_count(pool: PgPool) {
         .unwrap();
     store::claim_reveal(&pool, round.id).await.unwrap();
 
-    assert_eq!(store::score_round(&pool, &caps, round.id).await.unwrap(), 0);
+    let scored = store::score_round(&pool, &caps, round.id).await.unwrap();
+    assert_eq!(scored, Vec::<i64>::new());
     let rows = sqlx::query_scalar!(r#"SELECT count(*) AS "rows!" FROM stat_values"#)
         .fetch_one(&pool)
         .await
@@ -457,7 +477,7 @@ async fn round_in(
     correct: bool,
     revealed: bool,
 ) -> party::Result<i64> {
-    let session = store::create_session(pool, guild, slot, 2, 3, 4, 30).await?;
+    let session = store::create_session(pool, new_session(guild, slot)).await?;
     let deadline = Timestamp::now() + SignedDuration::from_hours(1);
     let round = store::start_round(pool, session, 1, &question(), deadline)
         .await?

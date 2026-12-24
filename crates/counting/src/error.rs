@@ -55,6 +55,8 @@ pub enum CountingError {
     Role(#[from] RoleError),
     #[error("This command only works in a server.")]
     GuildOnly,
+    #[error("They keep their counts private.")]
+    CountsPrivate,
     #[error("You need the Manage Server permission to do that.")]
     NotManager,
     #[error("missing command option {0}")]
@@ -173,6 +175,7 @@ impl Respond for CountingError {
             | Self::MissingOption(_) => None,
             Self::Role(error) => error.user_message(),
             Self::GuildOnly
+            | Self::CountsPrivate
             | Self::NotManager
             | Self::NotCountingChannel
             | Self::NoCountingChannels

@@ -1,5 +1,11 @@
+mod activity;
 mod definitions;
-mod handler;
+mod draw;
+mod manager;
+pub(crate) mod notice;
 
-pub use definitions::GOAL_REGISTRY;
-pub use handler::GoalHandler;
+pub use activity::GoalsActivity;
+pub(crate) use activity::keep_state;
+pub use definitions::{GOAL_REGISTRY, GoalDefinition, GoalRegistry};
+pub use draw::Draw;
+pub use manager::{Advance, GoalNotice, GoalsManager};

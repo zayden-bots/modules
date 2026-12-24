@@ -7,8 +7,9 @@ pub mod error;
 pub mod images;
 pub mod kind;
 pub mod settings;
+pub mod variables;
 
-pub use commands::{register, run};
+pub use commands::{register, reply, run};
 pub use cooldown::{COOLDOWNS, CooldownState, Verdict};
 pub use error::{GreetingsError, Result};
 pub use images::{GreetingImage, MAX_URL_LEN, validate_url};
@@ -22,4 +23,5 @@ pub use settings::{
     parse_cooldown,
     render,
 };
+pub use variables::{VARIABLES, Values, compose};
 pub use zayden_app::config::{Cooldowns, GreetingsSettingsRow};

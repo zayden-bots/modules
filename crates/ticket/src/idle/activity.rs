@@ -59,6 +59,22 @@ impl ThreadActivity {
         .await
     }
 
+    /// Like `active`, but also for a solved or closed ticket.
+    pub async fn find(
+        pool: &PgPool,
+        thread_id: ThreadId,
+    ) -> sqlx::Result<Option<Self>> {
+        sqlx::query_as!(
+            Self,
+            "SELECT thread_id, guild_id, op_id, helper_id, waiting_on_helper \
+             FROM support_thread_activity \
+             WHERE thread_id = $1",
+            as_i64(thread_id.get())
+        )
+        .fetch_optional(pool)
+        .await
+    }
+
     pub async fn op_id(
         pool: &PgPool,
         thread_id: ThreadId,

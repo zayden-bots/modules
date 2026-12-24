@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use contracts::{BoardProvider, StatSource};
+use contracts::{BoardProvider, ProfileSection, StatSource};
 use serenity::all::{CreateCommand, CreateCommandOption};
 use zayden_app::tasks::Task;
 use zayden_core::{
@@ -31,6 +31,7 @@ use zayden_core::{
 use crate::board::{PARTY_BOARDS, PARTY_STATS};
 use crate::games::{self, Fragment, most_likely, trivia};
 use crate::rating::Rating;
+use crate::section::TriviaSection;
 use crate::state::PartyState;
 use crate::trivia::score;
 use crate::{custom_id, qotd, seed, tasks};
@@ -68,6 +69,7 @@ impl Module for PartyModule {
     fn provide(&self, caps: &mut CapabilityBuilder) {
         caps.offer::<dyn BoardProvider>("party", Arc::new(PARTY_BOARDS));
         caps.offer::<dyn StatSource>("party", Arc::new(PARTY_STATS));
+        caps.offer::<dyn ProfileSection>("party", Arc::new(TriviaSection));
     }
 
     fn task_kinds(&self) -> &'static [&'static str] {

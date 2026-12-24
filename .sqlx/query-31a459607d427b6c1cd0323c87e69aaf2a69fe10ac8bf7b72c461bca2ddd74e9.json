@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO temp_voice_settings\n                 (guild_id, temp_voice_category, temp_voice_creator_channel)\n             VALUES ($1, $2, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "31a459607d427b6c1cd0323c87e69aaf2a69fe10ac8bf7b72c461bca2ddd74e9"
+}

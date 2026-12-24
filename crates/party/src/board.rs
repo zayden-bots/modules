@@ -18,6 +18,7 @@ static STATS: [StatInfo; 1] = [StatInfo {
     label: "Trivia",
     prefix: "",
     suffix: " correct trivia answers",
+    flag: false,
 }];
 
 static GROUP: BoardGroup = BoardGroup {

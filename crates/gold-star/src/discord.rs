@@ -1,9 +1,12 @@
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use async_trait::async_trait;
+use contracts::ProfileSection;
 use contracts::umbrella::ME;
 use serenity::all::{CreateCommand, CreateCommandOption};
 use zayden_core::{
+    CapabilityBuilder,
     CommandFragment,
     HandlerError,
     InvocationCtx,
@@ -14,7 +17,7 @@ use zayden_core::{
     Umbrella,
 };
 
-use crate::{GiveStar, Stars};
+use crate::{GiveStar, GoldStarSection, Stars};
 
 pub struct GoldStarModule;
 
@@ -35,6 +38,10 @@ impl Default for GoldStarModule {
 impl Module for GoldStarModule {
     fn id(&self) -> &'static str {
         "gold_star"
+    }
+
+    fn provide(&self, caps: &mut CapabilityBuilder) {
+        caps.offer::<dyn ProfileSection>("gold_star", Arc::new(GoldStarSection));
     }
 
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {

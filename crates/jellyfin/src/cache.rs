@@ -1,7 +1,10 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use moka::future::Cache;
+use serenity::all::{GuildId, UserId};
 
+use crate::games::question::Title;
 use crate::identity::quick_connect::PendingLink;
 use crate::transport::jellyfin::model::LibraryCounts;
 use crate::transport::jellyseerr::model::{
@@ -21,6 +24,8 @@ const HOUR: u64 = 60 * MINUTE;
 pub struct JellyfinCaches {
     pub pending_links: Cache<u64, PendingLink>,
     pub recent_plays: Cache<String, Vec<RecentPlay>>,
+    pub library: Cache<(), Arc<[Title]>>,
+    pub members: Cache<(GuildId, UserId), bool>,
     pub play_counts: Cache<(), Vec<ItemPlayCount>>,
     pub movie_details: Cache<i32, MovieDetails>,
     pub tv_details: Cache<i32, TvDetails>,
@@ -44,6 +49,8 @@ impl JellyfinCaches {
         Self {
             pending_links: build(64, 6 * MINUTE),
             recent_plays: build(256, 15 * MINUTE),
+            library: build(1, HOUR),
+            members: build(4096, HOUR),
             play_counts: build(1, 6 * HOUR),
             movie_details: build(2048, 6 * HOUR),
             tv_details: build(2048, 6 * HOUR),

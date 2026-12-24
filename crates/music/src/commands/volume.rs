@@ -34,11 +34,14 @@ pub(super) async fn run(
     let volume = u8::try_from(requested).unwrap_or(100);
 
     let settings = ctx.settings().await?;
-    ctx.require_privileged(&settings)?;
+    ctx.require_control(&settings).await?;
+    // The default belongs to the server, not to whoever owns the channel.
+    let sets_default = ctx.require_privileged(&settings).is_ok();
 
     if let Some(player) = ctx.music.get(ctx.guild_id) {
         let mut guard = player.lock().await;
         guard.volume = volume;
+        guard.own_volume = !sets_default;
         if let Some(now) = guard.current.as_ref() {
             now.handle
                 .set_volume(volume_scalar(volume))
@@ -46,11 +49,15 @@ pub(super) async fn run(
         }
     }
 
-    ctx.settings
-        .update(zayden_core::as_i64(ctx.guild_id.get()), |row| {
-            row.default_volume = i16::from(volume);
-        })
-        .await?;
+    if sets_default {
+        ctx.app
+            .settings
+            .music
+            .update(zayden_core::as_i64(ctx.guild_id.get()), |row| {
+                row.default_volume = i16::from(volume);
+            })
+            .await?;
+    }
 
     ctx.interaction
         .edit_response(

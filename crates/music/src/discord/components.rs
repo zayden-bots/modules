@@ -39,20 +39,15 @@ impl ModuleComponent for ControlPanel {
         let music = Arc::clone(&self.music);
         let resolver = Arc::clone(&self.resolver);
 
-        let settings = Arc::clone(&cx.app.settings.music);
-
-        let ctx = PanelCtx::new(
-            &cx.ctx.http,
-            cx.interaction,
-            cx.me.user_id,
-            PanelServices {
+        let ctx =
+            PanelCtx::new(&cx.ctx.http, cx.interaction, cx.me, PanelServices {
                 http: Arc::clone(&cx.ctx.http),
                 songbird,
                 music,
                 resolver,
-                settings,
-            },
-        )?;
+                app: Arc::clone(&cx.app),
+                caps: Arc::clone(&cx.caps),
+            })?;
 
         let action = cx
             .interaction
@@ -87,20 +82,15 @@ impl ModuleComponent for QueuePager {
         let music = Arc::clone(&self.music);
         let resolver = Arc::clone(&self.resolver);
 
-        let settings = Arc::clone(&cx.app.settings.music);
-
-        let ctx = PanelCtx::new(
-            &cx.ctx.http,
-            cx.interaction,
-            cx.me.user_id,
-            PanelServices {
+        let ctx =
+            PanelCtx::new(&cx.ctx.http, cx.interaction, cx.me, PanelServices {
                 http: Arc::clone(&cx.ctx.http),
                 songbird,
                 music,
                 resolver,
-                settings,
-            },
-        )?;
+                app: Arc::clone(&cx.app),
+                caps: Arc::clone(&cx.caps),
+            })?;
 
         let page_suffix = cx
             .interaction

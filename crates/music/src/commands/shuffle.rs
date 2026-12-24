@@ -7,7 +7,7 @@ pub(super) async fn run(ctx: &MusicCtx<'_>) -> Result<()> {
     ctx.interaction.defer(ctx.http).await?;
 
     let settings = ctx.settings().await?;
-    ctx.require_privileged(&settings)?;
+    ctx.require_control(&settings).await?;
 
     let player = ctx.music.get(ctx.guild_id).ok_or(MusicError::QueueEmpty)?;
     let mut guard = player.lock().await;

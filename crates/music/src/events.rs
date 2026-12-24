@@ -2,11 +2,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use serenity::all::{ChannelId, CreateMessage, GuildId, Http, UserId};
+use serenity::all::{CreateMessage, GuildId, Http, UserId};
 use songbird::tracks::PlayMode;
 use songbird::{Event, EventContext, EventHandler, Songbird};
 use tracing::{error, info, warn};
 use zayden_app::entitlement::{EntitlementService, Tier};
+use zayden_app::presence::Presence;
 use zayden_core::{Feature, feature_tier};
 
 use crate::manager::MusicManager;
@@ -191,11 +192,11 @@ impl EventHandler for TrackEndNotifier {
 
 pub struct InactivityCheck {
     pub guild_id: GuildId,
-    pub channel_id: ChannelId,
     pub bot_id: UserId,
     pub user_id: UserId,
     pub music: Arc<MusicManager>,
     pub songbird: Arc<Songbird>,
+    pub presence: Arc<Presence>,
     pub entitlements: Arc<EntitlementService>,
     pub http: Arc<Http>,
     pub auto_disconnect_secs: u64,
@@ -225,11 +226,13 @@ impl EventHandler for InactivityCheck {
         let should_disconnect = {
             let mut guard = player.lock().await;
 
-            let alone = self.music.occupancy().non_bot_count(
-                self.guild_id,
-                self.channel_id,
-                self.bot_id,
-            ) == 0;
+            // The bot may have been moved since the session started.
+            let alone =
+                voice::channel_of(&self.presence, self.guild_id, self.bot_id)
+                    .is_none_or(|channel| {
+                        voice::humans(&self.presence, self.guild_id, channel)
+                            .is_empty()
+                    });
             let nothing_to_play = guard.current.is_none() && guard.queue.is_empty();
 
             if alone || nothing_to_play {

@@ -1,9 +1,12 @@
 use std::collections::HashSet;
 
+use contracts::HostCatalog;
 use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::Value;
+use serenity::all::{ButtonStyle, CreateComponent};
 use zayden_core::text::{escape_markdown, truncate};
+use zayden_core::{button, button_row};
 
 use crate::error::FetchError;
 use crate::links::safe_https;
@@ -24,6 +27,8 @@ pub const MAX_EPIC_WINDOWS: usize = 50;
 const DESCRIPTION_LIMIT: usize = 4096;
 const ATTRIBUTION: &str = "Giveaways from [GamerPower](https://www.gamerpower.com)";
 const MORE_RESERVE: usize = 48;
+const ROW_BUTTONS: usize = 5;
+const HOST_NAME_LIMIT: usize = 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Store {
@@ -276,6 +281,48 @@ pub fn detect_change(seen: &[i64], current: &[Giveaway]) -> Option<Change> {
         .take(MAX_SEEN)
         .collect();
     Some(Change { new, next_seen })
+}
+
+/// The game in a giveaway's title, which reads like `Name (Store) Key Giveaway`.
+#[must_use]
+pub fn game_name(title: &str) -> String {
+    let plain = title.replace('\\', "");
+    let mut name = plain.trim();
+    for suffix in [" Giveaway", " Key", " Steam"] {
+        name = name.strip_suffix(suffix).unwrap_or(name).trim_end();
+    }
+    if let Some((head, _)) =
+        name.strip_suffix(')').and_then(|inner| inner.rsplit_once('('))
+    {
+        name = head.trim_end();
+    }
+    name.to_owned()
+}
+
+/// A row of order buttons for the listed games that can be hosted.
+#[must_use]
+pub fn host_buttons(
+    items: &[Giveaway],
+    catalog: &dyn HostCatalog,
+) -> Option<CreateComponent<'static>> {
+    let mut seen = HashSet::new();
+    let buttons: Vec<_> = items
+        .iter()
+        .take(SHOWN)
+        .filter_map(|item| catalog.find(&game_name(&item.title)))
+        .filter(|offer| seen.insert(offer.button_id.clone()))
+        .take(ROW_BUTTONS)
+        .map(|offer| {
+            let label = if items.len() == 1 {
+                "Host a server".to_owned()
+            } else {
+                let name = truncate(&offer.name, HOST_NAME_LIMIT, "…");
+                format!("Host a server: {name}")
+            };
+            button(offer.button_id, label, ButtonStyle::Secondary)
+        })
+        .collect();
+    (!buttons.is_empty()).then(|| button_row(buttons))
 }
 
 fn giveaway_line(item: &Giveaway) -> String {

@@ -17,7 +17,6 @@ use crate::{
     GamblingError,
     GamblingItems,
     Gems,
-    MaxBet,
     MaxValues,
     Mining,
     Prestige,
@@ -47,8 +46,6 @@ impl ShopManager {
             g.user_id,
             g.coins,
             g.gems,
-            
-            COALESCE(l.level, 0) AS level,
 
             COALESCE(m.miners, 0) AS "miners!",
             COALESCE(m.mines, 0) AS "mines!",
@@ -64,7 +61,7 @@ impl ShopManager {
             COALESCE(m.utility, 0) AS "utility!",
             COALESCE(m.production, 0) AS "production!"
 
-            FROM gambling g LEFT JOIN global_levels l ON l.slot = g.slot AND l.user_id = g.user_id LEFT JOIN gambling_mine m ON m.slot = g.slot AND m.user_id = g.user_id WHERE g.slot = $1 AND g.user_id = $2;"#,
+            FROM gambling g LEFT JOIN gambling_mine m ON m.slot = g.slot AND m.user_id = g.user_id WHERE g.slot = $1 AND g.user_id = $2;"#,
             slot.as_str(),
             as_i64(id.get())
         ).fetch_optional(pool).await
@@ -414,7 +411,6 @@ pub struct ShopRow {
     pub user_id: i64,
     pub coins: i64,
     pub gems: i64,
-    pub level: Option<i32>,
     pub miners: i64,
     pub mines: i64,
     pub land: i64,
@@ -437,7 +433,6 @@ impl ShopRow {
             user_id: as_i64(id.get()),
             coins: 0,
             gems: 0,
-            level: Some(0),
             miners: 0,
             mines: 0,
             land: 0,
@@ -556,12 +551,6 @@ impl Mining for ShopRow {
 impl Prestige for ShopRow {
     fn prestige(&self) -> i64 {
         self.prestige
-    }
-}
-
-impl MaxBet for ShopRow {
-    fn level(&self) -> i32 {
-        self.level.unwrap_or_default()
     }
 }
 

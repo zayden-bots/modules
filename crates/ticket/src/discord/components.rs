@@ -122,8 +122,14 @@ impl ModuleComponent for SupportSolved {
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
-        TicketComponent::support_solved(&cx.ctx.http, cx.interaction, &cx.app)
-            .await?;
+        TicketComponent::support_solved(
+            &cx.ctx.http,
+            cx.interaction,
+            &cx.app,
+            &cx.caps,
+            cx.me,
+        )
+        .await?;
         Ok(())
     }
 }

@@ -1,10 +1,13 @@
-use serenity::all::Context;
+use contracts::activity::{self, ActivityCx};
+use contracts::{Activity, ActivityEvent};
+use jiff::Timestamp;
+use serenity::all::{Context, GenericChannelId, GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
 use zayden_app::tasks::Task;
-use zayden_core::{CronJob, CronResult, Identity, TaskCtx};
+use zayden_core::{CronJob, CronResult, Identity, TaskCtx, as_u64};
 
-use super::store;
+use super::{Round, store};
 use crate::error::Result;
 use crate::tasks::{self, TriviaScore};
 
@@ -58,6 +61,32 @@ pub(crate) fn cron_job(me: Identity) -> CronResult {
 
 pub(crate) async fn run_task(cx: &TaskCtx<'_>, task: &Task) -> Result<()> {
     let score: TriviaScore = task.payload()?;
-    store::score_round(&cx.app.db, &cx.caps, score.round_id).await?;
+    let pool = &cx.app.db;
+    let Some(round) = store::round(pool, score.round_id).await? else {
+        return Ok(());
+    };
+    let scored = store::score_round(pool, &cx.caps, round.id).await?;
+    let activity = ActivityCx { http: &cx.ctx.http, app: &cx.app, caps: &cx.caps };
+    emit_correct(&activity, &round, &scored).await;
     Ok(())
+}
+
+/// Tells other modules who answered a round correctly. Call it with what
+/// `score_round` returned, after the members have seen the result.
+pub async fn emit_correct(cx: &ActivityCx<'_>, round: &Round, users: &[i64]) {
+    let at = Timestamp::now();
+    let events: Vec<_> = users
+        .iter()
+        .map(|&user| ActivityEvent {
+            guild: GuildId::new(as_u64(round.guild_id)),
+            slot: round.slot,
+            user: UserId::new(as_u64(user)),
+            at,
+            key: format!("trivia:{}", round.id),
+            channel: Some(GenericChannelId::new(as_u64(round.channel_id))),
+            announce: true,
+            kind: Activity::AnswerCorrect,
+        })
+        .collect();
+    activity::emit(cx, &events).await;
 }

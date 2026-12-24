@@ -90,5 +90,7 @@ fn registers_one_prefix_component() {
     let component = parts.components.lookup("discover:sol:HEZam").unwrap();
     assert_eq!(component.module(), Some("discover"));
     assert!(parts.components.lookup("arcade:pie").is_none());
+    let form = parts.modals.lookup("discover:solve:HEZam").unwrap();
+    assert_eq!(form.module(), Some("discover"));
     assert_eq!(DiscoverModule::new().id(), "discover");
 }

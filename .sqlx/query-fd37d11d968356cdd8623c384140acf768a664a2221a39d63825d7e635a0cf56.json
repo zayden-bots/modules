@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT source, percent FROM guild_xp_sources WHERE guild_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "guild_xp_sources",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "percent",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "guild_xp_sources",
+            "name": "percent"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "fd37d11d968356cdd8623c384140acf768a664a2221a39d63825d7e635a0cf56"
+}

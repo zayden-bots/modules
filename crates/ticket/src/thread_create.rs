@@ -43,14 +43,18 @@ impl SupportThreadCreate {
             return Ok(());
         }
 
-        ThreadActivity::insert(
-            &app.db,
-            guild_id,
-            thread.id,
-            thread.owner_id,
-            me.application_i64(),
-        )
-        .await?;
+        // A thread the bot made is recorded, with its real opener, by whoever made
+        // it.
+        if thread.owner_id != me.user_id {
+            ThreadActivity::insert(
+                &app.db,
+                guild_id,
+                thread.id,
+                thread.owner_id,
+                me.application_i64(),
+            )
+            .await?;
+        }
 
         let context = match FaqContext::load(stores.faq, guild_id).await {
             Ok(Some(context)) => context,

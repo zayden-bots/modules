@@ -1,13 +1,16 @@
+#[path = "common/ages.rs"]
+mod ages;
 mod common;
 #[path = "common/store.rs"]
 mod store;
 
 use std::time::Duration;
 
+use ages::{created_days_ago, set_account_age};
 use common::{NONE, OF, add_rule, register_apps, roles_of};
 use contracts::StatRef;
 use contracts::eligibility::eligible_at;
-use jiff::{SignedDuration, Timestamp};
+use jiff::Timestamp;
 use milestones::engine::Rules;
 use milestones::tasks::{MEMBER, MemberPayload};
 use serde_json::Value;
@@ -66,12 +69,6 @@ async fn stamped_grants(pool: &PgPool) -> sqlx::Result<Vec<(String, i64, i64)>> 
     .fetch_all(pool)
     .await?;
     Ok(rows.into_iter().map(|r| (r.rule, r.role_id, r.granted_at)).collect())
-}
-
-fn created_days_ago(days: i64) -> Option<i64> {
-    let created =
-        Timestamp::now().checked_sub(SignedDuration::from_hours(days * 24)).ok()?;
-    Some((created.as_millisecond() - 1_420_070_400_000) << 22)
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
@@ -190,6 +187,25 @@ async fn a_young_account_is_looked_at_again_later(pool: PgPool) {
     assert_eq!(take_tasks::<MemberPayload>(&pool, MEMBER).await.unwrap(), [(
         payload, due
     )]);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_server_sets_its_own_account_age(pool: PgPool) {
+    register_apps(&pool).await.unwrap();
+    add_rule(&pool, OF, 10, 110, true).await.unwrap();
+    let (fresh, older) =
+        (created_days_ago(0).unwrap(), created_days_ago(20).unwrap());
+
+    set_account_age(&pool, GUILD, 0).await.unwrap();
+    give(&pool, OF, fresh, 12).await.unwrap();
+    assert_eq!(roles_of(&pool, OF, fresh).await.unwrap(), [110]);
+
+    set_account_age(&pool, GUILD, 30).await.unwrap();
+    give(&pool, OF, older, 12).await.unwrap();
+    assert_eq!(roles_of(&pool, OF, older).await.unwrap(), NONE);
+
+    give(&pool, OF, fresh, 12).await.unwrap();
+    assert_eq!(roles_of(&pool, OF, fresh).await.unwrap(), [110], "kept");
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]

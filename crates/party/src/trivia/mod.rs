@@ -3,6 +3,7 @@ pub mod grade;
 pub mod judge;
 pub mod question;
 pub mod score;
+pub mod source;
 pub mod store;
 
 use std::collections::hash_map::DefaultHasher;
@@ -38,8 +39,28 @@ pub(crate) fn validate_reveal_secs(secs: i32) -> Result<()> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Question {
     pub prompt_id: Option<i64>,
+    /// The question's key at the session's source, when it came from outside party.
+    pub source_key: Option<String>,
     pub body: String,
     pub format: Trivia,
+}
+
+impl Question {
+    /// Whether the host wrote it for this round.
+    #[must_use]
+    pub const fn is_one_off(&self) -> bool {
+        self.prompt_id.is_none() && self.source_key.is_none()
+    }
+
+    fn revision(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        self.body.hash(&mut hasher);
+        match &self.format {
+            Trivia::Choice { choices, .. } => choices.hash(&mut hasher),
+            Trivia::Open { accepted } => accepted.hash(&mut hasher),
+        }
+        hasher.finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +73,7 @@ pub struct Round {
     pub channel_id: i64,
     pub host_id: i64,
     pub reveal_secs: i32,
+    pub source: String,
     pub round_no: i32,
     pub question: Question,
     pub message_id: Option<i64>,
@@ -67,26 +89,29 @@ impl Round {
 
     #[must_use]
     pub fn key(&self) -> QuestionKey {
-        let Some(prompt_id) = self.question.prompt_id else {
-            return QuestionKey::Round(self.id);
-        };
-        let mut hasher = DefaultHasher::new();
-        self.question.body.hash(&mut hasher);
-        match &self.question.format {
-            Trivia::Choice { choices, .. } => choices.hash(&mut hasher),
-            Trivia::Open { accepted } => accepted.hash(&mut hasher),
-        }
-        QuestionKey::Prompt {
-            guild_id: self.guild_id,
-            prompt_id,
-            revision: hasher.finish(),
+        let guild_id = self.guild_id;
+        let question = &self.question;
+        match (&question.source_key, question.prompt_id) {
+            (Some(key), _) => QuestionKey::Source {
+                guild_id,
+                source: self.source.clone(),
+                key: key.clone(),
+                revision: question.revision(),
+            },
+            (None, Some(prompt_id)) => QuestionKey::Prompt {
+                guild_id,
+                prompt_id,
+                revision: question.revision(),
+            },
+            (None, None) => QuestionKey::Round(self.id),
         }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum QuestionKey {
     Prompt { guild_id: i64, prompt_id: i64, revision: u64 },
+    Source { guild_id: i64, source: String, key: String, revision: u64 },
     Round(i64),
 }
 

@@ -14,7 +14,7 @@ use serenity::all::{
 use sqlx::PgPool;
 use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
-use zayden_core::{RuntimeState, parse_options};
+use zayden_core::{Capabilities, RuntimeState, parse_options};
 
 use super::Commands;
 use crate::components::HigherLowerCustomId;
@@ -38,6 +38,7 @@ impl Commands {
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
         slot: Slot,
+        caps: &Capabilities,
     ) -> Result<()> {
         let mut options = parse_options(options);
 
@@ -57,8 +58,15 @@ impl Commands {
 
         let before = row.clone();
 
-        EffectsManager::bet_limit(pool, slot, interaction.user.id, bet, row.coins())
-            .await?;
+        EffectsManager::bet_limit(
+            pool,
+            caps,
+            slot,
+            interaction.user.id,
+            bet,
+            row.coins(),
+        )
+        .await?;
 
         row.bet(bet);
 

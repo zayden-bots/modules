@@ -1,11 +1,12 @@
 use std::collections::HashSet;
 
 use contracts::StatRef;
-use contracts::eligibility::newest_eligible;
+use contracts::eligibility::RewardRules;
 use jiff::Timestamp;
+use serenity::all::UserId;
 use sqlx::PgConnection;
 use zayden_app::role_grants::{self, RuleRef, Source};
-use zayden_core::as_i64;
+use zayden_core::{as_i64, as_u64};
 
 use crate::tasks::{self, MemberPayload};
 
@@ -88,7 +89,8 @@ impl<'a> Rules<'a> {
     }
 
     /// Brings the grants of `members`, given with their current values, in line with
-    /// the rules. Accounts that are too young are looked at again later.
+    /// the rules. Accounts too young for this server keep what they have and are
+    /// looked at again later.
     pub async fn apply(
         &self,
         conn: &mut PgConnection,
@@ -100,7 +102,8 @@ impl<'a> Rules<'a> {
             self.rules.iter().map(|rule| rule.id.to_string()).collect();
         let users: Vec<i64> = members.iter().map(|(user, _)| *user).collect();
         let held = self.held(conn, &users, &names).await?;
-        let newest = newest_eligible(now);
+        let rewards = RewardRules::load(&mut *conn, guild).await?;
+        let newest = rewards.newest_eligible(now);
 
         let mut gained = vec![Vec::new(); self.rules.len()];
         let mut young = Vec::new();
@@ -147,7 +150,9 @@ impl<'a> Rules<'a> {
                 stat: self.of.stat.to_owned(),
                 attempt: 0,
             };
-            tasks::queue_member(conn, slot, &payload).await?;
+            let old_enough = rewards.eligible_at(UserId::new(as_u64(user)));
+            let run_at = tasks::next_look(old_enough, now);
+            tasks::queue_member(conn, slot, &payload, run_at).await?;
         }
         Ok(())
     }

@@ -21,6 +21,10 @@ pub enum MusicError {
     #[error("You need the DJ role or Manage Server permission to do that.")]
     NotPrivileged,
     #[error(
+        "Someone else owns this voice channel. Its owner, the people they trust and DJs can do that here. You can still add songs and vote to skip."
+    )]
+    NotRoomHost,
+    #[error(
         "That playlist has too many tracks (max {max}); the first {max} were queued."
     )]
     PlaylistTruncated { max: usize },
@@ -74,6 +78,7 @@ impl Respond for MusicError {
             | Self::QueueEmpty
             | Self::QueuePositionOutOfRange(_)
             | Self::NotPrivileged
+            | Self::NotRoomHost
             | Self::PlaylistTruncated { .. }
             | Self::NoResults
             | Self::UnsupportedSource

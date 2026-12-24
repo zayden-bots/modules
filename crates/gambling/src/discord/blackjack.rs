@@ -49,8 +49,15 @@ impl CommandFragment for Blackjack {
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.options();
-        Commands::blackjack(cx.ctx, cx.interaction, options, &cx.app.db, cx.me.slot)
-            .await?;
+        Commands::blackjack(
+            cx.ctx,
+            cx.interaction,
+            options,
+            &cx.app.db,
+            cx.me.slot,
+            &cx.caps,
+        )
+        .await?;
         Ok(())
     }
 }
@@ -84,6 +91,7 @@ impl ModuleComponent for Blackjack {
                     cx.interaction,
                     &cx.app.db,
                     cx.me.slot,
+                    &cx.caps,
                 )
                 .await?;
             },
@@ -93,6 +101,7 @@ impl ModuleComponent for Blackjack {
                     cx.interaction,
                     &cx.app.db,
                     cx.me.slot,
+                    &cx.caps,
                 )
                 .await?;
             },
@@ -102,6 +111,7 @@ impl ModuleComponent for Blackjack {
                     cx.interaction,
                     &cx.app.db,
                     cx.me.slot,
+                    &cx.caps,
                 )
                 .await?;
             },
@@ -120,6 +130,7 @@ impl ModuleComponent for Blackjack {
                     cx.interaction,
                     &cx.app.db,
                     cx.me.slot,
+                    &cx.caps,
                 )
                 .await?;
             },

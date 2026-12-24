@@ -3,8 +3,10 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use jiff::Timestamp;
+use jiff::civil::Date;
 use moka::future::Cache;
 use zayden_app::state::AppState;
+use zayden_core::Capabilities;
 use zayden_graphics::Renderer;
 
 use crate::chess::{self, DailyPuzzle};
@@ -17,7 +19,9 @@ const BLOCK_SECONDS: i64 = 60;
 
 pub struct DiscoverState {
     app: OnceLock<Arc<AppState>>,
-    chess_daily: Cache<(), Arc<DailyPuzzle>>,
+    caps: OnceLock<Arc<Capabilities>>,
+    /// By UTC day, so yesterday's puzzle is never posted as today's.
+    chess_daily: Cache<Date, Arc<DailyPuzzle>>,
     chess_by_id: Cache<String, Arc<DailyPuzzle>>,
     chess_png: Cache<String, Arc<[u8]>>,
     chess_blocked_until: AtomicI64,
@@ -30,6 +34,7 @@ impl DiscoverState {
     pub fn new() -> Self {
         Self {
             app: OnceLock::new(),
+            caps: OnceLock::new(),
             chess_daily: Cache::builder()
                 .max_capacity(1)
                 .time_to_live(Duration::from_hours(1))
@@ -63,6 +68,15 @@ impl DiscoverState {
         self.app.get()
     }
 
+    pub fn set_caps(&self, caps: Arc<Capabilities>) {
+        let _ = self.caps.set(caps);
+    }
+
+    #[must_use]
+    pub fn caps(&self) -> Option<&Arc<Capabilities>> {
+        self.caps.get()
+    }
+
     pub async fn daily_puzzle(
         &self,
         http: &reqwest::Client,
@@ -73,7 +87,7 @@ impl DiscoverState {
         }
         let puzzle = self
             .chess_daily
-            .try_get_with((), async {
+            .try_get_with(chess::today(now), async {
                 let fetched =
                     fetch::get(http, chess::DAILY_URL, chess::MAX_BODY).await?;
                 chess::parse_daily(&fetched.body).map(Arc::new)

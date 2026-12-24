@@ -22,7 +22,8 @@ impl CommandFragment for Daily {
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        Commands::daily(cx.ctx, cx.interaction, &cx.app.db, cx.me.slot).await?;
+        Commands::daily(cx.ctx, cx.interaction, &cx.app.db, cx.me.slot, &cx.caps)
+            .await?;
         Ok(())
     }
 }

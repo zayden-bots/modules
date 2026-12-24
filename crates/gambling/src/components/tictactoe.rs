@@ -23,7 +23,13 @@ use serenity::all::{
 use sqlx::PgPool;
 use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
-use zayden_core::{EmojiCache, RuntimeState, as_u64, message_metadata};
+use zayden_core::{
+    Capabilities,
+    EmojiCache,
+    RuntimeState,
+    as_u64,
+    message_metadata,
+};
 
 use crate::components::TicTacToeCustomId;
 use crate::games::tiktactoe::{EMOJI_P1, EMOJI_P2};
@@ -44,6 +50,7 @@ impl TicTacToe {
         interaction: &ComponentInteraction,
         pool: &PgPool,
         slot: Slot,
+        caps: &Capabilities,
     ) -> Result<()> {
         let metadata = message_metadata(&interaction.message)?;
 
@@ -62,7 +69,7 @@ impl TicTacToe {
                 cancel(&ctx.http, interaction).await?;
             },
             TicTacToeCustomId::Accept => {
-                accept(&ctx.http, interaction, pool, slot, &emojis).await?;
+                accept(&ctx.http, interaction, pool, slot, caps, &emojis).await?;
             },
             TicTacToeCustomId::Cell { row, col } => {
                 make_move(&ctx.http, interaction, pool, slot, row, col).await?;
@@ -134,6 +141,7 @@ async fn accept(
     interaction: &ComponentInteraction,
     pool: &PgPool,
     slot: Slot,
+    caps: &Capabilities,
     emojis: &EmojiCache,
 ) -> Result<()> {
     interaction.defer(http).await?;
@@ -147,6 +155,7 @@ async fn accept(
 
     EffectsManager::bet_limit(
         pool,
+        caps,
         slot,
         UserId::new(as_u64(p1_row.user_id)),
         state.bet,
@@ -155,6 +164,7 @@ async fn accept(
     .await?;
     EffectsManager::bet_limit(
         pool,
+        caps,
         slot,
         UserId::new(as_u64(p2_row.user_id)),
         state.bet,

@@ -1,3 +1,4 @@
+pub mod activity;
 mod components;
 mod discord;
 pub mod error;

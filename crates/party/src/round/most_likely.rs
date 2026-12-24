@@ -92,6 +92,15 @@ impl MostLikely {
         Ok(())
     }
 
+    /// Adds players until the round is full, skipping whoever is already in.
+    pub fn seat(&mut self, players: impl IntoIterator<Item = Player>) {
+        for player in players {
+            if self.join(player) == Err(RoundError::Full) {
+                break;
+            }
+        }
+    }
+
     pub fn start(&mut self, user: u64) -> Result<(), RoundError> {
         self.require_joining()?;
         if user != self.host {

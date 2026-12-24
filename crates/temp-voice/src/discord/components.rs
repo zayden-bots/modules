@@ -1,5 +1,4 @@
 use std::borrow::Cow;
-use std::sync::Arc;
 
 use async_trait::async_trait;
 use zayden_core::ctx::{ComponentCtx, ModalCtx};
@@ -7,17 +6,15 @@ use zayden_core::error::HandlerError;
 use zayden_core::module::{ModuleComponent, ModuleModal};
 use zayden_core::scope::IdMatch;
 
-use crate::VoiceStateCache;
+use crate::MODULE;
 use crate::components::{self, Components};
 
-pub(super) struct VoiceClaim {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoiceClaim;
 
 #[async_trait]
 impl ModuleComponent for VoiceClaim {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -29,7 +26,7 @@ impl ModuleComponent for VoiceClaim {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -37,14 +34,12 @@ impl ModuleComponent for VoiceClaim {
     }
 }
 
-pub(super) struct VoiceDelete {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoiceDelete;
 
 #[async_trait]
 impl ModuleComponent for VoiceDelete {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -56,7 +51,7 @@ impl ModuleComponent for VoiceDelete {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -64,14 +59,12 @@ impl ModuleComponent for VoiceDelete {
     }
 }
 
-pub(super) struct VoiceRename {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoiceRename;
 
 #[async_trait]
 impl ModuleComponent for VoiceRename {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -83,7 +76,7 @@ impl ModuleComponent for VoiceRename {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -91,14 +84,12 @@ impl ModuleComponent for VoiceRename {
     }
 }
 
-pub(super) struct VoiceLimit {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoiceLimit;
 
 #[async_trait]
 impl ModuleComponent for VoiceLimit {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -110,7 +101,7 @@ impl ModuleComponent for VoiceLimit {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -118,14 +109,12 @@ impl ModuleComponent for VoiceLimit {
     }
 }
 
-pub(super) struct VoiceBitrate {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoiceBitrate;
 
 #[async_trait]
 impl ModuleComponent for VoiceBitrate {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -137,7 +126,7 @@ impl ModuleComponent for VoiceBitrate {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -145,14 +134,12 @@ impl ModuleComponent for VoiceBitrate {
     }
 }
 
-pub(super) struct VoicePassword {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoicePassword;
 
 #[async_trait]
 impl ModuleComponent for VoicePassword {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -164,7 +151,7 @@ impl ModuleComponent for VoicePassword {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -172,14 +159,12 @@ impl ModuleComponent for VoicePassword {
     }
 }
 
-pub(super) struct VoicePrivacy {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoicePrivacy;
 
 #[async_trait]
 impl ModuleComponent for VoicePrivacy {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -191,7 +176,7 @@ impl ModuleComponent for VoicePrivacy {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -199,14 +184,12 @@ impl ModuleComponent for VoicePrivacy {
     }
 }
 
-pub(super) struct VoiceRegion {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoiceRegion;
 
 #[async_trait]
 impl ModuleComponent for VoiceRegion {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -218,7 +201,7 @@ impl ModuleComponent for VoiceRegion {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -226,14 +209,12 @@ impl ModuleComponent for VoiceRegion {
     }
 }
 
-pub(super) struct VoiceTransfer {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoiceTransfer;
 
 #[async_trait]
 impl ModuleComponent for VoiceTransfer {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -245,7 +226,7 @@ impl ModuleComponent for VoiceTransfer {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -253,14 +234,12 @@ impl ModuleComponent for VoiceTransfer {
     }
 }
 
-pub(super) struct VoiceTrust {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoiceTrust;
 
 #[async_trait]
 impl ModuleComponent for VoiceTrust {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -272,7 +251,7 @@ impl ModuleComponent for VoiceTrust {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -280,14 +259,12 @@ impl ModuleComponent for VoiceTrust {
     }
 }
 
-pub(super) struct VoiceKick {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoiceKick;
 
 #[async_trait]
 impl ModuleComponent for VoiceKick {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -295,26 +272,19 @@ impl ModuleComponent for VoiceKick {
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
-        Components::kick(
-            &cx.ctx.http,
-            cx.interaction,
-            &cx.app.db,
-            &self.voice_states,
-        )
-        .await?;
+        Components::kick(&cx.ctx.http, cx.interaction, &cx.app.db, &cx.app.presence)
+            .await?;
 
         Ok(())
     }
 }
 
-pub(super) struct VoicePrivacyMenu {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoicePrivacyMenu;
 
 #[async_trait]
 impl ModuleComponent for VoicePrivacyMenu {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -326,7 +296,7 @@ impl ModuleComponent for VoicePrivacyMenu {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -334,14 +304,12 @@ impl ModuleComponent for VoicePrivacyMenu {
     }
 }
 
-pub(super) struct VoiceRegionMenu {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoiceRegionMenu;
 
 #[async_trait]
 impl ModuleComponent for VoiceRegionMenu {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -353,7 +321,7 @@ impl ModuleComponent for VoiceRegionMenu {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -361,14 +329,12 @@ impl ModuleComponent for VoiceRegionMenu {
     }
 }
 
-pub(super) struct VoiceTransferMenu {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoiceTransferMenu;
 
 #[async_trait]
 impl ModuleComponent for VoiceTransferMenu {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -380,7 +346,7 @@ impl ModuleComponent for VoiceTransferMenu {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -388,14 +354,12 @@ impl ModuleComponent for VoiceTransferMenu {
     }
 }
 
-pub(super) struct VoiceTrustMenu {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoiceTrustMenu;
 
 #[async_trait]
 impl ModuleComponent for VoiceTrustMenu {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -407,7 +371,7 @@ impl ModuleComponent for VoiceTrustMenu {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -415,14 +379,12 @@ impl ModuleComponent for VoiceTrustMenu {
     }
 }
 
-pub(super) struct VoiceKickMenu {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoiceKickMenu;
 
 #[async_trait]
 impl ModuleComponent for VoiceKickMenu {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -434,7 +396,7 @@ impl ModuleComponent for VoiceKickMenu {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -442,14 +404,12 @@ impl ModuleComponent for VoiceKickMenu {
     }
 }
 
-pub(super) struct VoiceRenameModal {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoiceRenameModal;
 
 #[async_trait]
 impl ModuleModal for VoiceRenameModal {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -461,7 +421,7 @@ impl ModuleModal for VoiceRenameModal {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -469,14 +429,12 @@ impl ModuleModal for VoiceRenameModal {
     }
 }
 
-pub(super) struct VoiceLimitModal {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoiceLimitModal;
 
 #[async_trait]
 impl ModuleModal for VoiceLimitModal {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -488,7 +446,7 @@ impl ModuleModal for VoiceLimitModal {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -496,14 +454,12 @@ impl ModuleModal for VoiceLimitModal {
     }
 }
 
-pub(super) struct VoiceBitrateModal {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoiceBitrateModal;
 
 #[async_trait]
 impl ModuleModal for VoiceBitrateModal {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -515,7 +471,7 @@ impl ModuleModal for VoiceBitrateModal {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 
@@ -523,14 +479,12 @@ impl ModuleModal for VoiceBitrateModal {
     }
 }
 
-pub(super) struct VoicePasswordModal {
-    pub(super) voice_states: Arc<VoiceStateCache>,
-}
+pub(super) struct VoicePasswordModal;
 
 #[async_trait]
 impl ModuleModal for VoicePasswordModal {
     fn module(&self) -> Option<&'static str> {
-        Some("temp_voice")
+        Some(MODULE)
     }
 
     fn id_match(&self) -> IdMatch {
@@ -542,7 +496,7 @@ impl ModuleModal for VoicePasswordModal {
             &cx.ctx.http,
             cx.interaction,
             &cx.app.db,
-            &self.voice_states,
+            &cx.app.presence,
         )
         .await?;
 

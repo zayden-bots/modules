@@ -1,3 +1,4 @@
+use contracts::{ActivityCx, activity};
 use rand::RngExt;
 use serenity::all::{
     ButtonStyle,
@@ -22,7 +23,7 @@ use zayden_core::{
     update,
 };
 
-use super::guild_id;
+use crate::activity::game_won;
 use crate::custom_id::{ArcadeId, HangmanAction, HangmanGame};
 use crate::error::{ArcadeError, Result};
 use crate::game::Game;
@@ -162,6 +163,7 @@ pub(super) async fn component(
     }
 
     let http = &cx.ctx.http;
+    let mut won = None;
     let (next, ended) = match action {
         HangmanAction::Quit => (game, Some(Ended::Quit)),
         HangmanAction::GuessLow | HangmanAction::GuessHigh => {
@@ -180,20 +182,29 @@ pub(super) async fn component(
             match hangman::status(word, guessed) {
                 Status::Won { lives_left } => {
                     let points = hangman::points(lives_left);
-                    let guild = guild_id(cx.interaction.guild_id)?;
-                    if !state.hangman_wins.claim(cx.interaction.message.id.get()) {
+                    let guild =
+                        cx.interaction.guild_id.ok_or(ArcadeError::GuildOnly)?;
+                    let message_id = cx.interaction.message.id.get();
+                    if !state.hangman_wins.claim(message_id) {
                         return Err(ArcadeError::GameOver);
                     }
                     scores::award(
                         &cx.app.db,
                         &cx.caps,
                         cx.me.slot,
-                        guild,
+                        as_i64(guild.get()),
                         as_i64(user),
                         Game::Hangman,
                         points,
                     )
                     .await?;
+                    won = Some(game_won(
+                        guild,
+                        cx.me.slot,
+                        cx.interaction.user.id,
+                        cx.interaction.channel_id,
+                        message_id,
+                    ));
                     (next, Some(Ended::Won(points)))
                 },
                 Status::Lost => (next, Some(Ended::Lost)),
@@ -202,5 +213,11 @@ pub(super) async fn component(
         },
     };
     let (embed, components) = render(next, word, ended);
-    update(http, cx.interaction, embed, components).await
+    let updated = update(http, cx.interaction, embed, components).await;
+    // The score is saved, so a failed reply doesn't cost the win.
+    if let Some(won) = won {
+        activity::emit(&ActivityCx { http, app: &cx.app, caps: &cx.caps }, &[won])
+            .await;
+    }
+    updated
 }

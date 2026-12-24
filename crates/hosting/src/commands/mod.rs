@@ -9,6 +9,7 @@ use serenity::all::{
     CreateCommandOption,
     CreateEmbed,
     CreateInteractionResponse,
+    CreateModal,
     EditInteractionResponse,
     Http,
     ResolvedOption,
@@ -159,20 +160,34 @@ async fn host(
     entitlements: &EntitlementService,
     game_key: &str,
 ) -> Result<()> {
+    let form =
+        order_form(runtime, pool, entitlements, interaction.user.id, game_key)
+            .await?;
+
+    interaction
+        .create_response(http, CreateInteractionResponse::Modal(form))
+        .await?;
+
+    Ok(())
+}
+
+pub async fn order_form<'a>(
+    runtime: &'a HostingRuntime,
+    pool: &PgPool,
+    entitlements: &EntitlementService,
+    owner: UserId,
+    game_key: &str,
+) -> Result<CreateModal<'a>> {
+    if runtime.catalog.is_empty() {
+        return Err(HostingError::Disabled);
+    }
+
     let game = runtime.catalog.get(game_key)?;
-    let owner = interaction.user.id;
     let tier = entitlements.user_tier(owner.get()).await;
 
     check_capacity(runtime, pool, owner, tier, Plan::Small).await?;
 
-    interaction
-        .create_response(
-            http,
-            CreateInteractionResponse::Modal(modal::spec_modal(game, tier)),
-        )
-        .await?;
-
-    Ok(())
+    Ok(modal::spec_modal(game, tier))
 }
 
 async fn list(

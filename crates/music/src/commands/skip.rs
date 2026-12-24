@@ -31,22 +31,19 @@ pub(super) async fn run(
         matches!(options.remove("force"), Some(ResolvedValue::Boolean(true)));
 
     let user_id = ctx.interaction.user.id;
-    let bot_channel = ctx
-        .music
-        .occupancy()
-        .channel_of(ctx.guild_id, ctx.bot_id)
-        .ok_or(MusicError::NotConnected)?;
-    if ctx.music.occupancy().channel_of(ctx.guild_id, user_id) != Some(bot_channel) {
+    let bot_channel = ctx.bot_channel()?;
+    if ctx.channel_of(user_id) != Some(bot_channel) {
         return Err(MusicError::UserNotInVoice);
     }
 
     let settings = ctx.settings().await?;
-    let privileged = ctx.is_privileged(&settings);
+    let control = ctx.require_control(&settings).await;
+    let privileged = control.is_ok();
     if force {
-        ctx.require_privileged(&settings)?;
+        control?;
     }
-    let listeners =
-        ctx.music.occupancy().non_bot_count(ctx.guild_id, bot_channel, ctx.bot_id);
+    let listeners = ctx.listeners(bot_channel);
+    let needed = permissions::vote_threshold(listeners.len());
 
     let player = ctx.music.get(ctx.guild_id).ok_or(MusicError::NothingPlaying)?;
 
@@ -54,11 +51,11 @@ pub(super) async fn run(
         let mut guard = player.lock().await;
         let now = guard.current.as_ref().ok_or(MusicError::NothingPlaying)?;
         let is_requester = now.track.requested_by == user_id;
-        let alone = listeners <= 1;
+        let alone = listeners.len() <= 1;
 
         let can_skip_now = force || privileged || is_requester || alone || {
             guard.skip_votes.insert(user_id);
-            guard.skip_votes.len() >= permissions::vote_threshold(listeners)
+            permissions::votes_present(&guard.skip_votes, &listeners) >= needed
         };
 
         if can_skip_now {
@@ -73,8 +70,8 @@ pub(super) async fn run(
             }
         } else {
             Outcome::VoteRegistered {
-                have: guard.skip_votes.len(),
-                needed: permissions::vote_threshold(listeners),
+                have: permissions::votes_present(&guard.skip_votes, &listeners),
+                needed,
             }
         }
     };

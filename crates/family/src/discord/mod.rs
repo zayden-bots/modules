@@ -1,11 +1,16 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
-use zayden_core::{Module, OverlapError, RegistryBuilder};
+use contracts::{Kinship, ProfileSection};
+use zayden_core::{CapabilityBuilder, Module, OverlapError, RegistryBuilder};
 
 mod command;
 mod components;
 
 use command::Family;
 use components::{AdoptAccept, AdoptDecline, MarryAccept, MarryDecline};
+
+use crate::{FamilyKinship, FamilySection};
 
 pub struct FamilyModule;
 
@@ -35,5 +40,10 @@ impl Module for FamilyModule {
             .add_component(AdoptAccept)?
             .add_component(AdoptDecline)?;
         Ok(())
+    }
+
+    fn provide(&self, caps: &mut CapabilityBuilder) {
+        caps.offer::<dyn Kinship>("family", Arc::new(FamilyKinship));
+        caps.offer::<dyn ProfileSection>("family", Arc::new(FamilySection));
     }
 }

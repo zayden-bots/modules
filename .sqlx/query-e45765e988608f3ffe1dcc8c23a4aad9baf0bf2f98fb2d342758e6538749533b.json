@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT counts AS \"counts!\", rank AS \"rank!\" FROM (\n            SELECT s.user_id, SUM(s.correct)::bigint AS counts,\n                ROW_NUMBER() OVER (ORDER BY SUM(s.correct) DESC, s.user_id) AS rank\n            FROM counting_user_stats s\n            JOIN counting_channels c ON c.channel_id = s.channel_id\n            WHERE s.guild_id = $1 AND c.slot = $2\n            GROUP BY s.user_id HAVING SUM(s.correct) > 0\n        ) AS ranks WHERE user_id = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "counts!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "rank!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "e45765e988608f3ffe1dcc8c23a4aad9baf0bf2f98fb2d342758e6538749533b"
+}

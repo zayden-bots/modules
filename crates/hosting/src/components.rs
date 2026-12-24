@@ -21,6 +21,35 @@ use crate::provision::{self, Provisioned};
 use crate::store::{self, NewServer, billing, state};
 use crate::{HostingRuntime, commands};
 
+pub async fn order(
+    http: &Http,
+    interaction: &ComponentInteraction,
+    runtime: &HostingRuntime,
+    pool: &PgPool,
+    entitlements: &EntitlementService,
+) -> Result<()> {
+    let game_key = interaction
+        .data
+        .custom_id
+        .strip_prefix(modal::ORDER_PREFIX)
+        .ok_or_else(|| HostingError::internal("malformed order button id"))?;
+
+    let form = commands::order_form(
+        runtime,
+        pool,
+        entitlements,
+        interaction.user.id,
+        game_key,
+    )
+    .await?;
+
+    interaction
+        .create_response(http, CreateInteractionResponse::Modal(form))
+        .await?;
+
+    Ok(())
+}
+
 pub async fn spec_submitted(
     http: &Http,
     interaction: &ModalInteraction,

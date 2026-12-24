@@ -6,8 +6,9 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use command::Music;
 use components::{ControlPanel, QueuePager};
-use serenity::all::{FullEvent, GuildCreateGuild};
+use serenity::all::{GuildId, VoiceState};
 use songbird::Songbird;
+use zayden_app::presence::VoiceMove;
 use zayden_core::error::HandlerError;
 use zayden_core::{
     EventCtx,
@@ -17,10 +18,12 @@ use zayden_core::{
     ModuleError,
     OverlapError,
     RegistryBuilder,
+    as_i64,
+    as_u64,
 };
 
 use crate::resolver_config::build_resolver;
-use crate::{MusicManager, TrackResolver};
+use crate::{MusicManager, TrackResolver, voice};
 
 pub struct MusicModule {
     songbird: Arc<Songbird>,
@@ -66,23 +69,22 @@ impl Module for MusicModule {
     }
 
     fn events(&self) -> &'static [EventKind] {
-        &[EventKind::VoiceStateUpdate, EventKind::GuildCreate]
+        &[EventKind::VoiceStateUpdate]
     }
 
-    async fn on_event(
+    /// Only a bot that was disconnected ends its session; a move keeps playing.
+    async fn on_voice(
         &self,
-        _cx: &EventCtx<'_>,
-        ev: &FullEvent,
+        cx: &EventCtx<'_>,
+        moved: &VoiceMove,
+        _state: &VoiceState,
     ) -> Result<(), HandlerError> {
-        if let FullEvent::VoiceStateUpdate { new, .. } = ev {
-            self.music.occupancy().update(new);
-        } else if let FullEvent::GuildCreate {
-            guild: GuildCreateGuild::Available(guild),
-            ..
-        } = ev
-        {
-            self.music.occupancy().guild_create(guild);
+        if moved.to.is_some() || moved.user != as_i64(cx.me.user_id.get()) {
+            return Ok(());
         }
+
+        let guild_id = GuildId::new(as_u64(moved.guild));
+        voice::end_lost_session(&self.songbird, &self.music, guild_id).await?;
         Ok(())
     }
 }

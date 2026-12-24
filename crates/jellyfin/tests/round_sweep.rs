@@ -1,4 +1,4 @@
-//! Round retention for `/play jellyfin guess` and `/play jellyfin trivia`.
+//! Round retention for `/play jellyfin guess`.
 //!
 //! Rounds are write-once scratch state: `claim` refuses anything past
 //! `expires_at`, and scores are settled into `stat_values`, so a round
@@ -8,6 +8,7 @@
 //! These need a live Postgres — each `#[sqlx::test]` creates and drops its own
 //! migrated database, so `DATABASE_URL` must point at a throwaway server.
 
+mod app;
 mod caps;
 
 use contracts::{BoardPeriod, BoardProvider, BoardQuery, Place};

@@ -19,6 +19,7 @@ pub mod goals;
 mod level_reward;
 pub mod members;
 pub mod models;
+pub mod section;
 pub mod stamina;
 pub mod transfer;
 pub mod utils;
@@ -30,7 +31,6 @@ pub use close::{LottoDraw, WeeklyGems};
 pub use commands::Commands;
 pub use commands::craft::{CraftCommit, CraftDelta, CraftManager, CraftRow};
 pub use commands::dig::{DigCommit, DigDelta, DigRow};
-pub use commands::goals::GoalsManager;
 pub use commands::prestige::{PrestigeManager, PrestigeRow, miner_cap_without};
 pub use commands::work::{WorkCommit, WorkDelta};
 pub use common::{
@@ -51,7 +51,7 @@ pub use common::{
 pub use discord::GamblingModule;
 pub use error::{GamblingError, Result};
 pub use games::{LottoManager, LottoRow, jackpot, select_winners};
-pub use goals::GoalHandler;
+pub use goals::{Advance, Draw, GoalNotice, GoalsActivity, GoalsManager};
 pub use level_reward::CoinReward;
 pub use models::{
     AppliedEffect,
@@ -79,6 +79,7 @@ pub use models::{
     Stamina,
     out_of_stamina,
 };
+pub use section::GamblingSection;
 pub use stamina::{StaminaCron, StaminaManager};
 pub use wallet::GamblingWallet;
 pub use worker::GamblingWorker;

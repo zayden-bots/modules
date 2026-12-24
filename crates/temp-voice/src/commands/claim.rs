@@ -3,16 +3,19 @@ use serenity::all::{
     CommandInteraction,
     Context,
     EditInteractionResponse,
+    GuildId,
 };
 use sqlx::PgPool;
+use zayden_app::presence::Presence;
 
-use crate::{TempVoiceError, VoiceChannelRow, VoiceStateCache, actions};
+use crate::{TempVoiceError, VoiceChannelRow, actions};
 
 pub(super) async fn claim(
     ctx: &Context,
     interaction: &CommandInteraction,
     pool: &PgPool,
-    voice_states: &VoiceStateCache,
+    presence: &Presence,
+    guild_id: GuildId,
     channel_id: ChannelId,
     row: VoiceChannelRow,
 ) -> Result<(), TempVoiceError> {
@@ -21,7 +24,8 @@ pub(super) async fn claim(
     let msg = actions::claim(
         &ctx.http,
         pool,
-        voice_states,
+        presence,
+        guild_id,
         channel_id,
         row,
         interaction.user.id,

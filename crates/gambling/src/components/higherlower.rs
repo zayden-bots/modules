@@ -10,21 +10,19 @@ use serenity::all::{
     CreateInteractionResponse,
     CreateInteractionResponseMessage,
     EmojiId,
-    Http,
     parse_emoji,
 };
 use sqlx::PgPool;
 use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
 use zayden_app::stats::{self, Bump};
-use zayden_core::{EmojiCache, FormatNum, RuntimeState, as_i64};
+use zayden_core::{Capabilities, EmojiCache, FormatNum, RuntimeState, as_i64};
 
 use crate::components::HigherLowerCustomId;
 use crate::events::{Dispatch, Event, GameEvent};
 use crate::games::higherlower::create_embed;
 use crate::{
     CARD_DECK,
-    Coins,
     GamblingError,
     GamblingManager,
     GameDelta,
@@ -65,6 +63,7 @@ impl HigherLower {
         interaction: &ComponentInteraction,
         pool: &PgPool,
         slot: Slot,
+        caps: &Capabilities,
     ) -> Result<()> {
         let guess = interaction.data.custom_id.parse::<HigherLowerCustomId>()?;
 
@@ -89,30 +88,23 @@ impl HigherLower {
             })?
         };
 
+        let dispatch = Dispatch::new(
+            &ctx.http,
+            pool,
+            slot,
+            &emojis,
+            caps,
+            interaction.guild_id,
+        );
+
         match guess {
             HigherLowerCustomId::Higher => {
-                Self::higher(
-                    &ctx.http,
-                    interaction,
-                    pool,
-                    slot,
-                    &emojis,
-                    details,
-                    Draw { prev, next },
-                )
-                .await?;
+                Self::higher(&dispatch, interaction, details, Draw { prev, next })
+                    .await?;
             },
             HigherLowerCustomId::Lower => {
-                Self::lower(
-                    &ctx.http,
-                    interaction,
-                    pool,
-                    slot,
-                    &emojis,
-                    details,
-                    Draw { prev, next },
-                )
-                .await?;
+                Self::lower(&dispatch, interaction, details, Draw { prev, next })
+                    .await?;
             },
         }
 
@@ -120,11 +112,8 @@ impl HigherLower {
     }
 
     async fn higher(
-        http: &Http,
+        dispatch: &Dispatch<'_>,
         interaction: &ComponentInteraction,
-        pool: &PgPool,
-        slot: Slot,
-        emojis: &EmojiCache,
         mut details: Self,
         draw: Draw,
     ) -> Result<()> {
@@ -144,7 +133,7 @@ impl HigherLower {
         details.seq.push(format!("<:{}:{}>", next.1, next.0));
 
         if !winner {
-            details.game_end(http, interaction, pool, slot, emojis).await?;
+            details.game_end(dispatch, interaction).await?;
 
             return Ok(());
         }
@@ -166,18 +155,18 @@ impl HigherLower {
         };
 
         interaction
-            .create_response(http, CreateInteractionResponse::UpdateMessage(msg))
+            .create_response(
+                dispatch.http,
+                CreateInteractionResponse::UpdateMessage(msg),
+            )
             .await?;
 
         Ok(())
     }
 
     async fn lower(
-        http: &Http,
+        dispatch: &Dispatch<'_>,
         interaction: &ComponentInteraction,
-        pool: &PgPool,
-        slot: Slot,
-        emojis: &EmojiCache,
         mut details: Self,
         draw: Draw,
     ) -> Result<()> {
@@ -197,7 +186,7 @@ impl HigherLower {
         details.seq.push(format!("<:{}:{}>", next.1, next.0));
 
         if !winner {
-            details.game_end(http, interaction, pool, slot, emojis).await?;
+            details.game_end(dispatch, interaction).await?;
 
             return Ok(());
         }
@@ -219,7 +208,10 @@ impl HigherLower {
         };
 
         interaction
-            .create_response(http, CreateInteractionResponse::UpdateMessage(msg))
+            .create_response(
+                dispatch.http,
+                CreateInteractionResponse::UpdateMessage(msg),
+            )
             .await?;
 
         Ok(())
@@ -274,51 +266,45 @@ impl HigherLower {
 
     async fn game_end(
         self,
-        http: &Http,
+        dispatch: &Dispatch<'_>,
         interaction: &ComponentInteraction,
-        pool: &PgPool,
-        slot: Slot,
-        emojis: &EmojiCache,
     ) -> Result<()> {
-        let mut row = GameRow::get(pool, slot, interaction.user.id)
-            .await?
-            .unwrap_or_else(|| GameRow::new(interaction.user.id));
-
-        let before = row.clone();
-
-        row.add_coins(self.payout);
+        let user = interaction.user.id;
 
         let colour =
             if self.payout > self.bet { Colour::DARK_GREEN } else { Colour::RED };
 
-        Dispatch::new(http, pool, slot, emojis)
-            .fire(
+        // The bet was taken when the game began.
+        let mut tx = dispatch.pool.begin().await?;
+        let stored = GameRow::commit_tx(
+            &mut tx,
+            dispatch.slot,
+            user,
+            &GameDelta::coins(self.payout),
+        )
+        .await?
+        .ok_or(GamblingError::TransactionConflict)?;
+        stats::bump(&mut tx, dispatch.slot, None, &[Bump {
+            user: as_i64(user.get()),
+            stat: HIGHERLOWER,
+            amount: self.score,
+        }])
+        .await?;
+        tx.commit().await?;
+
+        let goals = dispatch
+            .fire_or_log(
                 interaction.channel_id,
-                &mut row,
-                Event::Game(GameEvent::new(
+                &Event::Game(GameEvent::new(
                     "higherorlower",
-                    interaction.user.id,
+                    user,
                     self.bet,
                     self.payout,
                     self.payout > self.bet,
                 )),
             )
-            .await?;
-
-        let delta = GameDelta::between(&before, &row);
-
-        let coins = GameRow::commit(pool, slot, interaction.user.id, &delta)
-            .await?
-            .ok_or(GamblingError::TransactionConflict)?
-            .coins
-            .format();
-
-        stats::bump(&mut *pool.acquire().await?, slot, None, &[Bump {
-            user: as_i64(interaction.user.id.get()),
-            stat: HIGHERLOWER,
-            amount: self.score,
-        }])
-        .await?;
+            .await;
+        let coins = (stored.coins + goals.coins).format();
 
         let result = format!("Payout: {}", self.payout.format());
 
@@ -333,7 +319,7 @@ impl HigherLower {
 
         interaction
             .create_response(
-                http,
+                dispatch.http,
                 CreateInteractionResponse::UpdateMessage(
                     CreateInteractionResponseMessage::new()
                         .embed(embed)

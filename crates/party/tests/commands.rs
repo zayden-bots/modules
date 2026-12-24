@@ -167,12 +167,15 @@ fn only_adult_emote_offers_a_style() {
 }
 
 #[test]
-fn play_trivia_keeps_the_options_of_trivia_play() {
+fn play_trivia_has_a_source_that_autocompletes() {
     let trivia = definition(Rating::Teen, "play party trivia").unwrap();
 
     assert_eq!(trivia["type"], 1);
     assert_eq!(trivia["description"], "Start a trivia round.");
-    assert_eq!(names(&trivia), ["reveal", "custom", "answer"]);
+    assert_eq!(names(&trivia), ["source", "reveal", "custom", "answer"]);
+    let source = &trivia["options"][0];
+    assert_eq!(source["autocomplete"], true);
+    assert!(!source["required"].as_bool().unwrap_or(false));
 }
 
 #[test]

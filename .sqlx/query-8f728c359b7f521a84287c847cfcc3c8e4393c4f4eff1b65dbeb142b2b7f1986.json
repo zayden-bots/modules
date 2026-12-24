@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO reward_counters (slot, user_id, source, day, n)\n        SELECT 'zayden', $1, source, (now() AT TIME ZONE 'UTC')::date - 1, 500\n        FROM UNNEST(ARRAY['trivia', 'voice']) AS source",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8f728c359b7f521a84287c847cfcc3c8e4393c4f4eff1b65dbeb142b2b7f1986"
+}

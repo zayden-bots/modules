@@ -16,7 +16,7 @@ pub use buy::buy;
 pub use list::list;
 pub use sell::sell;
 use zayden_app::applications::Slot;
-use zayden_core::parse_subcommand;
+use zayden_core::{Capabilities, parse_subcommand};
 
 use super::Commands;
 use crate::{GamblingError, Result, SHOP_ITEMS, ShopPage};
@@ -28,6 +28,7 @@ impl Commands {
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
         slot: Slot,
+        caps: &Capabilities,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -38,7 +39,7 @@ impl Commands {
                 list(ctx, interaction, pool, slot, &options).await?;
             },
             "buy" => {
-                buy(ctx, interaction, pool, slot, &options).await?;
+                buy(ctx, interaction, pool, slot, caps, &options).await?;
             },
             "sell" => {
                 sell(ctx, interaction, pool, slot, &options).await?;

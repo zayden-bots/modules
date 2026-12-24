@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO reward_counters AS c (slot, user_id, source, day, n)\n            VALUES ($1, $2, $3, (now() AT TIME ZONE 'UTC')::date, $4::bigint)\n            ON CONFLICT (slot, user_id, source, day) DO UPDATE SET n = c.n + EXCLUDED.n\n            RETURNING n::bigint AS \"n!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7d2e0b955004887109d6d77f55d3a29d6f77b5f1b49fdd965071340d8a161820"
+}

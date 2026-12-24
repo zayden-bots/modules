@@ -3,9 +3,19 @@ mod caps;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
-use contracts::{ContractError, StatChange, StatListener, StatRef, StatSource};
+use contracts::profile::Field;
+use contracts::{
+    ContractError,
+    ProfileSection,
+    SectionCx,
+    StatChange,
+    StatListener,
+    StatRef,
+    StatSource,
+};
+use counting::section::may_see_counts;
 use counting::stats::{CountingStats, notify_counts};
-use counting::{CountingError, CountingModule, settings};
+use counting::{CountingError, CountingModule, CountingSection, settings};
 use serenity::all::{GuildId, UserId};
 use sqlx::{PgConnection, PgPool};
 use zayden_app::applications::Slot;
@@ -212,5 +222,66 @@ async fn nothing_is_sent_when_no_listener_wants_counts(pool: PgPool) -> TestResu
     notify_counts(&pool, &caps, Slot::Zayden, HOME, UserId::new(7)).await?;
 
     assert_eq!(listener.heard(), []);
+    Ok(())
+}
+
+async fn section(
+    pool: &PgPool,
+    slot: Slot,
+    guild: GuildId,
+    user: u64,
+) -> Result<Option<Vec<Field>>, ContractError> {
+    let cx = SectionCx { pool, slot, guild, user: UserId::new(user), stats: &[] };
+    let section = CountingSection.section(&cx).await?;
+    Ok(section.map(|section| section.fields))
+}
+
+fn standing(counts: &str, rank: &str) -> [Field; 2] {
+    [Field { label: "Counts", value: counts.to_owned() }, Field {
+        label: "Rank",
+        value: rank.to_owned(),
+    }]
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn the_section_ranks_counts_within_one_server_and_slot(
+    pool: PgPool,
+) -> TestResult {
+    seed(&pool).await?;
+
+    for (user, counts, rank) in
+        [(9, "30", "#1"), (7, "10", "#2"), (5, "9", "#3"), (8, "4", "#4")]
+    {
+        let found = section(&pool, Slot::Zayden, HOME, user).await?;
+        assert_eq!(found.unwrap(), standing(counts, rank), "{user}");
+    }
+    let maria = section(&pool, Slot::Maria, HOME, 7).await?;
+    assert_eq!(maria.unwrap(), standing("100", "#1"));
+    let away = section(&pool, Slot::Zayden, AWAY, 7).await?;
+    assert_eq!(away.unwrap(), standing("1,000", "#1"));
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_member_who_never_counted_has_no_section(pool: PgPool) -> TestResult {
+    seed(&pool).await?;
+    correct(&pool, (1, 10), 6, 0).await?;
+
+    assert_eq!(section(&pool, Slot::Zayden, HOME, 6).await?, None);
+    assert_eq!(section(&pool, Slot::Zayden, AWAY, 5).await?, None);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn private_counts_are_only_for_their_owner(pool: PgPool) -> TestResult {
+    let (owner, other) = (UserId::new(7), UserId::new(9));
+    assert!(may_see_counts(&pool, other, owner).await?);
+
+    let mut conn = pool.acquire().await?;
+    zayden_app::privacy::set(&mut conn, 7, &[("profile.counting", false)]).await?;
+    drop(conn);
+
+    assert!(!may_see_counts(&pool, other, owner).await?);
+    assert!(may_see_counts(&pool, owner, owner).await?);
     Ok(())
 }

@@ -32,10 +32,16 @@ impl ModuleCommand for Shop {
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let interaction = cx.interaction;
         let options = interaction.data.options();
-        let run =
-            Commands::shop(cx.ctx, interaction, options, &cx.app.db, cx.me.slot)
-                .await
-                .map_err(HandlerError::from);
+        let run = Commands::shop(
+            cx.ctx,
+            interaction,
+            options,
+            &cx.app.db,
+            cx.me.slot,
+            &cx.caps,
+        )
+        .await
+        .map_err(HandlerError::from);
         members::after_run(
             &cx.app.db,
             cx.me.slot,

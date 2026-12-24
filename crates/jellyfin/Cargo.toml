@@ -23,6 +23,7 @@ jiff = { workspace = true, features = ["std", "tz-system", "tz-fat", "tzdb-bundl
 jiff-sqlx = { workspace = true }
 moka = { workspace = true, features = ["future"] }
 quick-xml = { workspace = true }
+rand = { workspace = true, features = ["thread_rng"] }
 reqwest = { workspace = true, features = ["rustls", "http2", "json", "query"] }
 secrecy = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
@@ -36,4 +37,4 @@ url = { workspace = true }
 
 [dev-dependencies]
 schema = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "rt-multi-thread"] }

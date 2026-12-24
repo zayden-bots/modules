@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use contracts::eligibility::eligible_at;
 use contracts::{StatRef, StatSource};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
@@ -20,6 +19,8 @@ pub const KINDS: &[&str] = &[SYNC, MEMBER];
 const PAGE: i64 = 500;
 const RETRY: SignedDuration = SignedDuration::from_mins(1);
 const MAX_RETRIES: u32 = 5;
+/// A server can lower its account age, so nobody waits longer for the next look.
+const LOOK_AGAIN: SignedDuration = SignedDuration::from_hours(24);
 
 /// Gives a stat's roles to everyone who already reached them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,7 +41,7 @@ impl SyncPayload {
     }
 }
 
-/// Looks at one member again once the account is old enough.
+/// Looks at one member again, whose account was too young before.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemberPayload {
     pub guild: i64,
@@ -79,23 +80,38 @@ pub async fn queue_sync(
     queue(conn, *guild, slot, SYNC, key, run_at, payload).await
 }
 
+/// Looks at everyone in the guild again, for every bot. Call it when the server's
+/// account age went down, so those it lets in don't wait for their own turn.
+pub async fn resync_guild(conn: &mut PgConnection, guild: i64) -> sqlx::Result<()> {
+    let rules = sqlx::query!(
+        "SELECT DISTINCT slot, stat FROM milestone_rules
+         WHERE guild_id = $1 ORDER BY slot, stat",
+        guild
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for rule in rules {
+        if let Ok(slot) = rule.slot.parse::<Slot>() {
+            let payload = SyncPayload::all(guild, &rule.stat);
+            queue_sync(conn, slot, &payload, Timestamp::now()).await?;
+        }
+    }
+    Ok(())
+}
+
+/// When to look at a member again whose account is old enough at `old_enough`.
+pub(crate) fn next_look(old_enough: Timestamp, now: Timestamp) -> Timestamp {
+    old_enough.min(now.checked_add(LOOK_AGAIN).unwrap_or(Timestamp::MAX))
+}
+
 pub(crate) async fn queue_member(
     conn: &mut PgConnection,
     slot: Slot,
     payload: &MemberPayload,
-) -> sqlx::Result<()> {
-    queue_member_at(conn, slot, payload, Timestamp::MIN).await
-}
-
-async fn queue_member_at(
-    conn: &mut PgConnection,
-    slot: Slot,
-    payload: &MemberPayload,
-    not_before: Timestamp,
+    run_at: Timestamp,
 ) -> sqlx::Result<()> {
     let MemberPayload { guild, user, stat, .. } = payload;
     let key = format!("milestones:{guild}:{}:{stat}:member:{user}", slot.as_str());
-    let run_at = eligible_at(UserId::new(as_u64(*user))).max(not_before);
     queue(conn, *guild, slot, MEMBER, key, run_at, payload).await
 }
 
@@ -202,7 +218,7 @@ pub(crate) async fn run_member(
     if payload.attempt < MAX_RETRIES {
         payload.attempt += 1;
         let mut conn = pool.acquire().await?;
-        queue_member_at(&mut conn, slot, &payload, retry_at()).await?;
+        queue_member(&mut conn, slot, &payload, retry_at()).await?;
     }
     Err(error)
 }

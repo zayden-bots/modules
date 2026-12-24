@@ -1,6 +1,8 @@
 mod common;
+#[path = "common/seed.rs"]
+mod seed;
 
-use common::{app, seed_carryover, seed_guild_row};
+use common::app;
 use contracts::{
     BoardDef,
     BoardPeriod,
@@ -15,10 +17,12 @@ use contracts::{
     Subject,
     Unit,
 };
-use levels::{LevelsBoards, LevelsModule, LevelsStats};
+use levels::{LevelsBoards, LevelsModule, LevelsStats, voice};
+use seed::{seed_carryover, seed_guild_row};
 use serenity::all::{GenericChannelId, GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
+use zayden_app::presence::VoiceMinutes;
 use zayden_core::{CapabilityBuilder, Module};
 
 const HOME: GuildId = GuildId::new(1_001);
@@ -27,6 +31,10 @@ const USERS: u64 = 23;
 
 fn board() -> Option<&'static BoardDef> {
     LevelsBoards.boards().first()
+}
+
+fn voice_board() -> Option<&'static BoardDef> {
+    LevelsBoards.boards().get(1)
 }
 
 const fn query(board: &'static BoardDef, place: Place, page: u32) -> BoardQuery {
@@ -103,8 +111,8 @@ fn board_follows_the_contract() {
         ("levels", "Who's chatting the most.", "board")
     );
 
-    let boards = LevelsBoards.boards();
-    assert_eq!(boards.len(), 1);
+    let keys: Vec<_> = LevelsBoards.boards().iter().map(|board| board.key).collect();
+    assert_eq!(keys, ["levels.xp", "levels.voice"]);
     let xp = board().unwrap();
     assert_eq!((xp.key, xp.choice, xp.label), ("levels.xp", "xp", "Levels"));
     assert_eq!((xp.emoji, xp.value_label, xp.prefix), ("📈", "Level", "Level "));
@@ -115,6 +123,16 @@ fn board_follows_the_contract() {
     assert_eq!(xp.note, None);
     assert_eq!(xp.empty, "Nobody has earned XP yet.");
     assert!(xp.ranks_users);
+
+    let voice = voice_board().unwrap();
+    assert_eq!((voice.label, voice.value_label), ("Voice time", "Minutes"));
+    assert_eq!(voice.scopes, [ScopeKind::Server, ScopeKind::Global]);
+    assert_eq!(voice.periods, [
+        BoardPeriod::All,
+        BoardPeriod::Week,
+        BoardPeriod::Month
+    ]);
+    assert_eq!(voice.extra, <[&str; 0]>::default());
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
@@ -257,7 +275,7 @@ const fn level_of(slot: Slot, guild: GuildId) -> StatRef<'static> {
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
-async fn the_module_offers_the_level_stat(pool: PgPool) {
+async fn the_module_offers_its_stats(pool: PgPool) {
     let mut builder = CapabilityBuilder::new();
     LevelsModule::new().provide(&mut builder);
     let caps = builder.build(app(&pool));
@@ -267,7 +285,10 @@ async fn the_module_offers_the_level_stat(pool: PgPool) {
     assert_eq!(*module, "levels");
     let described: Vec<_> =
         source.stats().iter().map(|stat| (stat.key, stat.describe(5))).collect();
-    assert_eq!(described, [("levels.level", "Level 5".to_owned())]);
+    assert_eq!(described, [
+        ("levels.level", "Level 5".to_owned()),
+        ("levels.voice", "5 voice minutes".to_owned())
+    ]);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
@@ -322,4 +343,46 @@ async fn members_at_a_level_are_paged_by_id(pool: PgPool) {
     let unknown = StatRef { stat: "levels.xp", ..of };
     let found = LevelsStats.at_least(&mut conn, unknown, 0, 0, 10).await.unwrap();
     assert_eq!(found, []);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn voice_time_is_ranked_and_read_from_the_ledger(pool: PgPool) {
+    let caps = CapabilityBuilder::new().build(app(&pool));
+    let zayden = Slot::Zayden;
+    for (guild, minutes) in [(HOME, [(1, 5), (2, 30)]), (AWAY, [(1, 40), (3, 1)])] {
+        let minutes = minutes.map(|(user, minutes)| VoiceMinutes {
+            guild: guild.get().cast_signed(),
+            user,
+            minutes,
+        });
+        voice::record(&pool, &caps, zayden, guild, &minutes).await.unwrap();
+    }
+    let board = voice_board().unwrap();
+    let entry = |user: u64, value: i64| Entry {
+        subject: Subject::User(UserId::new(user)),
+        value,
+        extra: Vec::new(),
+        text: None,
+        live: false,
+    };
+
+    for period in [BoardPeriod::All, BoardPeriod::Week, BoardPeriod::Month] {
+        let home = BoardQuery { period, ..query(board, Place::Server(HOME), 1) };
+        assert_eq!(entries(&pool, home).await.unwrap(), [entry(2, 30), entry(1, 5)]);
+        let global = BoardQuery { period, ..query(board, Place::Global, 1) };
+        assert_eq!(entries(&pool, global).await.unwrap(), [
+            entry(1, 45),
+            entry(2, 30),
+            entry(3, 1)
+        ]);
+        let rank = LevelsBoards.rank_of(&pool, &home, UserId::new(1)).await.unwrap();
+        assert_eq!(rank, Some(2));
+    }
+
+    let mut conn = pool.acquire().await.unwrap();
+    let of = StatRef { stat: "levels.voice", ..level_of(zayden, HOME) };
+    let value = LevelsStats.value(&mut conn, of, UserId::new(2)).await.unwrap();
+    assert_eq!(value, 30);
+    let found = LevelsStats.at_least(&mut conn, of, 10, 0, 10).await.unwrap();
+    assert_eq!(found, [(UserId::new(2), 30)]);
 }

@@ -14,7 +14,7 @@ pub(super) async fn run(
     ctx.interaction.defer(ctx.http).await?;
 
     let settings = ctx.settings().await?;
-    ctx.require_privileged(&settings)?;
+    ctx.require_control(&settings).await?;
 
     let pos: i64 = required_option(&mut options, "position")?;
     let pos = usize::try_from(pos.saturating_sub(1))

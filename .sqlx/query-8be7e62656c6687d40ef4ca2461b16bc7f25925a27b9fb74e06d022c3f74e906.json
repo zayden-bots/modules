@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT board, period, count(DISTINCT period_start) AS \"wins!\"\n               FROM podium_results\n               WHERE guild_id = $1 AND slot = $2 AND user_id = $3 AND place = 1\n               GROUP BY board, period\n               ORDER BY max(period_start) DESC, board, period\n               LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "board",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "podium_results",
+            "name": "board"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "period",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "podium_results",
+            "name": "period"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "wins!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "8be7e62656c6687d40ef4ca2461b16bc7f25925a27b9fb74e06d022c3f74e906"
+}

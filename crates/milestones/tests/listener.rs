@@ -8,12 +8,23 @@ use std::time::Duration;
 use caps::{app, ledger};
 use common::{NONE, OF, add_rule, register_apps, roles_of};
 use contracts::levels::LEVEL_STAT;
-use contracts::stats::record;
-use contracts::{LevelUp, LevelUpListener, StatListener, StatRef};
-use milestones::MilestonesModule;
+use contracts::stats::{notify, record};
+use contracts::{
+    LedgerStats,
+    LevelUp,
+    LevelUpListener,
+    StatChange,
+    StatInfo,
+    StatListener,
+    StatRef,
+    StatSource,
+};
+use milestones::{MilestonesModule, rules};
+use serde_json::Value;
 use serenity::all::UserId;
 use sqlx::PgPool;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use zayden_app::state::AppState;
 use zayden_app::stats::{Bump, StatDef};
 use zayden_core::fragment::{assemble, check_limits, fragment_path};
 use zayden_core::{
@@ -28,11 +39,26 @@ use zayden_core::{
 };
 
 const USER: i64 = 100;
+const VERIFIED: StatInfo = StatInfo {
+    key: "verify.verified",
+    label: "Verified",
+    prefix: "",
+    suffix: "",
+    flag: true,
+};
+
+static FLAGS: [StatInfo; 1] = [VERIFIED];
 
 fn module_caps(pool: &PgPool) -> Capabilities {
     let mut builder = CapabilityBuilder::new();
     MilestonesModule::new().provide(&mut builder);
     builder.build(app(pool))
+}
+
+fn flags(app: &Arc<AppState>) -> Capabilities {
+    let mut builder = CapabilityBuilder::new();
+    builder.offer::<dyn StatSource>("verify", Arc::new(LedgerStats(&FLAGS)));
+    builder.build(Arc::clone(app))
 }
 
 fn stat_listener(caps: &Capabilities) -> Option<Arc<dyn StatListener>> {
@@ -158,4 +184,82 @@ async fn commands_appear_only_when_a_stat_is_offered(pool: PgPool) {
     let commands = assemble(&parts.fragments, |_| true);
     assert_eq!(commands.len(), 1);
     assert_eq!(check_limits(&commands), Ok(()));
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_yes_or_no_stat_gives_its_role_at_one(pool: PgPool) {
+    let flag = StatRef { stat: VERIFIED.key, ..OF };
+    register_apps(&pool).await.unwrap();
+    let goal = rules::goal(&VERIFIED, Some(5)).unwrap();
+    add_rule(&pool, flag, goal, 110, true).await.unwrap();
+    let caps = module_caps(&pool);
+    let change = StatChange {
+        slot: flag.slot,
+        guild: flag.guild,
+        user: UserId::new(as_u64(USER)),
+        stat: flag.stat.to_owned(),
+        value: 1,
+    };
+
+    let mut conn = pool.acquire().await.unwrap();
+    notify(&mut conn, &caps, flag.slot, flag.guild, &[change]).await.unwrap();
+
+    assert_eq!(roles_of(&pool, flag, USER).await.unwrap(), [110]);
+}
+
+/// The options of `add` and `remove` as `(name, required)`.
+fn options(caps: &Capabilities) -> Vec<Vec<(String, bool)>> {
+    let parts =
+        shared_parts(caps).unwrap_or_else(|_| RegistryBuilder::new().into_parts());
+    parts
+        .fragments
+        .iter()
+        .take(2)
+        .map(|fragment| {
+            let json =
+                serde_json::to_value(fragment.definition()).unwrap_or_default();
+            let options = json.get("options").and_then(Value::as_array).cloned();
+            options
+                .unwrap_or_default()
+                .iter()
+                .map(|option| {
+                    let name = option.get("name").and_then(Value::as_str);
+                    let required = option.get("required").and_then(Value::as_bool);
+                    (
+                        name.unwrap_or_default().to_owned(),
+                        required.unwrap_or_default(),
+                    )
+                })
+                .collect()
+        })
+        .collect()
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn the_number_is_optional_once_a_stat_needs_none(pool: PgPool) {
+    let app = app(&pool);
+    let list = |options: &[(&str, bool)]| -> Vec<(String, bool)> {
+        options
+            .iter()
+            .map(|(name, required)| ((*name).to_owned(), *required))
+            .collect()
+    };
+
+    assert_eq!(options(&ledger(&app)), [
+        list(&[("stat", true), ("role", true), ("value", true), ("keep", false)]),
+        list(&[("stat", true), ("value", true), ("role", false)]),
+    ]);
+    assert_eq!(options(&flags(&app)), [
+        list(&[("stat", true), ("role", true), ("value", false), ("keep", false)]),
+        list(&[("stat", true), ("value", false), ("role", false)]),
+    ]);
+}
+
+#[test]
+fn only_a_number_stat_needs_a_number() {
+    let number = StatInfo { flag: false, ..VERIFIED };
+    assert_eq!(rules::goal(&VERIFIED, None), Some(1));
+    assert_eq!(rules::goal(&VERIFIED, Some(9)), Some(1));
+    assert_eq!(rules::goal(&number, None), None);
+    assert_eq!(rules::goal(&number, Some(9)), Some(9));
 }

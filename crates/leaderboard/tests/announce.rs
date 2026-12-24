@@ -2,20 +2,25 @@
 mod apps;
 #[path = "common/discord.rs"]
 mod discord;
+#[path = "common/faults.rs"]
+mod faults;
 #[path = "common/queue.rs"]
 mod queue;
 
 use apps::{ZAYDEN_APP, register_apps};
 use contracts::BoardPeriod;
+use contracts::privacy::LEADERBOARDS;
 use discord::{Call, Discord, Route};
 use jiff::civil::date;
 use leaderboard::LeaderboardError;
 use leaderboard::announce::{self, ANNOUNCE, Announcement, Line, period_name};
 use leaderboard::names::Names;
+use leaderboard::privacy::HIDDEN;
 use queue::take_tasks;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
+use zayden_app::privacy::set;
 
 const GUILD: i64 = 10;
 const CHANNEL: i64 = 600;
@@ -32,7 +37,8 @@ fn announcement(by_name: bool) -> Announcement {
         title: "🏁 Points · Last week's winners".to_owned(),
         above: Some("In <#700>".to_owned()),
         lines,
-        below: Some("They have <@&500> until the next winners.".to_owned()),
+        below: None,
+        role: Some(500),
         footer: "Week of 7 December 2026".to_owned(),
         by_name,
         attempt: 0,
@@ -158,4 +164,54 @@ async fn a_forbidden_channel_is_not_retried(pool: PgPool) {
     assert_eq!(discord.requests().len(), 1);
     let tasks = take_tasks::<Announcement>(&pool, ANNOUNCE).await.unwrap();
     assert!(tasks.is_empty(), "{tasks:?}");
+}
+
+fn description(body: &Value) -> &str {
+    body.pointer("/embeds/0/description").and_then(Value::as_str).unwrap_or_default()
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_hidden_winner_is_neither_named_nor_given_away_by_the_role(pool: PgPool) {
+    let mut conn = pool.acquire().await.unwrap();
+    set(&mut conn, 100, &[(LEADERBOARDS.key, false)]).await.unwrap();
+    drop(conn);
+
+    for (by_name, second) in [(false, "<@101>"), (true, "Name 101")] {
+        let discord = Discord::start().await;
+        run(&discord, &pool, announcement(by_name)).await.unwrap();
+
+        let requests = discord.requests();
+        assert!(requests.iter().all(|(call, _)| *call != Call::User(100)));
+        let (_, body) = requests.last().unwrap();
+        let text = description(body);
+        assert!(text.contains(&format!("🥇 {HIDDEN} — 50 pts\n🥈 {second} —")));
+        assert!(!body.to_string().contains("100"), "{body}");
+        assert!(!text.contains("<@&500>"), "{text}");
+    }
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_post_waiting_from_before_still_reads(pool: PgPool) {
+    let discord = Discord::start().await;
+    let mut old = serde_json::to_value(announcement(false)).unwrap();
+    let fields = old.as_object_mut().unwrap();
+    fields.remove("role");
+    fields.insert("below".to_owned(), json!("They have <@&500>."));
+
+    run(&discord, &pool, serde_json::from_value(old).unwrap()).await.unwrap();
+
+    let requests = discord.requests();
+    assert!(description(&requests[0].1).ends_with("\n\nThey have <@&500>."));
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn unreadable_choices_hide_every_winner(pool: PgPool) {
+    let discord = Discord::start().await;
+    pool.close().await;
+
+    run(&discord, &pool, announcement(true)).await.unwrap();
+
+    let requests = discord.requests();
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    assert_eq!(description(&requests[0].1).matches(HIDDEN).count(), 4);
 }

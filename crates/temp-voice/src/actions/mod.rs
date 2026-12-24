@@ -3,7 +3,7 @@ mod ownership;
 mod privacy;
 mod settings;
 
-pub use access::{kick, password, trust};
+pub use access::{invite, kick, password, trust};
 pub use ownership::{claim, delete, transfer};
 pub use privacy::privacy;
 use serenity::all::UserId;

@@ -8,7 +8,7 @@ use serenity::all::{
 use sqlx::PgPool;
 use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
-use zayden_core::{FormatNum, RuntimeState, parse_options_ref};
+use zayden_core::{Capabilities, FormatNum, RuntimeState, parse_options_ref};
 
 use crate::common::shop::{ShopDelta, ShopManager, ShopRow};
 use crate::events::{Dispatch, Event, ShopPurchaseEvent};
@@ -29,6 +29,7 @@ pub async fn buy(
     interaction: &CommandInteraction,
     pool: &PgPool,
     slot: Slot,
+    caps: &Capabilities,
     options: &[ResolvedOption<'_>],
 ) -> Result<()> {
     let mut options = parse_options_ref(options);
@@ -131,17 +132,6 @@ pub async fn buy(
         data.emojis()
     };
 
-    Dispatch::new(&ctx.http, pool, slot, &emojis)
-        .fire(
-            interaction.channel_id,
-            &mut row,
-            Event::ShopPurchase(ShopPurchaseEvent::new(
-                interaction.user.id,
-                item.id,
-            )),
-        )
-        .await?;
-
     let delta = ShopDelta::between(&before, &row);
 
     let committed = ShopManager::commit_purchase(
@@ -153,6 +143,16 @@ pub async fn buy(
     )
     .await?
     .ok_or(GamblingError::TransactionConflict)?;
+
+    Dispatch::new(&ctx.http, pool, slot, &emojis, caps, interaction.guild_id)
+        .fire_or_log(
+            interaction.channel_id,
+            &Event::ShopPurchase(ShopPurchaseEvent::new(
+                interaction.user.id,
+                item.id,
+            )),
+        )
+        .await;
 
     let quantity = if is_mine_item {
         committed.mine.as_ref().and_then(|mine| mine.quantity(item.id)).ok_or_else(

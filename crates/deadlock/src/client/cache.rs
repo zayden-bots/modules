@@ -1,13 +1,35 @@
 use std::sync::Arc;
 
 use deadlock_api::DeadlockApiError;
+use deadlock_api::model::Rank;
 use moka::future::Cache;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use sqlx::PgPool;
 use tracing::warn;
 
 use super::{CachePolicy, DeadlockApi, Fetched};
+use crate::db::proxy_cache;
 use crate::error::{DeadlockError, Result};
+
+pub(super) const RANKS_KEY: &str = "ranks";
+
+fn row_key(key: &str, client_version: Option<u32>) -> String {
+    client_version.map_or_else(
+        || format!("{key}#latest"),
+        |version| format!("{key}#v{version}"),
+    )
+}
+
+/// Rank names as last fetched, however old; empty when they never were.
+pub(crate) async fn cached_ranks(pool: &PgPool) -> Result<Vec<Rank>> {
+    let key = row_key(RANKS_KEY, None);
+    let Some(row) = proxy_cache::get(pool, &key).await? else {
+        return Ok(Vec::new());
+    };
+    serde_json::from_str(&row.body)
+        .map_err(|source| DeadlockError::CacheDecode { key, source })
+}
 
 struct CacheRow {
     body: String,
@@ -44,10 +66,7 @@ impl DeadlockApi {
         F: FnOnce() -> Fut,
         Fut: Future<Output = deadlock_api::Result<T>>,
     {
-        let key = policy.client_version.map_or_else(
-            || format!("{key}#latest"),
-            |version| format!("{key}#v{version}"),
-        );
+        let key = row_key(&key, policy.client_version);
 
         if let Some(hit) = l1.get(&key).await {
             return Ok(hit);

@@ -1,3 +1,4 @@
+use contracts::StatInfo;
 use jiff::Timestamp;
 use sqlx::{Connection, PgConnection, PgExecutor};
 use zayden_app::applications::Slot;
@@ -35,6 +36,12 @@ pub enum Added {
     Full,
 }
 
+/// What to save as a threshold: a yes/no stat is always reached at 1.
+#[must_use]
+pub const fn goal(stat: &StatInfo, value: Option<i64>) -> Option<i64> {
+    if stat.flag { Some(1) } else { value }
+}
+
 pub async fn list(
     executor: impl PgExecutor<'_>,
     guild: i64,
@@ -52,6 +59,21 @@ pub async fn list(
     .await
 }
 
+/// Two additions at once must not both take the last place.
+pub(crate) async fn lock_guild(
+    conn: &mut PgConnection,
+    guild: i64,
+) -> sqlx::Result<()> {
+    ensure_guild(&mut *conn, guild).await?;
+    sqlx::query_scalar!(
+        "SELECT id FROM guilds WHERE id = $1 FOR NO KEY UPDATE",
+        guild
+    )
+    .fetch_one(conn)
+    .await?;
+    Ok(())
+}
+
 /// Saves a rule and queues the roles for members who already reached it. The caller
 /// has checked the role and the stat.
 pub async fn add(
@@ -61,14 +83,7 @@ pub async fn add(
     rule: &NewRule<'_>,
 ) -> sqlx::Result<Added> {
     let mut tx = conn.begin().await?;
-    ensure_guild(&mut *tx, guild).await?;
-    // Two additions at once must not both take the last place.
-    sqlx::query_scalar!(
-        "SELECT id FROM guilds WHERE id = $1 FOR NO KEY UPDATE",
-        guild
-    )
-    .fetch_one(&mut *tx)
-    .await?;
+    lock_guild(&mut tx, guild).await?;
 
     let saved = sqlx::query!(
         r#"SELECT count(*) AS "count!",

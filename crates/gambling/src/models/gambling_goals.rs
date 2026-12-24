@@ -1,46 +1,19 @@
-use jiff::Timestamp;
-use jiff::tz::TimeZone;
-use jiff_sqlx::{Date, ToSqlx};
-use serenity::all::UserId;
 use sqlx::FromRow;
-use zayden_core::{FormatNum, as_i64};
+use zayden_core::FormatNum;
 
 use crate::goals::GOAL_REGISTRY;
 
-#[derive(FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq, FromRow)]
 pub struct GamblingGoalsRow {
-    pub user_id: i64,
+    pub id: i32,
     pub goal_id: String,
-    pub day: Date,
     pub progress: i64,
     pub target: i64,
 }
 
 impl GamblingGoalsRow {
-    pub fn new(user_id: UserId, goal_id: impl Into<String>, target: i64) -> Self {
-        Self {
-            user_id: as_i64(user_id.get()),
-            goal_id: goal_id.into(),
-            day: jiff::civil::Date::default().to_sqlx(),
-            progress: 0,
-            target,
-        }
-    }
-
-    #[must_use]
-    pub fn goal_id(&self) -> &str {
-        &self.goal_id
-    }
-
-    #[must_use]
-    pub fn is_today(&self) -> bool {
-        self.day.to_jiff()
-            == Timestamp::now().to_zoned_datetime(TimeZone::UTC).date()
-    }
-
     pub fn update_progress(&mut self, value: i64) {
-        self.progress += value;
-        self.progress = self.progress.min(self.target);
+        self.progress = self.progress.saturating_add(value).min(self.target);
     }
 
     pub const fn reset_progress(&mut self) {
@@ -56,6 +29,7 @@ impl GamblingGoalsRow {
         self.progress == self.target
     }
 
+    #[must_use]
     pub fn title(&self) -> String {
         GOAL_REGISTRY.get_definition(&self.goal_id).map_or_else(
             || self.goal_id.clone(),

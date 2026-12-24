@@ -38,22 +38,15 @@ impl ModuleCommand for Music {
         let music = Arc::clone(&self.manager);
         let resolver = Arc::clone(&self.resolver);
 
-        let settings = Arc::clone(&cx.app.settings.music);
-
-        let music_ctx = MusicCtx::new(
-            &cx.ctx.http,
-            cx.interaction,
-            cx.me.user_id,
-            MusicServices {
+        let music_ctx =
+            MusicCtx::new(&cx.ctx.http, cx.interaction, cx.me, MusicServices {
                 http: Arc::clone(&cx.ctx.http),
                 songbird,
                 music,
                 resolver,
-                settings,
-                entitlements: Arc::clone(&cx.app.entitlements),
-                radio_stations: Arc::clone(&cx.app.radio_stations),
-            },
-        )?;
+                app: Arc::clone(&cx.app),
+                caps: Arc::clone(&cx.caps),
+            })?;
 
         MusicCommand::run(&music_ctx, options).await?;
         Ok(())

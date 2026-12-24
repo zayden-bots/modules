@@ -1,3 +1,5 @@
+use contracts::ContractError;
+use contracts::privacy::{DIRECT_MESSAGES, allowed};
 use futures::future;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
@@ -8,6 +10,7 @@ use serenity::all::{
     Http,
     Mentionable,
     ThreadId,
+    UserId,
 };
 use sqlx::PgPool;
 use tracing::error;
@@ -96,6 +99,16 @@ pub async fn run(
     Ok(())
 }
 
+/// Fireteam members who want reminders by direct message.
+pub async fn recipients(
+    pool: &PgPool,
+    post: &PostRow,
+) -> Result<Vec<UserId>, ContractError> {
+    let fireteam: Vec<_> = post.fireteam().collect();
+    let willing = allowed(pool, &DIRECT_MESSAGES, &fireteam).await?;
+    Ok(fireteam.into_iter().filter(|user| willing.contains(user)).collect())
+}
+
 async fn reminder(http: &Http, pool: PgPool, id: ThreadId) {
     let post = match PostRow::get(&pool, id.widen()).await {
         Ok(post) => post,
@@ -103,6 +116,15 @@ async fn reminder(http: &Http, pool: PgPool, id: ThreadId) {
         Err(sqlx::Error::RowNotFound) => return,
         Err(e) => {
             error!(error = ?e, post_id = %id, "lfg reminder: post_row lookup failed");
+            return;
+        },
+    };
+
+    let recipients = match recipients(&pool, &post).await {
+        Ok(recipients) => recipients,
+        // Nobody is messaged rather than someone who opted out.
+        Err(e) => {
+            error!(error = ?e, post_id = %id, "lfg reminder: privacy lookup failed");
             return;
         },
     };
@@ -125,8 +147,8 @@ async fn reminder(http: &Http, pool: PgPool, id: ThreadId) {
             false,
         );
 
-    let iter = post
-        .fireteam()
+    let iter = recipients
+        .iter()
         .map(|user| user.dm(http, CreateMessage::new().embed(embed.clone())));
 
     future::join_all(iter).await;

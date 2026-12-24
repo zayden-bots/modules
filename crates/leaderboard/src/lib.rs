@@ -8,9 +8,13 @@ pub mod names;
 pub mod options;
 pub mod podium;
 pub mod posts;
+pub mod privacy;
 pub mod render;
 mod results;
 pub mod tasks;
+mod wins;
 
 pub use discord::{LeaderboardModule, find_board};
 pub use error::{LeaderboardError, Result};
+pub use privacy::LeaderboardPrivacy;
+pub use wins::WinsSection;

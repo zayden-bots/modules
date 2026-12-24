@@ -5,9 +5,11 @@ use std::sync::Arc;
 
 pub use control_panel::ControlPanel;
 pub use queue_pager::QueuePager;
-use serenity::all::{ComponentInteraction, GuildId, Http, UserId};
+use serenity::all::{ComponentInteraction, GuildId, Http};
 use songbird::Songbird;
-use zayden_app::config::{MusicSettingsRow, SettingsStore};
+use zayden_app::config::MusicSettingsRow;
+use zayden_app::state::AppState;
+use zayden_core::{Capabilities, Identity};
 
 use crate::error::{MusicError, Result};
 use crate::manager::MusicManager;
@@ -20,7 +22,8 @@ pub struct PanelServices {
     pub songbird: Arc<Songbird>,
     pub music: Arc<MusicManager>,
     pub resolver: Arc<dyn TrackResolver>,
-    pub settings: Arc<SettingsStore<MusicSettingsRow>>,
+    pub app: Arc<AppState>,
+    pub caps: Arc<Capabilities>,
 }
 
 pub struct PanelCtx<'a> {
@@ -28,18 +31,19 @@ pub struct PanelCtx<'a> {
     pub http_owned: Arc<Http>,
     pub interaction: &'a ComponentInteraction,
     pub guild_id: GuildId,
-    pub bot_id: UserId,
+    pub me: Identity,
     pub songbird: Arc<Songbird>,
     pub music: Arc<MusicManager>,
     pub resolver: Arc<dyn TrackResolver>,
-    pub settings: Arc<SettingsStore<MusicSettingsRow>>,
+    pub app: Arc<AppState>,
+    pub caps: Arc<Capabilities>,
 }
 
 impl<'a> PanelCtx<'a> {
     pub fn new(
         http: &'a Http,
         interaction: &'a ComponentInteraction,
-        bot_id: UserId,
+        me: Identity,
         services: PanelServices,
     ) -> Result<Self> {
         let guild_id = interaction.guild_id.ok_or(MusicError::MissingGuildId)?;
@@ -48,11 +52,12 @@ impl<'a> PanelCtx<'a> {
             http_owned: services.http,
             interaction,
             guild_id,
-            bot_id,
+            me,
             songbird: services.songbird,
             music: services.music,
             resolver: services.resolver,
-            settings: services.settings,
+            app: services.app,
+            caps: services.caps,
         })
     }
 
@@ -67,17 +72,20 @@ impl<'a> PanelCtx<'a> {
     }
 
     pub async fn settings(&self) -> Result<Arc<MusicSettingsRow>> {
-        Ok(self.settings.get(zayden_core::as_i64(self.guild_id.get())).await?)
+        let guild_id = zayden_core::as_i64(self.guild_id.get());
+        Ok(self.app.settings.music.get(guild_id).await?)
     }
 
-    pub fn require_privileged(&self, settings: &MusicSettingsRow) -> Result<()> {
-        let member = self.interaction.member.as_ref();
-        let privileged = permissions::is_privileged(
-            member.map_or(&[], |m| m.roles.as_slice()),
-            member.and_then(|m| m.permissions),
+    pub async fn require_control(&self, settings: &MusicSettingsRow) -> Result<()> {
+        let room =
+            permissions::current_room(&self.app, &self.caps, self.me, self.guild_id)
+                .await;
+        permissions::require_control(
+            self.interaction.user.id,
+            self.interaction.member.as_deref(),
             settings.dj_role_id,
-        );
-        if privileged { Ok(()) } else { Err(MusicError::NotPrivileged) }
+            room.as_ref(),
+        )
     }
 }
 

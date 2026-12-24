@@ -2,15 +2,14 @@ use std::sync::Arc;
 
 use dashmap::DashMap;
 use serenity::all::{GenericChannelId, GuildId};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
-use crate::occupancy::VoiceOccupancy;
 use crate::player::GuildPlayer;
 
 #[derive(Default)]
 pub struct MusicManager {
     players: DashMap<GuildId, Arc<Mutex<GuildPlayer>>>,
-    occupancy: VoiceOccupancy,
+    sessions: DashMap<GuildId, Arc<Mutex<()>>>,
 }
 
 impl MusicManager {
@@ -19,9 +18,20 @@ impl MusicManager {
         Self::default()
     }
 
+    /// Held while a session starts or ends, so neither sees the other half done.
+    pub async fn lock_session(&self, guild_id: GuildId) -> OwnedMutexGuard<()> {
+        let lock = Arc::clone(self.sessions.entry(guild_id).or_default().value());
+        lock.lock_owned().await
+    }
+
+    /// Whether the player still belongs to the server's session.
     #[must_use]
-    pub const fn occupancy(&self) -> &VoiceOccupancy {
-        &self.occupancy
+    pub fn is_current(
+        &self,
+        guild_id: GuildId,
+        player: &Arc<Mutex<GuildPlayer>>,
+    ) -> bool {
+        self.players.get(&guild_id).is_some_and(|entry| Arc::ptr_eq(&entry, player))
     }
 
     #[must_use]

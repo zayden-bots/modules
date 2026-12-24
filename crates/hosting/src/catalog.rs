@@ -1,8 +1,10 @@
 use std::sync::Arc;
 
+use contracts::{HostCatalog, HostOffer};
 use zayden_app::config::HostingGame;
 
 use crate::error::{HostingError, Result};
+use crate::modal::ORDER_PREFIX;
 
 #[derive(Debug, Clone)]
 pub struct Catalog {
@@ -60,4 +62,23 @@ impl Catalog {
         hits.sort_by_key(|&(rank, game)| (rank, game.name.clone()));
         hits.into_iter().map(|(_, game)| game).take(limit).collect()
     }
+}
+
+impl HostCatalog for Catalog {
+    fn find(&self, title: &str) -> Option<HostOffer> {
+        let wanted = title_key(title);
+        if wanted.is_empty() {
+            return None;
+        }
+        self.games.iter().find(|game| title_key(&game.name) == wanted).map(|game| {
+            HostOffer {
+                name: game.name.clone(),
+                button_id: format!("{ORDER_PREFIX}{}", game.key),
+            }
+        })
+    }
+}
+
+fn title_key(title: &str) -> String {
+    title.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
 }

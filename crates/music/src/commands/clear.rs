@@ -14,7 +14,7 @@ pub(super) async fn run(
     ctx.interaction.defer(ctx.http).await?;
 
     let settings = ctx.settings().await?;
-    ctx.require_privileged(&settings)?;
+    ctx.require_control(&settings).await?;
 
     let raw: Option<&str> = optional_option(&mut options, "mode");
     let mode = ClearMode::parse(raw).ok_or_else(|| {
@@ -22,14 +22,7 @@ pub(super) async fn run(
     })?;
 
     let voice_members = match mode {
-        ClearMode::Left => {
-            let bot_channel = ctx
-                .music
-                .occupancy()
-                .channel_of(ctx.guild_id, ctx.bot_id)
-                .ok_or(MusicError::NotConnected)?;
-            Some(ctx.music.occupancy().members_in_channel(ctx.guild_id, bot_channel))
-        },
+        ClearMode::Left => Some(ctx.listeners(ctx.bot_channel()?)),
         ClearMode::All | ClearMode::Duplicates => None,
     };
 

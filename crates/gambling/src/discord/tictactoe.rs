@@ -46,8 +46,15 @@ impl CommandFragment for TicTacToe {
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.options();
-        Commands::tictactoe(cx.ctx, cx.interaction, options, &cx.app.db, cx.me.slot)
-            .await?;
+        Commands::tictactoe(
+            cx.ctx,
+            cx.interaction,
+            options,
+            &cx.app.db,
+            cx.me.slot,
+            &cx.caps,
+        )
+        .await?;
         Ok(())
     }
 }
@@ -68,6 +75,7 @@ impl ModuleComponent for TicTacToe {
             cx.interaction,
             &cx.app.db,
             cx.me.slot,
+            &cx.caps,
         )
         .await?;
         Ok(())

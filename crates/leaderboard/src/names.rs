@@ -5,8 +5,11 @@ use contracts::{Entry, Place, Subject};
 use futures::future::join_all;
 use moka::future::Cache;
 use serenity::all::{GuildId, Http, UserId};
+use sqlx::PgPool;
 use zayden_core::display_safe;
 use zayden_core::names::{guild_name, user_name};
+
+use crate::privacy::{Audience, HIDDEN, named};
 
 const CAPACITY: u64 = 20_000;
 const TTL: Duration = Duration::from_mins(60);
@@ -60,22 +63,44 @@ impl Names {
     pub async fn resolve(
         &self,
         http: &Http,
+        pool: &PgPool,
+        audience: Audience,
         place: Place,
         entries: &[Entry],
     ) -> Vec<Arc<str>> {
-        let subjects = entries.iter().map(|entry| entry.subject);
-        self.label(http, place, subjects).await
+        let subjects: Vec<_> = entries.iter().map(|entry| entry.subject).collect();
+        self.label(http, pool, audience, place, &subjects).await
     }
 
+    /// Privacy choices are read every time, so a change shows at once.
     pub async fn label(
         &self,
         http: &Http,
+        pool: &PgPool,
+        audience: Audience,
         place: Place,
-        subjects: impl Iterator<Item = Subject> + Send,
+        subjects: &[Subject],
     ) -> Vec<Arc<str>> {
-        join_all(subjects.map(async |subject| match Label::of(place, subject) {
-            Label::Mention(mention) => mention,
-            Label::Name(key) => self.cache.get_with(key, fetch(http, key)).await,
+        let users: Vec<_> = subjects
+            .iter()
+            .filter_map(|subject| match subject {
+                Subject::User(user) => Some(*user),
+                Subject::Channel(_) | Subject::Guild(_) => None,
+            })
+            .collect();
+        let named = named(pool, &users).await;
+
+        join_all(subjects.iter().map(async |subject| {
+            if let Subject::User(user) = subject
+                && !named.contains(user)
+                && !audience.is(*user)
+            {
+                return HIDDEN.into();
+            }
+            match Label::of(place, *subject) {
+                Label::Mention(mention) => mention,
+                Label::Name(key) => self.cache.get_with(key, fetch(http, key)).await,
+            }
         }))
         .await
     }

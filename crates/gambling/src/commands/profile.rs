@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-use contracts::levels::{level_for_total, level_up_xp};
+use contracts::levels::global_level;
 use serenity::all::{
     Colour,
     CommandInteraction,
@@ -8,6 +8,8 @@ use serenity::all::{
     Context,
     CreateCommandOption,
     CreateEmbed,
+    CreateInteractionResponse,
+    CreateInteractionResponseMessage,
     EditInteractionResponse,
     ResolvedOption,
     ResolvedValue,
@@ -16,10 +18,11 @@ use serenity::all::{
 use sqlx::PgPool;
 use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
-use zayden_core::{EmojiCache, FormatNum, RuntimeState, as_i64};
+use zayden_core::{Capabilities, EmojiCache, FormatNum, RuntimeState, as_i64};
 
 use super::Commands;
 use crate::commands::inventory::InventoryManager;
+use crate::section::{may_see_level, may_see_wallet};
 use crate::{
     Coins,
     GamblingError,
@@ -35,43 +38,53 @@ use crate::{
 pub struct ProfileRow {
     pub coins: i64,
     pub gems: i64,
-    pub total_xp: Option<i64>,
-    pub level: Option<i32>,
-    pub prestige: Option<i64>,
+    pub level: i32,
+    pub prestige: i64,
 }
 
 impl ProfileRow {
     pub async fn get(
         pool: &PgPool,
+        caps: &Capabilities,
         slot: Slot,
         id: UserId,
-    ) -> sqlx::Result<Option<Self>> {
-        sqlx::query_as!(
-            Self,
+    ) -> Result<Option<Self>> {
+        let mut conn = pool.acquire().await?;
+
+        let Some(row) = sqlx::query!(
             r#"SELECT
             g.coins,
             g.gems,
 
-            l.total_xp,
-            COALESCE(l.level, 0) AS level,
+            COALESCE(m.prestige, 0) AS "prestige!"
 
-            COALESCE(m.prestige, 0) as prestige
-            
             FROM gambling g
-            LEFT JOIN global_levels l ON l.slot = g.slot AND l.user_id = g.user_id
             LEFT JOIN gambling_mine m on m.slot = g.slot AND m.user_id = g.user_id
             WHERE g.slot = $1 AND g.user_id = $2;"#,
             slot.as_str(),
             as_i64(id.get())
         )
-        .fetch_optional(pool)
-        .await
+        .fetch_optional(&mut *conn)
+        .await?
+        else {
+            return Ok(None);
+        };
+
+        Ok(Some(Self {
+            coins: row.coins,
+            gems: row.gems,
+            level: global_level(&mut conn, caps, slot, id).await?,
+            prestige: row.prestige,
+        }))
     }
 
+    /// Without `shows_level`, leaves out the betting maximum too: it gives the
+    /// level away.
     pub fn into_embed<'a>(
         self,
         inventory: &GamblingItems,
         emojis: &EmojiCache,
+        shows_level: bool,
     ) -> Result<CreateEmbed<'a>> {
         let mut betting_max = self.max_bet_str();
         if self.prestige() != 0 {
@@ -98,25 +111,22 @@ impl ProfileRow {
             lines.join("\n")
         };
 
-        let (level, xp) = level_for_total(self.total_xp.unwrap_or_default());
-
         let coin = emojis.emoji("heads").map_err(|n| {
             GamblingError::Internal(format!("emoji '{n}' not in cache"))
         })?;
 
-        let embed = CreateEmbed::new()
+        let mut embed = CreateEmbed::new()
             .field(format!("Coins <:coin:{coin}>"), self.coins_str(), false)
-            .field("Gems 💎", self.gems_str(), false)
-            .field(
-                format!("Level {}", level.format()),
-                format!("{} / {} xp", xp.format(), level_up_xp(level).format()),
+            .field("Gems 💎", self.gems_str(), false);
+        if shows_level {
+            embed = embed.field("Level", self.level.format(), false).field(
+                "Betting Maximum",
+                betting_max,
                 false,
-            )
-            .field("Betting Maximum", betting_max, false)
-            .field("Loot", loot_str, false)
-            .colour(Colour::TEAL);
+            );
+        }
 
-        Ok(embed)
+        Ok(embed.field("Loot", loot_str, false).colour(Colour::TEAL))
     }
 }
 
@@ -142,13 +152,13 @@ impl Gems for ProfileRow {
 
 impl Prestige for ProfileRow {
     fn prestige(&self) -> i64 {
-        self.prestige.unwrap_or_default()
+        self.prestige
     }
 }
 
 impl MaxBet for ProfileRow {
     fn level(&self) -> i32 {
-        self.level.unwrap_or_default()
+        self.level
     }
 }
 
@@ -159,9 +169,8 @@ impl Commands {
         mut options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
         slot: Slot,
+        caps: &Capabilities,
     ) -> Result<()> {
-        interaction.defer(&ctx.http).await?;
-
         let user = match options.pop() {
             Some(option) => {
                 let ResolvedValue::User(user, _) = option.value else {
@@ -172,7 +181,25 @@ impl Commands {
             None => &interaction.user,
         };
 
-        let row = ProfileRow::get(pool, slot, user.id).await?.unwrap_or_default();
+        if !may_see_wallet(pool, interaction.user.id, user.id).await? {
+            let refusal = CreateInteractionResponseMessage::new()
+                .content("They keep their wallet private.")
+                .ephemeral(true);
+            interaction
+                .create_response(
+                    &ctx.http,
+                    CreateInteractionResponse::Message(refusal),
+                )
+                .await?;
+            return Ok(());
+        }
+
+        interaction.defer(&ctx.http).await?;
+
+        let shows_level =
+            may_see_level(pool, caps, interaction.user.id, user.id).await?;
+        let row =
+            ProfileRow::get(pool, caps, slot, user.id).await?.unwrap_or_default();
         let inventory_row =
             InventoryManager::inventory_items(pool, slot, user.id).await?;
 
@@ -182,8 +209,9 @@ impl Commands {
             data.emojis()
         };
 
-        let mut embed =
-            row.into_embed(&inventory_row, &emojis)?.title(user.display_name());
+        let mut embed = row
+            .into_embed(&inventory_row, &emojis, shows_level)?
+            .title(user.display_name());
 
         if let Some(avatar) = user.avatar_url() {
             embed = embed.thumbnail(avatar, None);

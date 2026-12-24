@@ -31,6 +31,15 @@ pub async fn find(pool: &PgPool, key: &str) -> sqlx::Result<Option<PerkInfo>> {
     .await
 }
 
+pub async fn all(pool: &PgPool) -> sqlx::Result<Vec<PerkInfo>> {
+    sqlx::query_as!(
+        PerkInfo,
+        "SELECT name, description FROM destiny2_compendium_perks ORDER BY key"
+    )
+    .fetch_all(pool)
+    .await
+}
+
 pub async fn search(pool: &PgPool, query: &str) -> sqlx::Result<Vec<PerkInfo>> {
     sqlx::query_as!(
         PerkInfo,

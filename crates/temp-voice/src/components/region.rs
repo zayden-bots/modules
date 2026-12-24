@@ -10,20 +10,22 @@ use serenity::all::{
     Http,
 };
 use sqlx::PgPool;
+use zayden_app::presence::Presence;
 
 use super::{Components, REGION_MENU, REGIONS, resolve_target_channel};
-use crate::{Result, TempVoiceError, VoiceStateCache, actions};
+use crate::{Result, TempVoiceError, actions};
 
 impl Components {
     pub async fn region(
         http: &Http,
         interaction: &ComponentInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
         resolve_target_channel(
             pool,
-            voice_states,
+            presence,
+            interaction.guild_id,
             interaction.channel_id,
             interaction.user.id,
         )
@@ -58,7 +60,7 @@ impl Components {
         http: &Http,
         interaction: &ComponentInteraction,
         pool: &PgPool,
-        voice_states: &VoiceStateCache,
+        presence: &Presence,
     ) -> Result<()> {
         interaction.defer_ephemeral(http).await?;
 
@@ -77,7 +79,8 @@ impl Components {
 
         let (channel_id, row) = resolve_target_channel(
             pool,
-            voice_states,
+            presence,
+            interaction.guild_id,
             interaction.channel_id,
             interaction.user.id,
         )

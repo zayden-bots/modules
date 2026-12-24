@@ -1,3 +1,4 @@
+use contracts::levels::global_level;
 use jiff::Timestamp;
 use serenity::all::{
     CommandInteraction,
@@ -14,10 +15,10 @@ use serenity::all::{
 use sqlx::PgPool;
 use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
-use zayden_core::{FormatNum, RuntimeState, as_i64, parse_options};
+use zayden_core::{Capabilities, FormatNum, RuntimeState, as_i64, parse_options};
 
-use crate::events::{Dispatch, SendEvent};
-use crate::transfer::{fire_goals, reserve};
+use crate::events::{Dispatch, Event, SendEvent};
+use crate::transfer::reserve;
 use crate::{
     Coins,
     Commands,
@@ -35,7 +36,7 @@ pub struct SendRow {
     pub coins: i64,
     pub gems: i64,
     pub stamina: i32,
-    pub level: Option<i32>,
+    pub level: i32,
     pub prestige: i64,
 }
 
@@ -46,7 +47,7 @@ impl SendRow {
             coins: 0,
             gems: 0,
             stamina: 0,
-            level: Some(0),
+            level: 0,
             prestige: 0,
         }
     }
@@ -74,7 +75,7 @@ impl Gems for SendRow {
 
 impl MaxBet for SendRow {
     fn level(&self) -> i32 {
-        self.level.unwrap_or_default()
+        self.level
     }
 }
 
@@ -99,27 +100,39 @@ pub struct SendManager;
 impl SendManager {
     pub async fn row(
         pool: &PgPool,
+        caps: &Capabilities,
         slot: Slot,
         id: UserId,
-    ) -> sqlx::Result<Option<SendRow>> {
-        sqlx::query_as!(
-            SendRow,
+    ) -> Result<Option<SendRow>> {
+        let mut conn = pool.acquire().await?;
+
+        let Some(row) = sqlx::query!(
             r#"SELECT
                 g.user_id,
                 g.coins,
                 g.gems,
                 g.stamina,
-                COALESCE(l.level, 0) AS "level!: i32",
                 COALESCE(m.prestige, 0) AS "prestige!: i64"
                 FROM gambling g
-                LEFT JOIN global_levels l ON l.slot = g.slot AND l.user_id = g.user_id
                 LEFT JOIN gambling_mine m on m.slot = g.slot AND m.user_id = g.user_id
                 WHERE g.slot = $1 AND g.user_id = $2"#,
             slot.as_str(),
             as_i64(id.get())
         )
-        .fetch_optional(pool)
-        .await
+        .fetch_optional(&mut *conn)
+        .await?
+        else {
+            return Ok(None);
+        };
+
+        Ok(Some(SendRow {
+            user_id: row.user_id,
+            coins: row.coins,
+            gems: row.gems,
+            stamina: row.stamina,
+            level: global_level(&mut conn, caps, slot, id).await?,
+            prestige: row.prestige,
+        }))
     }
 
     pub async fn transfer(
@@ -171,6 +184,7 @@ impl Commands {
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
         slot: Slot,
+        caps: &Capabilities,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
@@ -193,7 +207,7 @@ impl Commands {
             return Err(GamblingError::InvalidAmount);
         };
 
-        let mut row = SendManager::row(pool, slot, interaction.user.id)
+        let mut row = SendManager::row(pool, caps, slot, interaction.user.id)
             .await?
             .unwrap_or_else(|| SendRow::new(interaction.user.id));
 
@@ -236,18 +250,16 @@ impl Commands {
             });
         }
 
-        *row.coins_mut() -= amount;
         row.done_work();
 
         let stamina = row.stamina_str();
 
-        fire_goals(
-            &Dispatch::new(&ctx.http, pool, slot, &emojis),
-            interaction.channel_id,
-            &mut row,
-            SendEvent::new(amount, interaction.user.id),
-        )
-        .await;
+        Dispatch::new(&ctx.http, pool, slot, &emojis, caps, interaction.guild_id)
+            .fire_or_log(
+                interaction.channel_id,
+                &Event::Send(SendEvent::new(amount, interaction.user.id)),
+            )
+            .await;
 
         let embed = CreateEmbed::new().description(format!(
             "You sent {} <:coin:{coin}> to {}\nStamina: {stamina}",

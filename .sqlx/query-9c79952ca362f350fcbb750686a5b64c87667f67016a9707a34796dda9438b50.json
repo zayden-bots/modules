@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n                EXISTS (\n                    SELECT 1 FROM family_blocks\n                    WHERE guild_id = $1\n                        AND ((user_id = $2 AND blocked_id = $3)\n                            OR (user_id = $3 AND blocked_id = $2))\n                ) AS \"blocked!\",\n                EXISTS (\n                    SELECT 1 FROM family_parent_child\n                    WHERE guild_id = $1\n                        AND ((parent_id = $2 AND child_id = $3)\n                            OR (parent_id = $3 AND child_id = $2))\n                ) AS \"parent_child!\",\n                EXISTS (\n                    SELECT 1 FROM family_partners\n                    WHERE guild_id = $1\n                        AND user_id = LEAST($2::bigint, $3::bigint)\n                        AND partner_id = GREATEST($2::bigint, $3::bigint)\n                ) AS \"partners!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "blocked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "parent_child!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "partners!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "9c79952ca362f350fcbb750686a5b64c87667f67016a9707a34796dda9438b50"
+}
