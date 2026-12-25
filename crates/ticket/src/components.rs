@@ -1,7 +1,6 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use contracts::ActivityCx;
 use serenity::all::{
     ComponentInteraction,
     ComponentInteractionDataKind,
@@ -21,7 +20,6 @@ use serenity::all::{
 };
 use zayden_app::state::AppState;
 use zayden_core::{
-    Capabilities,
     CoreError as ZaydenError,
     Identity,
     StaffLevel,
@@ -112,7 +110,6 @@ impl TicketComponent {
         http: &Arc<Http>,
         interaction: &ComponentInteraction,
         app: &Arc<AppState>,
-        caps: &Capabilities,
         me: Identity,
     ) -> Result<()> {
         let stores = TicketStores::from_app(app);
@@ -152,8 +149,7 @@ impl TicketComponent {
                     .components(Vec::new()),
             )
             .await;
-        reward_helper(&ActivityCx { http, app, caps }, me, guild_id, thread.id)
-            .await;
+        reward_helper(pool, me, guild_id, thread.id).await;
         replied?;
 
         if let Some(message) =

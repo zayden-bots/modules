@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO counting_monthly AS m (channel_id, month, user_id, guild_id, correct, ranked)\n        SELECT channel_id, month, user_id, COALESCE(e.guild_id, h.guild_id), COALESCE(e.correct, 0), COALESCE(e.ranked, 0)\n        FROM (\n            SELECT channel_id, date_trunc('month', day)::date AS month, user_id, guild_id,\n                   COALESCE(sum(value) FILTER (WHERE stat = 'counting.counts'), 0)::bigint AS correct,\n                   COALESCE(sum(value) FILTER (WHERE stat = 'counting.ranked'), 0)::bigint AS ranked\n            FROM activity_days\n            WHERE stat IN ('counting.counts', 'counting.ranked') AND isfinite(day)\n                AND date_trunc('month', day)::date >= $1::date\n            GROUP BY channel_id, date_trunc('month', day), user_id, guild_id\n        ) e\n        FULL JOIN (SELECT channel_id, month, user_id, guild_id FROM counting_monthly WHERE month >= $1::date) h USING (channel_id, month, user_id)\n        ON CONFLICT (channel_id, month, user_id) DO UPDATE\n        SET correct = EXCLUDED.correct, ranked = EXCLUDED.ranked\n        WHERE (m.correct, m.ranked) <> (EXCLUDED.correct, EXCLUDED.ranked)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c4b926b0497a45f83f41f7df7d10901101fa1d5040e2d81b8bcd7799315918ec"
+}

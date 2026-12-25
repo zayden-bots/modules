@@ -1,4 +1,3 @@
-use contracts::ActivityCx;
 use jiff::{SignedDuration, Timestamp};
 use serenity::all::{
     CreateInteractionResponse,
@@ -42,17 +41,12 @@ use crate::tasks::{self, TriviaClose};
 use crate::trivia::grade::{self, PendingGroup};
 use crate::trivia::judge::{AnswerJudge, JudgeQuestion, ModelJudge};
 use crate::trivia::source::{self, Origin};
-use crate::trivia::{Grader, Response, Round, Verdict, score, store};
+use crate::trivia::{Grader, Response, Round, Verdict, store};
 
-/// Returns who it counted. A failure is only logged; the hourly sweep counts the
-/// round later.
-async fn count(pool: &PgPool, caps: &Capabilities, round_id: i64) -> Vec<i64> {
-    match store::score_round(pool, caps, round_id).await {
-        Ok(scored) => scored,
-        Err(error) => {
-            tracing::warn!(?error, round_id, "trivia scoring failed");
-            Vec::new()
-        },
+/// A failure is only logged; the hourly sweep counts the round later.
+async fn count(pool: &PgPool, caps: &Capabilities, round_id: i64) {
+    if let Err(error) = store::score_round(pool, caps, round_id).await {
+        tracing::warn!(?error, round_id, "trivia scoring failed");
     }
 }
 
@@ -139,19 +133,17 @@ async fn grade_revealed(
     Ok(())
 }
 
-/// Returns who scored, or `None` when the round was already revealed. The caller
-/// emits their activity once the result is on screen, even if showing it failed:
-/// a counted answer is never counted again.
+/// `false` when the round was already revealed.
 async fn reveal_round(
     state: &PartyState,
     http: &Http,
     app: &AppState,
     caps: &Capabilities,
     round: &Round,
-) -> Result<Option<Vec<i64>>> {
+) -> Result<bool> {
     let pool = &app.db;
     if !store::claim_reveal(pool, round.id).await? {
-        return Ok(None);
+        return Ok(false);
     }
 
     if let Err(error) = grade_revealed(state, http, app, round).await {
@@ -166,9 +158,9 @@ async fn reveal_round(
     }
 
     let answers = store::answers(pool, round.id).await?;
-    let scored = count(pool, caps, round.id).await;
+    count(pool, caps, round.id).await;
     review::announce_winners(state, http, round, &answers).await;
-    Ok(Some(scored))
+    Ok(true)
 }
 
 async fn reload(pool: &PgPool, round_id: i64) -> Result<Round> {
@@ -191,12 +183,9 @@ pub(crate) async fn reveal_button(
         .create_response(&cx.ctx.http, CreateInteractionResponse::Acknowledge)
         .await?;
 
-    let activity = ActivityCx { http: &cx.ctx.http, app: &cx.app, caps: &cx.caps };
-    let scored =
+    let revealed =
         reveal_round(state, &cx.ctx.http, &cx.app, &cx.caps, &round).await?;
-    let shown = show_revealed(state, cx, &round, scored.is_some()).await;
-    score::emit_correct(&activity, &round, &scored.unwrap_or_default()).await;
-    shown
+    show_revealed(state, cx, &round, revealed).await
 }
 
 async fn show_revealed(
@@ -259,15 +248,9 @@ pub(crate) async fn run_task(
         .await;
     }
 
-    let activity = ActivityCx { http: &cx.ctx.http, app: &cx.app, caps: &cx.caps };
-    let scored =
-        reveal_round(state, &cx.ctx.http, &cx.app, &cx.caps, &round).await?;
-    let shown = match reload(pool, round.id).await {
-        Ok(round) => edit_round(state, &cx.ctx.http, pool, &round).await,
-        Err(error) => Err(error),
-    };
-    score::emit_correct(&activity, &round, &scored.unwrap_or_default()).await;
-    shown
+    reveal_round(state, &cx.ctx.http, &cx.app, &cx.caps, &round).await?;
+    let round = reload(pool, round.id).await?;
+    edit_round(state, &cx.ctx.http, pool, &round).await
 }
 
 pub(crate) async fn next(
@@ -408,19 +391,15 @@ pub(crate) async fn mark(
 
     let (changed, _) =
         store::set_verdicts(pool, round.id, Grader::Staff, &group).await?;
-    let mut scored = Vec::new();
     if changed > 0 {
         state.verdicts.remember(round.key(), answer_key, correct);
         if round.revealed_at.is_some() {
-            scored = count(pool, &cx.caps, round.id).await;
+            count(pool, &cx.caps, round.id).await;
         }
     }
 
     let mark = Mark { user, correct, sample: &sample, group: &group };
-    let shown = show_mark(state, cx, &round, &mark, changed > 0).await;
-    let activity = ActivityCx { http: &cx.ctx.http, app: &cx.app, caps: &cx.caps };
-    score::emit_correct(&activity, &round, &scored).await;
-    shown
+    show_mark(state, cx, &round, &mark, changed > 0).await
 }
 
 struct Mark<'a> {

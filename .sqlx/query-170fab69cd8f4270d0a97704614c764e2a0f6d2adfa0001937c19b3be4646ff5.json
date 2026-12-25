@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO guild_levels\n            (slot, guild_id, user_id, total_xp, xp, level, message_count)\n        VALUES ('zayden', 1, 100, 500, 1, 3, 20)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "170fab69cd8f4270d0a97704614c764e2a0f6d2adfa0001937c19b3be4646ff5"
+}

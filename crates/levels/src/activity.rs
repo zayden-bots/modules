@@ -3,18 +3,27 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use contracts::eligibility::RewardRules;
-use contracts::{Activity, ActivityCx, ActivityEvent, ActivitySink, ContractError};
+use contracts::{
+    Activity,
+    ActivityCx,
+    ActivityEvent,
+    ActivitySink,
+    Bump,
+    ContractError,
+};
 use jiff::Timestamp;
 use moka::future::Cache;
 use serenity::all::{GuildId, Http, UserId};
+use serenity::http::StatusCode;
 use sqlx::{PgConnection, PgPool};
 use tracing::debug;
 use zayden_app::applications::Slot;
-use zayden_app::receipts;
+use zayden_app::{ledger, receipts};
 use zayden_core::{Capabilities, as_i64};
 
 use crate::award::{Accrued, LevelUps, Member};
 use crate::blocked::BlockedChannels;
+use crate::projection::XP;
 use crate::{Terms, XpSource, activity_xp, percentages};
 
 const CONSUMER: &str = "levels";
@@ -49,7 +58,7 @@ impl LevelsActivity {
         &self,
         cx: &ActivityCx<'_>,
         ev: &ActivityEvent,
-    ) -> sqlx::Result<bool> {
+    ) -> Result<bool, ContractError> {
         let pool = &cx.app.db;
         let rules = RewardRules::load(pool, as_i64(ev.guild.get())).await?;
         if !rules.accepts_account(ev.user, ev.at) {
@@ -63,34 +72,40 @@ impl LevelsActivity {
         if rules.min_member_days == 0 {
             return Ok(true);
         }
-        let joined = self.joined_at(cx.http, ev.guild, ev.user).await;
+        let joined = self.joined_at(cx.http, ev.guild, ev.user).await?;
         Ok(joined.is_some_and(|joined| rules.accepts_member(joined, ev.at)))
     }
 
+    /// `None` for someone who isn't a member; other failures are worth retrying.
     async fn joined_at(
         &self,
         http: &Http,
         guild: GuildId,
         user: UserId,
-    ) -> Option<Timestamp> {
+    ) -> Result<Option<Timestamp>, ContractError> {
         if let Some(joined) = self.joined.get(&(guild, user)).await {
-            return Some(joined);
+            return Ok(Some(joined));
         }
         match http.get_member(guild, user).await {
             Ok(member) => {
-                let joined = *member.joined_at?;
-                self.joined.insert((guild, user), joined).await;
-                Some(joined)
+                let Some(joined) = member.joined_at else {
+                    return Ok(None);
+                };
+                self.joined.insert((guild, user), *joined).await;
+                Ok(Some(*joined))
             },
-            Err(error) => {
+            Err(serenity::Error::Http(error))
+                if error.status_code() == Some(StatusCode::NOT_FOUND) =>
+            {
                 debug!(
                     guild_id = %guild,
                     user_id = %user,
                     %error,
-                    "failed to look up a member; skipping activity XP"
+                    "not a member; skipping activity XP"
                 );
-                None
+                Ok(None)
             },
+            Err(error) => Err(ContractError::Other(Box::new(error))),
         }
     }
 
@@ -239,7 +254,7 @@ impl Grant<'_> {
         conn: &mut PgConnection,
         xp: i64,
     ) -> sqlx::Result<Accrued> {
-        sqlx::query_as!(
+        let accrued = sqlx::query_as!(
             Accrued,
             "INSERT INTO guild_levels AS l (slot, guild_id, user_id, xp, total_xp)
             VALUES ($1, $2, $3, $4::bigint, $4::bigint)
@@ -251,8 +266,16 @@ impl Grant<'_> {
             self.member.user_id(),
             xp
         )
-        .fetch_one(conn)
-        .await
+        .fetch_one(&mut *conn)
+        .await?;
+        let member = self.member;
+        ledger::add(conn, member.slot, Some(member.guild_id()), None, &[Bump {
+            user: member.user_id(),
+            stat: XP,
+            amount: xp,
+        }])
+        .await?;
+        Ok(accrued)
     }
 
     async fn raise_earned(

@@ -1,7 +1,7 @@
 # Zayden modules
 
 The feature crates of the Zayden Discord bot: one crate per feature (gambling,
-levels, music, palworld, …), plus `contracts` for the types they share, 36 in
+levels, music, palworld, …), plus `contracts` for the types they share, 37 in
 all. Serenity for Discord, Postgres via `sqlx`. The bot binary lives in `bots`;
 routing traits, config and the runtime live in `platform`; migrations live in
 `schema`.
@@ -17,7 +17,7 @@ routing traits, config and the runtime live in `platform`; migrations live in
 | `bacon.toml`            | watch jobs                                                         |
 | `.github/workflows/`    | CI                                                                 |
 
-Crates: `accounts`, `ai`, `arcade`, `contracts`, `counting`, `deadlock`,
+Crates: `accounts`, `activity`, `ai`, `arcade`, `contracts`, `counting`, `deadlock`,
 `destiny2`, `discover`, `family`, `gambling`, `gold-star`, `greetings`,
 `honeypot`, `hosting`, `jellyfin`, `leaderboard`, `levels`, `lfg`, `llamad2`,
 `marathon`, `milestones`, `misc`, `moderation`, `music`, `palworld`, `party`,

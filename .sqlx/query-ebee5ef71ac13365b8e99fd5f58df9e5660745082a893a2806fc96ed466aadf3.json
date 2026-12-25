@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT stat, sum(value)::bigint AS \"value!\" FROM activity_days\n        WHERE slot = 'zayden' AND guild_id = $1 AND user_id = $2\n        GROUP BY stat ORDER BY stat",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stat",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "activity_days",
+            "name": "stat"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "value!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "ebee5ef71ac13365b8e99fd5f58df9e5660745082a893a2806fc96ed466aadf3"
+}

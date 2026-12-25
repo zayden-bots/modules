@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT payload FROM scheduled_tasks WHERE kind = 'activity'\n         ORDER BY payload ->> 'guild', payload ->> 'user'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "payload",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "scheduled_tasks",
+            "name": "payload"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "99ee35321ee9591ed6b05542f3463df5c6cb99e35a1930a3b07252a4a249ae8f"
+}

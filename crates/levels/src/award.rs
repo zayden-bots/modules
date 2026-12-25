@@ -2,14 +2,16 @@ use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use contracts::levels::level_for_total;
-use contracts::{LevelUp as LevelUpEvent, LevelUpListener};
+use contracts::{Bump, LevelUp as LevelUpEvent, LevelUpListener};
 use serenity::all::{GuildId, UserId};
 use sqlx::{Connection, PgConnection, PgPool};
 use tracing::warn;
 use zayden_app::applications::Slot;
+use zayden_app::ledger;
 use zayden_app::parents::{ensure_guild, ensure_user};
 use zayden_core::{Capabilities, Scope, as_i64};
 
+use crate::projection::{MESSAGES, XP};
 use crate::{LevelUp, MessageXp};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -197,6 +199,12 @@ pub async fn award_message(
         return Ok(None);
     };
 
+    let bump = |stat, amount| Bump { user: member.user_id(), stat, amount };
+    ledger::add(&mut tx, slot, Some(member.guild_id()), None, &[
+        bump(XP, i64::from(granted)),
+        bump(MESSAGES, 1),
+    ])
+    .await?;
     let level_ups =
         LevelUps::apply(&mut tx, member, accrued, i64::from(granted)).await?;
     level_ups.announce(&mut tx, caps).await?;

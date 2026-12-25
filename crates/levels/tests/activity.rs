@@ -325,12 +325,68 @@ async fn a_new_member_waits_for_the_servers_rule(pool: PgPool) {
     assert_eq!(
         xp_of(&pool, GUILD, gone).await.unwrap(),
         None,
-        "a failed lookup pays nothing"
+        "someone who left is paid nothing"
     );
 
     let calls = world.discord.calls();
     world.send(&ActivityEvent { user: old, ..answer("trivia:2") }).await.unwrap();
     assert_eq!(world.discord.calls(), calls, "the join date is remembered");
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_lookup_that_fails_is_tried_again(pool: PgPool) {
+    let world = World::new(&pool).await;
+    rules(&pool, 7, 3).await.unwrap();
+    world.discord.joined(USER, Timestamp::now() - SignedDuration::from_hours(80));
+
+    world.discord.set_down(true);
+    let failed = world.send(&answer("trivia:1")).await;
+    assert!(matches!(failed, Err(ContractError::Other(_))), "{failed:?}");
+    assert_eq!(xp_of(&pool, GUILD, USER).await.unwrap(), None);
+    assert_eq!(written(&pool).await.unwrap(), (0, 0, 0));
+
+    world.discord.set_down(false);
+    world.send(&answer("trivia:1")).await.unwrap();
+    assert_eq!(xp_of(&pool, GUILD, USER).await.unwrap(), Some((20, 20)));
+}
+
+/// The member's ledger sums in the guild, as `(stat, value)`.
+async fn ledger(pool: &PgPool) -> sqlx::Result<Vec<(String, i64)>> {
+    let rows = sqlx::query!(
+        r#"SELECT stat, sum(value)::bigint AS "value!" FROM activity_days
+        WHERE slot = 'zayden' AND guild_id = $1 AND user_id = $2
+        GROUP BY stat ORDER BY stat"#,
+        GUILD.get().cast_signed(),
+        USER.get().cast_signed()
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|row| (row.stat, row.value)).collect())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn message_and_activity_xp_reach_the_ledger(pool: PgPool) {
+    let world = World::new(&pool).await;
+    let message = || {
+        let xp = MessageXp::new(20);
+        award_message(&pool, &world.caps, Slot::Zayden, GUILD, USER, xp)
+    };
+
+    message().await.unwrap().unwrap();
+    let after_message =
+        [("levels.messages", 1), ("levels.xp", 20)].map(|(s, v)| (s.to_owned(), v));
+    assert_eq!(ledger(&pool).await.unwrap(), after_message);
+
+    assert!(message().await.unwrap().is_none());
+    assert_eq!(ledger(&pool).await.unwrap(), after_message, "held back");
+
+    world.send(&answer("trivia:1")).await.unwrap();
+    let guild_total = total(&pool).await.unwrap();
+    assert!(guild_total > 20);
+    assert_eq!(ledger(&pool).await.unwrap(), [
+        ("levels.messages".to_owned(), 1),
+        ("levels.xp".to_owned(), guild_total)
+    ]);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]

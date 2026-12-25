@@ -1,6 +1,8 @@
 mod app;
 mod caps;
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use contracts::{
     BoardDef,
     BoardPeriod,
@@ -50,14 +52,17 @@ async fn play(
 ) -> jellyfin::Result<()> {
     let caps = caps::caps(pool);
     for correct in rounds {
-        ScoreRow::record(pool, &caps, Play {
+        static GUESSES: AtomicU64 = AtomicU64::new(0);
+        let key = format!("guess:{}", GUESSES.fetch_add(1, Ordering::Relaxed));
+        let play = Play {
             slot,
             guild,
             user: UserId::new(user),
             game: GUESS,
             correct: *correct,
-        })
-        .await?;
+            key: &key,
+        };
+        ScoreRow::record(pool, &caps, play, None).await?;
     }
     Ok(())
 }

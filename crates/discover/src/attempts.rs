@@ -1,6 +1,7 @@
 use std::borrow::Cow;
+use std::slice;
 
-use contracts::{Activity, ActivityEvent, Bump, Game};
+use contracts::{Activity, ActivityEvent, Bump, Game, activity};
 use jiff::Timestamp;
 use serenity::all::{GenericChannelId, GuildId, UserId};
 use sqlx::{PgConnection, PgExecutor, PgPool};
@@ -156,6 +157,7 @@ impl Solver<'_> {
         &self,
         pool: &PgPool,
         caps: &Capabilities,
+        channel: GenericChannelId,
         right: bool,
     ) -> Result<Outcome> {
         let mut tx = pool.begin().await?;
@@ -175,9 +177,16 @@ impl Solver<'_> {
         } else {
             let first = self.mark_solved(&mut tx).await?;
             let amount = if first { FIRST_POINTS } else { LATER_POINTS };
-            contracts::stats::record(&mut tx, caps, self.slot, Some(self.guild), &[
-                Bump { user: self.user_id(), stat: CHESS, amount },
-            ])
+            let won = self.game_won(channel);
+            activity::enqueue(&mut tx, slice::from_ref(&won)).await?;
+            contracts::stats::record(
+                &mut tx,
+                caps,
+                self.slot,
+                Some(self.guild),
+                &won.key,
+                &[Bump { user: self.user_id(), stat: CHESS, amount }],
+            )
             .await?;
             Outcome::Solved { first }
         };

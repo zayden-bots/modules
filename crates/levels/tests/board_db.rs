@@ -17,6 +17,7 @@ use contracts::{
     Subject,
     Unit,
 };
+use jiff::Timestamp;
 use levels::{LevelsBoards, LevelsModule, LevelsStats, voice};
 use seed::{seed_carryover, seed_guild_row};
 use serenity::all::{GenericChannelId, GuildId, UserId};
@@ -355,7 +356,8 @@ async fn voice_time_is_ranked_and_read_from_the_ledger(pool: PgPool) {
             user,
             minutes,
         });
-        voice::record(&pool, &caps, zayden, guild, &minutes).await.unwrap();
+        let now = Timestamp::now();
+        voice::record(&pool, &caps, zayden, guild, &minutes, now).await.unwrap();
     }
     let board = voice_board().unwrap();
     let entry = |user: u64, value: i64| Entry {

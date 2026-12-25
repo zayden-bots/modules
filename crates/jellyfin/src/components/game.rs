@@ -1,4 +1,3 @@
-use contracts::activity::{self, ActivityCx};
 use jiff::Timestamp;
 use serenity::all::{
     CreateEmbed,
@@ -68,14 +67,16 @@ pub async fn guess_submit(cx: &ModalCtx<'_>, suffix: &str) -> Result<()> {
     };
 
     let correct = answer::matches(&answer, &guess);
-    ScoreRow::record(&cx.app.db, &cx.caps, Play {
+    let won = correct.then(|| round.won(cx.me.slot, user_id, Timestamp::now()));
+    let play = Play {
         slot: cx.me.slot,
         guild: guild_id,
         user: user_id,
         game: &round.game,
         correct,
-    })
-    .await?;
+        key: &format!("jellyfin:{}", cx.interaction.id),
+    };
+    ScoreRow::record(&cx.app.db, &cx.caps, play, won.as_ref()).await?;
 
     if !correct {
         RoundRow::release(&cx.app.db, round_id).await?;
@@ -107,11 +108,6 @@ pub async fn guess_submit(cx: &ModalCtx<'_>, suffix: &str) -> Result<()> {
             ),
         )
         .await?;
-
-    let activity_cx =
-        ActivityCx { http: &cx.ctx.http, app: &cx.app, caps: &cx.caps };
-    let won = round.won(cx.me.slot, user_id, Timestamp::now());
-    activity::emit(&activity_cx, &[won]).await;
 
     Ok(())
 }

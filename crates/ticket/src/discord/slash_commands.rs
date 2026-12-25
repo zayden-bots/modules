@@ -29,7 +29,6 @@ impl ModuleCommand for TicketCommand {
             &cx.ctx.http,
             cx.interaction,
             &cx.app,
-            &cx.caps,
             cx.me,
             cx.interaction.data.options(),
         )

@@ -140,17 +140,19 @@ pub async fn watched(
     false
 }
 
-/// Adds to stats and tells the listeners. Call it once per transaction with every
-/// bump, so concurrent transactions lock rows in the same order.
+/// Adds to stats and tells the listeners. `key` names what happened; the same key
+/// counts once. Call it once per transaction with every bump, so concurrent
+/// transactions lock rows in the same order.
 pub async fn record(
     conn: &mut PgConnection,
     caps: &Capabilities,
     slot: Slot,
     guild: Option<GuildId>,
+    key: &str,
     bumps: &[Bump],
 ) -> Result<(), ContractError> {
     let guild_id = guild.map(|guild| as_i64(guild.get()));
-    let totals = stats::bump(conn, slot, guild_id, bumps).await?;
+    let totals = stats::bump(conn, slot, guild_id, key, bumps).await?;
     let Some(guild) = guild else {
         return Ok(());
     };

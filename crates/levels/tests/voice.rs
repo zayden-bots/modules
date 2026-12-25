@@ -4,10 +4,18 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use common::app;
-use contracts::{ActivityCx, ContractError, StatChange, StatListener};
+use contracts::activity::deliver;
+use contracts::{
+    Activity,
+    ActivityCx,
+    ActivityEvent,
+    ContractError,
+    StatChange,
+    StatListener,
+};
 use jiff::{SignedDuration, Timestamp};
 use levels::{LevelsModule, XpRow, voice};
-use serenity::all::{ApplicationId, GuildId, Http, TokenError, UserId};
+use serenity::all::{ApplicationId, GuildId, Http, UserId};
 use sqlx::{PgConnection, PgPool};
 use zayden_app::applications::{AppKind, Slot};
 use zayden_app::presence::{Seat, VoiceMinutes};
@@ -62,17 +70,6 @@ fn talk(app: &AppState, guild: i64, since: Timestamp) {
     }
 }
 
-async fn collect(
-    app: &AppState,
-    caps: &Capabilities,
-    now: Timestamp,
-) -> Result<(), TokenError> {
-    let http = Http::new("MTAw.test.token".parse()?);
-    let cx = ActivityCx { http: &http, app, caps };
-    voice::collect(&cx, ME, now).await;
-    Ok(())
-}
-
 /// All-time minutes by guild and user.
 async fn ledger(pool: &PgPool) -> sqlx::Result<Vec<(i64, i64, i64)>> {
     let rows = sqlx::query!(
@@ -91,13 +88,15 @@ const fn ten(user: i64) -> VoiceMinutes {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn minutes_reach_the_ledger_and_pay_xp(pool: PgPool) {
+    register_app(&pool).await.unwrap();
     let app = app(&pool);
     let caps = caps(&app, None);
     let since = Timestamp::now();
     talk(&app, GUILD, since);
 
-    collect(&app, &caps, since + TICK).await.unwrap();
-    collect(&app, &caps, since + TICK).await.unwrap();
+    voice::collect(&app, &caps, ME, since + TICK).await;
+    voice::collect(&app, &caps, ME, since + TICK).await;
+    deliver_queued(&pool, &app, &caps).await.unwrap();
 
     assert_eq!(ledger(&pool).await.unwrap(), [(GUILD, 1, 10), (GUILD, 2, 10)]);
     let mut paid = Vec::new();
@@ -121,7 +120,7 @@ async fn minutes_are_dropped_where_levels_is_off(pool: PgPool) {
     talk(&app, GUILD, since);
     talk(&app, OTHER_GUILD, since);
 
-    collect(&app, &caps, since + TICK).await.unwrap();
+    voice::collect(&app, &caps, ME, since + TICK).await;
 
     assert_eq!(ledger(&pool).await.unwrap(), [(GUILD, 1, 10), (GUILD, 2, 10)]);
     assert_eq!(app.presence.take_minutes(since + TICK), []);
@@ -152,7 +151,7 @@ async fn minutes_are_left_to_the_bot_that_serves_the_server(pool: PgPool) {
     talk(&app, GUILD, since);
     talk(&app, OTHER_GUILD, since);
 
-    collect(&app, &caps(&app, None), since + TICK).await.unwrap();
+    voice::collect(&app, &caps(&app, None), ME, since + TICK).await;
 
     let served = [(OTHER_GUILD, 1, 10), (OTHER_GUILD, 2, 10)];
     assert_eq!(ledger(&pool).await.unwrap(), served);
@@ -166,36 +165,48 @@ async fn minutes_wait_while_the_switches_are_unreadable(pool: PgPool) {
     talk(&app, GUILD, since);
     pool.close().await;
 
-    collect(&app, &caps, since + TICK).await.unwrap();
+    voice::collect(&app, &caps, ME, since + TICK).await;
 
     assert_eq!(app.presence.take_minutes(since + TICK), [ten(1), ten(2)]);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn a_failed_save_leaves_nothing_and_is_retried(pool: PgPool) {
+    register_app(&pool).await.unwrap();
     let app = app(&pool);
     let since = Timestamp::now();
     talk(&app, GUILD, since);
 
     let broken = caps(&app, Some(Disconnecting));
     let guild = GuildId::new(GUILD.cast_unsigned());
+    let both = [ten(1), ten(2)];
     let saved =
-        voice::record(&pool, &broken, Slot::Zayden, guild, &[ten(1), ten(2)]).await;
+        voice::record(&pool, &broken, Slot::Zayden, guild, &both, since + TICK)
+            .await;
     assert!(saved.is_err());
-    collect(&app, &broken, since + TICK).await.unwrap();
+    voice::collect(&app, &broken, ME, since + TICK).await;
     assert_eq!(ledger(&pool).await.unwrap(), []);
+    let queued =
+        sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM scheduled_tasks"#)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(queued, 0);
 
-    collect(&app, &caps(&app, None), since + TICK).await.unwrap();
+    voice::collect(&app, &caps(&app, None), ME, since + TICK).await;
     assert_eq!(ledger(&pool).await.unwrap(), [(GUILD, 1, 10), (GUILD, 2, 10)]);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn very_long_talks_saturate_the_activity_only(pool: PgPool) {
+    register_app(&pool).await.unwrap();
     let app = app(&pool);
     let minutes = 100_000;
     app.presence.put_back(&[VoiceMinutes { guild: GUILD, user: 1, minutes }]);
 
-    collect(&app, &caps(&app, None), Timestamp::now()).await.unwrap();
+    let caps = caps(&app, None);
+    voice::collect(&app, &caps, ME, Timestamp::now()).await;
+    deliver_queued(&pool, &app, &caps).await.unwrap();
 
     assert_eq!(ledger(&pool).await.unwrap(), [(GUILD, 1, minutes)]);
     let units = sqlx::query_scalar!("SELECT n FROM reward_counters")
@@ -203,4 +214,96 @@ async fn very_long_talks_saturate_the_activity_only(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(units, [i32::from(u16::MAX)]);
+}
+
+async fn register_app(pool: &PgPool) -> sqlx::Result<()> {
+    sqlx::query!(
+        "INSERT INTO applications (application_id, slot, kind, bot_user_id, name)
+         VALUES ($1, 'zayden', 'default', $1, 'zayden')",
+        ME.application_id.get().cast_signed()
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// The queued events, by guild and user.
+async fn queued(pool: &PgPool) -> sqlx::Result<Vec<ActivityEvent>> {
+    let payloads = sqlx::query_scalar!(
+        "SELECT payload FROM scheduled_tasks WHERE kind = 'activity'
+         ORDER BY payload ->> 'guild', payload ->> 'user'"
+    )
+    .fetch_all(pool)
+    .await?;
+    payloads
+        .into_iter()
+        .map(|payload| {
+            serde_json::from_value(payload)
+                .map_err(|e| sqlx::Error::Decode(Box::new(e)))
+        })
+        .collect()
+}
+
+/// Runs what the delivery task would.
+async fn deliver_queued(
+    pool: &PgPool,
+    app: &AppState,
+    caps: &Capabilities,
+) -> Result<(), ContractError> {
+    let http = Http::without_token();
+    let cx = ActivityCx { http: &http, app, caps };
+    for ev in queued(pool).await? {
+        deliver(&cx, &ev).await?;
+    }
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn saved_minutes_queue_their_events_once(pool: PgPool) {
+    register_app(&pool).await.unwrap();
+    let app = app(&pool);
+    let caps = caps(&app, None);
+    let guild = GuildId::new(GUILD.cast_unsigned());
+    let (now, both) = (Timestamp::now(), [ten(1), ten(2)]);
+
+    for _ in 0..2 {
+        voice::record(&pool, &caps, Slot::Zayden, guild, &both, now).await.unwrap();
+    }
+
+    assert_eq!(ledger(&pool).await.unwrap(), [(GUILD, 1, 10), (GUILD, 2, 10)]);
+    let key = format!("voice:{GUILD}:{}", now.as_second());
+    let events = queued(&pool).await.unwrap();
+    assert_eq!(events.len(), 2);
+    for (ev, user) in events.iter().zip([1, 2]) {
+        assert_eq!((ev.guild, ev.user, ev.at), (guild, UserId::new(user), now));
+        assert_eq!(ev.key, key);
+        assert_eq!(ev.kind, Activity::VoiceTime { minutes: 10 });
+        assert_eq!((ev.channel, ev.announce), (None, false));
+    }
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_member_of_two_servers_is_paid_in_both(pool: PgPool) {
+    register_app(&pool).await.unwrap();
+    let app = app(&pool);
+    let caps = caps(&app, None);
+    let since = Timestamp::now();
+    talk(&app, GUILD, since);
+    talk(&app, OTHER_GUILD, since);
+    voice::collect(&app, &caps, ME, since + TICK).await;
+
+    let events = queued(&pool).await.unwrap();
+    assert_eq!(events.len(), 4);
+    deliver_queued(&pool, &app, &caps).await.unwrap();
+
+    for guild in [GUILD, OTHER_GUILD] {
+        for user in [1, 2] {
+            let guild = GuildId::new(guild.cast_unsigned());
+            let row =
+                XpRow::guild_get(&pool, Slot::Zayden, guild, UserId::new(user))
+                    .await
+                    .unwrap();
+            assert!(row.is_some_and(|row| row.total_xp > 0), "{guild} {user}");
+        }
+    }
 }

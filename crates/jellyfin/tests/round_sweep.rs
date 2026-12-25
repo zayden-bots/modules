@@ -11,6 +11,8 @@
 mod app;
 mod caps;
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use contracts::{BoardPeriod, BoardProvider, BoardQuery, Place};
 use jellyfin::JELLYFIN_BOARDS;
 use jellyfin::games::score::POINTS_CORRECT;
@@ -68,14 +70,17 @@ async fn round_expiring(pool: &PgPool, offset: Span) -> sqlx::Result<i64> {
 }
 
 async fn solve(pool: &PgPool, slot: Slot) -> jellyfin::Result<()> {
-    ScoreRow::record(pool, &caps::caps(pool), Play {
+    static GUESSES: AtomicU64 = AtomicU64::new(0);
+    let key = format!("guess:{}", GUESSES.fetch_add(1, Ordering::Relaxed));
+    let play = Play {
         slot,
         guild: GUILD,
         user: STARTER,
         game: GUESS,
         correct: true,
-    })
-    .await
+        key: &key,
+    };
+    ScoreRow::record(pool, &caps::caps(pool), play, None).await
 }
 
 async fn survives(pool: &PgPool, id: i64) -> sqlx::Result<bool> {

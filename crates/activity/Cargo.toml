@@ -1,0 +1,31 @@
+[package]
+name = "activity"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+contracts = { workspace = true }
+zayden-app = { workspace = true }
+zayden-core = { workspace = true }
+
+async-trait = { workspace = true }
+jiff = { workspace = true, features = ["std"] }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+counting = { workspace = true }
+gold-star = { workspace = true }
+levels = { workspace = true }
+schema = { workspace = true }
+secrecy = { workspace = true }
+serenity = { workspace = true }
+sqlx = { workspace = true, features = ["migrate"] }
+tokio = { workspace = true, features = ["macros", "rt"] }

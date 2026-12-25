@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT concat_ws(' ', month, user_id, correct, ranked) AS \"row!\"\n        FROM counting_monthly ORDER BY month, user_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "row!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6448f21b58019180567a2d70f058707be3969ac629996155708367afd7150d72"
+}

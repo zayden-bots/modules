@@ -1,4 +1,3 @@
-use contracts::ActivityCx;
 use serenity::all::{
     AutoArchiveDuration,
     ChannelId,
@@ -15,6 +14,7 @@ use serenity::all::{
     ModalInteraction,
     ThreadId,
 };
+use sqlx::PgPool;
 use zayden_core::Identity;
 
 use crate::activity::{Accepted, reward_author};
@@ -23,12 +23,12 @@ use crate::{Result, Suggestions, SuggestionsError};
 
 impl Suggestions {
     pub async fn modal(
-        cx: &ActivityCx<'_>,
+        http: &Http,
+        pool: &PgPool,
         me: Identity,
         modal: &ModalInteraction,
         accepted: bool,
     ) -> Result<()> {
-        let http = cx.http;
         let response = match modal.data.components.first() {
             Some(ModalComponent::Label(label)) => match &label.component {
                 LabelComponent::InputText(input_text) => &input_text.value,
@@ -115,7 +115,7 @@ impl Suggestions {
         let posted = post_response(http, thread_id, title, response).await;
 
         if accepted && let Some(guild) = modal.guild_id {
-            reward_author(cx, me, Accepted {
+            reward_author(http, pool, me, Accepted {
                 guild,
                 reviewer: modal.user().id,
                 thread: thread_id,

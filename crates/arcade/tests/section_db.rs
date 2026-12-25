@@ -1,9 +1,12 @@
 mod caps;
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use arcade::activity::game_won;
 use arcade::{ArcadeSection, Game, scores};
 use contracts::profile::Field;
 use contracts::{ProfileSection, Section, SectionCx};
-use serenity::all::{GuildId, UserId};
+use serenity::all::{GenericChannelId, GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
 
@@ -17,16 +20,15 @@ async fn award(
     game: Game,
     points: i32,
 ) -> arcade::Result<()> {
-    scores::award(
-        pool,
-        &caps::caps(pool),
+    static GAMES: AtomicU64 = AtomicU64::new(1);
+    let won = game_won(
+        guild,
         slot,
-        guild.get().cast_signed(),
-        USER.get().cast_signed(),
-        game,
-        points,
-    )
-    .await
+        USER,
+        GenericChannelId::new(3),
+        GAMES.fetch_add(1, Ordering::Relaxed),
+    );
+    scores::award(pool, &caps::caps(pool), &won, game, points).await
 }
 
 async fn section(

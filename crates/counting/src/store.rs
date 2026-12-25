@@ -1,6 +1,13 @@
+use std::slice;
+
+use contracts::{Bump, activity};
+use serenity::all::{GenericChannelId, GuildId, MessageId, UserId};
 use sqlx::{PgPool, Postgres, Transaction};
 use zayden_app::applications::Slot;
+use zayden_app::ledger;
+use zayden_core::as_u64;
 
+use crate::activity::{CountMessage, counted};
 use crate::engine::{
     self,
     CountState,
@@ -13,6 +20,7 @@ use crate::engine::{
     Turn,
 };
 use crate::error::{CountingError, Result};
+use crate::projection::{COUNTS, RANKED};
 use crate::saves;
 use crate::sequence::Sequence;
 use crate::system::NumberSystem;
@@ -74,6 +82,8 @@ pub struct Submission {
     pub lenient: bool,
     pub system: NumberSystem,
     pub pro: bool,
+    /// A bot's count moves the totals but rewards nothing.
+    pub bot: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -252,6 +262,12 @@ async fn record_count(
     )
     .fetch_optional(&mut **tx)
     .await?;
+    let bump = |stat, amount| Bump { user: user_id, stat, amount };
+    ledger::add(&mut *tx, slot, Some(guild_id), Some(channel_id), &[
+        bump(COUNTS, 1),
+        bump(RANKED, ranked),
+    ])
+    .await?;
     Ok((earned.is_some(), user_correct))
 }
 
@@ -268,6 +284,7 @@ pub async fn apply(
         lenient,
         system: submitted,
         pro,
+        bot,
     } = sub;
     let mut tx = pool.begin().await?;
     let Some(row) = sqlx::query!(
@@ -575,6 +592,17 @@ pub async fn apply(
             Verdict::Cooldown { remaining_secs }
         },
     };
+
+    let sent = CountMessage {
+        guild: GuildId::new(as_u64(guild_id)),
+        channel: GenericChannelId::new(as_u64(channel_id)),
+        message: MessageId::new(as_u64(message_id)),
+        author: UserId::new(as_u64(user_id)),
+        bot,
+    };
+    if let Some(event) = counted(sent, slot, &verdict) {
+        activity::enqueue(&mut tx, slice::from_ref(&event)).await?;
+    }
 
     tx.commit().await?;
     Ok(Some(Applied { verdict, earned_quarter, system }))

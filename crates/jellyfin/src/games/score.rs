@@ -1,4 +1,6 @@
-use contracts::Bump;
+use std::slice;
+
+use contracts::{ActivityEvent, Bump, activity};
 use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
@@ -18,6 +20,8 @@ pub struct Play<'a> {
     pub user: UserId,
     pub game: &'a str,
     pub correct: bool,
+    /// Names this guess: a round takes several, each counted as played.
+    pub key: &'a str,
 }
 
 pub struct ScoreRow;
@@ -27,6 +31,7 @@ impl ScoreRow {
         pool: &PgPool,
         caps: &Capabilities,
         play: Play<'_>,
+        won: Option<&ActivityEvent>,
     ) -> Result<()> {
         let stats = game_stats(play.game).ok_or_else(|| {
             JellyfinError::Internal(format!("unknown game `{}`", play.game))
@@ -38,12 +43,22 @@ impl ScoreRow {
 
         ensure_guild(&mut *tx, as_i64(play.guild.get())).await?;
 
+        if let Some(won) = won {
+            activity::enqueue(&mut tx, slice::from_ref(won)).await?;
+        }
         let bump = |stat, amount| Bump { user: discord_id, stat, amount };
-        contracts::stats::record(&mut tx, caps, play.slot, Some(play.guild), &[
-            bump(stats.points, points),
-            bump(stats.correct, i64::from(play.correct)),
-            bump(stats.played, 1),
-        ])
+        contracts::stats::record(
+            &mut tx,
+            caps,
+            play.slot,
+            Some(play.guild),
+            play.key,
+            &[
+                bump(stats.points, points),
+                bump(stats.correct, i64::from(play.correct)),
+                bump(stats.played, 1),
+            ],
+        )
         .await?;
 
         tx.commit().await?;

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE guild_levels SET total_xp = 999, level = 9, xp = 9 WHERE user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ac7eb3b9ced0d14ac45fb37597bdeeca830f7c6de9e18cf4c041466459486cf1"
+}

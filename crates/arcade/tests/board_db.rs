@@ -1,5 +1,8 @@
 mod caps;
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use arcade::activity::game_won;
 use arcade::{ARCADE_BOARDS, ArcadeModule, Game, scores};
 use contracts::{
     BoardDef,
@@ -17,7 +20,7 @@ use jiff::civil::date;
 use serenity::all::{GenericChannelId, GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
-use zayden_core::{CapabilityBuilder, Module, as_i64};
+use zayden_core::{CapabilityBuilder, Module, as_u64};
 
 const HOME: GuildId = GuildId::new(1);
 const AWAY: GuildId = GuildId::new(2);
@@ -48,8 +51,15 @@ async fn award(
     game: Game,
     points: i32,
 ) -> arcade::Result<()> {
-    let caps = caps::caps(pool);
-    scores::award(pool, &caps, slot, as_i64(guild.get()), user, game, points).await
+    static GAMES: AtomicU64 = AtomicU64::new(1);
+    let won = game_won(
+        guild,
+        slot,
+        UserId::new(as_u64(user)),
+        GenericChannelId::new(3),
+        GAMES.fetch_add(1, Ordering::Relaxed),
+    );
+    scores::award(pool, &caps::caps(pool), &won, game, points).await
 }
 
 /// Every score is shared by several users, some of them with a different best.

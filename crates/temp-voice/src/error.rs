@@ -147,6 +147,7 @@ impl From<ContractError> for TempVoiceError {
             ContractError::Db(e) => Self::Sqlx(e),
             ContractError::InvalidAmount(_)
             | ContractError::UnsupportedQuery(_)
+            | ContractError::NoSwitches
             | ContractError::Other(_) => Self::Internal(value.to_string()),
         }
     }

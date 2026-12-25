@@ -24,6 +24,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "activity"
+version = "1.0.0"
+dependencies = [
+ "async-trait",
+ "contracts",
+ "counting",
+ "gold-star",
+ "jiff 1.1.1",
+ "levels",
+ "schema",
+ "secrecy",
+ "serenity",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "zayden-app",
+ "zayden-core",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -791,6 +811,9 @@ dependencies = [
  "async-trait",
  "jiff 1.1.1",
  "schema",
+ "secrecy",
+ "serde",
+ "serde_json",
  "serenity",
  "sqlx",
  "thiserror 2.0.24",

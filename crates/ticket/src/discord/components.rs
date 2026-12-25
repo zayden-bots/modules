@@ -126,7 +126,6 @@ impl ModuleComponent for SupportSolved {
             &cx.ctx.http,
             cx.interaction,
             &cx.app,
-            &cx.caps,
             cx.me,
         )
         .await?;

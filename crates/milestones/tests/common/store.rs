@@ -1,8 +1,16 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use contracts::StatRef;
 use serde::de::DeserializeOwned;
 use sqlx::PgPool;
 use zayden_app::stats::{self, Bump, StatDef};
 use zayden_core::as_i64;
+
+/// Each call counts.
+fn next_key() -> String {
+    static KEYS: AtomicU64 = AtomicU64::new(0);
+    format!("score:{}", KEYS.fetch_add(1, Ordering::Relaxed))
+}
 
 pub(crate) async fn score(
     pool: &PgPool,
@@ -12,7 +20,8 @@ pub(crate) async fn score(
 ) -> sqlx::Result<()> {
     let bump = Bump { user, stat: StatDef::counter(of.stat), amount };
     let mut conn = pool.acquire().await?;
-    stats::bump(&mut conn, of.slot, Some(as_i64(of.guild.get())), &[bump]).await?;
+    let guild = Some(as_i64(of.guild.get()));
+    stats::bump(&mut conn, of.slot, guild, &next_key(), &[bump]).await?;
     Ok(())
 }
 

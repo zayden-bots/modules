@@ -2,6 +2,7 @@ mod caps;
 
 use contracts::{
     Activity,
+    ActivityEvent,
     BoardPeriod,
     BoardProvider,
     BoardQuery,
@@ -25,6 +26,7 @@ const HOME: GuildId = GuildId::new(1);
 const AWAY: GuildId = GuildId::new(2);
 const ANN: UserId = UserId::new(10);
 const BOB: UserId = UserId::new(11);
+const CHANNEL: GenericChannelId = GenericChannelId::new(5);
 const PUZZLE: &str = "HEZam";
 
 const fn solver(guild: GuildId, user: UserId) -> Solver<'static> {
@@ -32,7 +34,7 @@ const fn solver(guild: GuildId, user: UserId) -> Solver<'static> {
 }
 
 async fn submit(pool: &PgPool, solver: Solver<'_>, right: bool) -> Result<Outcome> {
-    solver.submit(pool, &caps::caps(pool), right).await
+    solver.submit(pool, &caps::caps(pool), CHANNEL, right).await
 }
 
 /// Submits every answer at once, each on its own connection.
@@ -215,12 +217,11 @@ async fn points_reach_the_board(pool: PgPool) {
 
 #[test]
 fn the_activity_names_the_puzzle() {
-    let channel = GenericChannelId::new(5);
-    let event = solver(HOME, ANN).game_won(channel);
+    let event = solver(HOME, ANN).game_won(CHANNEL);
     assert_eq!(event.key, "chess:HEZam");
     assert_eq!(event.kind, Activity::GameWon(Game::Chess));
     assert_eq!((event.guild, event.user), (HOME, ANN));
-    assert_eq!(event.channel, Some(channel));
+    assert_eq!(event.channel, Some(CHANNEL));
     assert!(event.announce);
 }
 
@@ -236,4 +237,49 @@ fn replies_say_what_is_left() {
     ] {
         assert!(outcome.reply().contains(text), "{outcome:?}");
     }
+}
+
+async fn register_app(pool: &PgPool) -> sqlx::Result<()> {
+    sqlx::query!(
+        "INSERT INTO applications (application_id, slot, kind, bot_user_id, name)
+        VALUES (7001, 'zayden', 'default', 7001, 'zayden')"
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn queued(pool: &PgPool) -> sqlx::Result<Vec<ActivityEvent>> {
+    let payloads = sqlx::query_scalar!(
+        "SELECT payload FROM scheduled_tasks WHERE kind = 'activity' ORDER BY id"
+    )
+    .fetch_all(pool)
+    .await?;
+    payloads
+        .into_iter()
+        .map(|payload| {
+            serde_json::from_value(payload)
+                .map_err(|e| sqlx::Error::Decode(Box::new(e)))
+        })
+        .collect()
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_paid_solve_is_counted_and_queued_once(pool: PgPool) {
+    register_app(&pool).await.unwrap();
+
+    for expected in [Outcome::Solved { first: true }, Outcome::AlreadySolved] {
+        let outcome = submit(&pool, solver(HOME, ANN), true).await.unwrap();
+        assert_eq!(outcome, expected);
+    }
+    solver(HOME, BOB).mark_seen(&pool).await.unwrap();
+    submit(&pool, solver(HOME, BOB), true).await.unwrap();
+
+    assert_eq!(points(&pool, HOME, ANN).await.unwrap(), 3);
+    let events = queued(&pool).await.unwrap();
+    let [event] = &events[..] else { panic!("one event, got {events:?}") };
+    assert_eq!((event.guild, event.user, event.slot), (HOME, ANN, Slot::Zayden));
+    assert_eq!(event.key, format!("chess:{PUZZLE}"));
+    assert_eq!(event.kind, Activity::GameWon(Game::Chess));
+    assert_eq!(event.channel, Some(CHANNEL));
 }

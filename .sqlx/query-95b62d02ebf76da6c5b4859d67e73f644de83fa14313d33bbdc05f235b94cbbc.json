@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.user_id, s.guild_id, s.slot\n        FROM party_trivia_answers a\n        JOIN party_trivia_rounds r ON r.id = a.round_id\n        JOIN party_trivia_sessions s ON s.id = r.session_id\n        WHERE a.round_id = $1 AND a.verdict = 'correct' AND NOT a.scored\n            AND r.revealed_at IS NOT NULL\n        ORDER BY a.user_id\n        FOR UPDATE OF a",
+  "query": "SELECT a.user_id, s.guild_id, s.slot, s.channel_id\n        FROM party_trivia_answers a\n        JOIN party_trivia_rounds r ON r.id = a.round_id\n        JOIN party_trivia_sessions s ON s.id = r.session_id\n        WHERE a.round_id = $1 AND a.verdict = 'correct' AND NOT a.scored\n            AND r.revealed_at IS NOT NULL\n        ORDER BY a.user_id\n        FOR UPDATE OF a",
   "describe": {
     "columns": [
       {
@@ -35,6 +35,17 @@
             "name": "slot"
           }
         }
+      },
+      {
+        "ordinal": 3,
+        "name": "channel_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "party_trivia_sessions",
+            "name": "channel_id"
+          }
+        }
       }
     ],
     "parameters": {
@@ -45,8 +56,9 @@
     "nullable": [
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "7c4577bda3a7f6b0ee4328ea048b6ec0245d0becbce1acd9f62edaa88e845f74"
+  "hash": "95b62d02ebf76da6c5b4859d67e73f644de83fa14313d33bbdc05f235b94cbbc"
 }

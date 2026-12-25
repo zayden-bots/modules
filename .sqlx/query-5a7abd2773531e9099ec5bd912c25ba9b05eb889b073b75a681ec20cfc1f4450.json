@@ -1,0 +1,92 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT slot AS \"slot!\", guild_id AS \"guild_id!\", user_id AS \"user_id!\",\n                   COALESCE(e.xp, 0) AS \"total_xp!\", COALESCE(e.messages, 0) AS \"messages!\",\n                   l.total_xp AS \"held_total?\", l.message_count AS \"held_messages?\",\n                   l.level AS \"held_level?\", l.xp::bigint AS \"held_xp?\"\n            FROM (\n                SELECT slot, guild_id, user_id,\n                       COALESCE(sum(value) FILTER (WHERE stat = 'levels.xp'), 0)::bigint AS xp,\n                       COALESCE(sum(value) FILTER (WHERE stat = 'levels.messages'), 0)::bigint AS messages\n                FROM activity_days WHERE stat IN ('levels.xp', 'levels.messages')\n                GROUP BY slot, guild_id, user_id\n            ) e\n            FULL JOIN guild_levels l USING (slot, guild_id, user_id)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "slot!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "guild_id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "total_xp!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "messages!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "held_total?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "guild_levels",
+            "name": "total_xp"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "held_messages?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "guild_levels",
+            "name": "message_count"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "held_level?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "guild_levels",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "held_xp?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "5a7abd2773531e9099ec5bd912c25ba9b05eb889b073b75a681ec20cfc1f4450"
+}

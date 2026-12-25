@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE counting_user_stats SET correct = 999 WHERE user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "155aa55ed1227ef84e69ad4317e4c54a2313acffa0ab258ae7c16a33bdc7b1d7"
+}

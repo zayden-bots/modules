@@ -1,4 +1,4 @@
-//! A Discord that knows when members joined.
+//! A Discord that knows when members joined, and can go down.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -13,6 +13,7 @@ use tokio::net::{TcpListener, TcpStream};
 struct State {
     joined: HashMap<u64, Timestamp>,
     calls: usize,
+    down: bool,
 }
 
 fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
@@ -21,6 +22,9 @@ fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
 
 fn answer(state: &mut State, path: &str) -> (u16, String) {
     state.calls += 1;
+    if state.down {
+        return (500, json!({ "code": 0, "message": "down" }).to_string());
+    }
     let user = path
         .split_once("/members/")
         .and_then(|(_, user)| user.parse::<u64>().ok())
@@ -90,6 +94,11 @@ impl Discord {
 
     pub(crate) fn joined(&self, user: UserId, at: Timestamp) {
         lock(&self.state).joined.insert(user.get(), at);
+    }
+
+    /// Every request fails while it is down.
+    pub(crate) fn set_down(&self, down: bool) {
+        lock(&self.state).down = down;
     }
 
     /// How many requests arrived.

@@ -285,7 +285,8 @@ impl HigherLower {
         )
         .await?
         .ok_or(GamblingError::TransactionConflict)?;
-        stats::bump(&mut tx, dispatch.slot, None, &[Bump {
+        let key = format!("higherlower:{}", interaction.id);
+        stats::bump(&mut tx, dispatch.slot, None, &key, &[Bump {
             user: as_i64(user.get()),
             stat: HIGHERLOWER,
             amount: self.score,

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO users (id, username) VALUES (100, 'a'), (200, 't')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "da0c26a784d6b8ef6017e8a2c169f2ba22fd60dfe4983421a666281cef7378ae"
+}

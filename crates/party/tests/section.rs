@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use contracts::profile::Field;
 use contracts::{ContractError, ProfileSection, Section, SectionCx, StatDef};
 use party::TriviaSection;
@@ -5,6 +7,12 @@ use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
 use zayden_app::stats::{self, Bump};
+
+/// Each call counts.
+fn next_key() -> String {
+    static KEYS: AtomicU64 = AtomicU64::new(0);
+    format!("answer:{}", KEYS.fetch_add(1, Ordering::Relaxed))
+}
 
 async fn earn(
     pool: &PgPool,
@@ -14,7 +22,7 @@ async fn earn(
 ) -> sqlx::Result<()> {
     let bump = Bump { user, stat: StatDef::counter("party.trivia"), amount };
     let mut conn = pool.acquire().await?;
-    stats::bump(&mut conn, Slot::Zayden, Some(guild), &[bump]).await?;
+    stats::bump(&mut conn, Slot::Zayden, Some(guild), &next_key(), &[bump]).await?;
     Ok(())
 }
 

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO counting_monthly (channel_id, month, user_id, guild_id, correct, ranked)\n        VALUES (10, '2026-01-01', 100, 1, 99, 99),\n               (10, '2026-02-01', 100, 1, 1, 1),\n               (10, '2026-03-01', 200, 1, 7, 7)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "3a3127ac8f429734239761cdfa20642913383bb0f6b1e618be9cee13067879bf"
+}

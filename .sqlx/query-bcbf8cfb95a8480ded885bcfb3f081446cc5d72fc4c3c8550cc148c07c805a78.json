@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT stat, value FROM stat_values WHERE period = 'all' ORDER BY stat",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stat",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "stat_values",
+            "name": "stat"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "value",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "stat_values",
+            "name": "value"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "bcbf8cfb95a8480ded885bcfb3f081446cc5d72fc4c3c8550cc148c07c805a78"
+}

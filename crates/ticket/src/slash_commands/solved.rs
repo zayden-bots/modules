@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use contracts::ActivityCx;
 use serenity::all::{
     CommandInteraction,
     CreateInteractionResponseFollowup,
@@ -9,7 +8,7 @@ use serenity::all::{
     Http,
 };
 use zayden_app::state::AppState;
-use zayden_core::{Capabilities, Identity, StaffLevel, is_staff};
+use zayden_core::{Identity, StaffLevel, is_staff};
 
 use crate::activity::reward_helper;
 use crate::archive::notice;
@@ -31,7 +30,6 @@ impl Ticket {
         interaction: &CommandInteraction,
         stores: TicketStores<'_>,
         app: &Arc<AppState>,
-        caps: &Capabilities,
         me: Identity,
         guild_id: GuildId,
     ) -> Result<()> {
@@ -81,8 +79,7 @@ impl Ticket {
                     .content(notice::solved_notice(deadline)),
             )
             .await;
-        reward_helper(&ActivityCx { http, app, caps }, me, guild_id, thread.id)
-            .await;
+        reward_helper(pool, me, guild_id, thread.id).await;
         replied?;
 
         if let Some(message) =

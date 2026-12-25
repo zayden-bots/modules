@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use contracts::board::MAX_PAGE;
 use contracts::{
     BoardDef,
@@ -367,6 +369,12 @@ fn higherlower() -> Option<&'static BoardDef> {
     GamblingBoards.boards().iter().find(|b| b.key == HIGHERLOWER.key)
 }
 
+/// Each call counts.
+fn next_key() -> String {
+    static KEYS: AtomicU64 = AtomicU64::new(0);
+    format!("game:{}", KEYS.fetch_add(1, Ordering::Relaxed))
+}
+
 async fn score(
     pool: &PgPool,
     user: i64,
@@ -376,7 +384,7 @@ async fn score(
     let at: Timestamp = at.parse()?;
     let mut conn = pool.acquire().await?;
     let bump = Bump { user, stat: HIGHERLOWER, amount: score };
-    bump_at(&mut conn, Slot::Zayden, None, &[bump], at).await?;
+    bump_at(&mut conn, Slot::Zayden, None, &next_key(), &[bump], at).await?;
     Ok(())
 }
 
@@ -433,10 +441,9 @@ async fn a_closed_period_is_read_through_its_start(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn the_first_to_reach_a_score_ranks_first(pool: PgPool) {
-    let at = "2026-03-04T12:00:00Z";
-    score(&pool, 20, 5, at).await.unwrap();
-    score(&pool, 10, 5, at).await.unwrap();
-    score(&pool, 20, 5, at).await.unwrap();
+    score(&pool, 20, 5, "2026-03-04T12:00:00Z").await.unwrap();
+    score(&pool, 10, 5, "2026-03-04T12:00:01Z").await.unwrap();
+    score(&pool, 20, 5, "2026-03-04T12:00:02Z").await.unwrap();
 
     let all_time = query(higherlower().unwrap(), Place::Global, 1);
     let week = BoardQuery {

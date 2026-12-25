@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO activity_days\n            (guild_id, slot, stat, day, user_id, channel_id, kind, value)\n        VALUES (1, 'zayden', 'counting.counts', '-infinity', 100, 10, 'counter', 10),\n               (1, 'zayden', 'counting.counts', '2026-01-15', 100, 10, 'counter', 3),\n               (1, 'zayden', 'counting.counts', '2026-02-10', 100, 10, 'counter', 4),\n               (1, 'zayden', 'counting.ranked', '2026-02-10', 100, 10, 'counter', 2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "f2abd834e8c6de119ea484ae7a52067d106c3434bb340ed2d370164adc83bd57"
+}

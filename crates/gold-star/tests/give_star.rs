@@ -373,3 +373,38 @@ async fn stars_are_isolated_by_slot(pool: PgPool) {
     .expect("a fresh slot has a free star");
     assert_eq!(stars, 1);
 }
+
+#[sqlx::test(migrator = "schema::MIGRATOR", fixtures("gold_stars"))]
+async fn a_given_star_reaches_the_ledger_for_both_members(pool: PgPool) {
+    for given in [true, false] {
+        let result = GoldStarRow::give_star(
+            &pool,
+            Slot::Zayden,
+            EXPIRED_WINDOW,
+            "expired-window-author",
+            TARGET,
+            "target",
+        )
+        .await;
+        assert_eq!(result.is_ok(), given, "the second has nothing to spend");
+    }
+
+    let rows = sqlx::query!(
+        "SELECT user_id, stat, guild_id, channel_id, value FROM activity_days
+        WHERE slot = 'zayden' ORDER BY user_id"
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("the ledger reads");
+    let rows: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let place = (row.guild_id, row.channel_id);
+            (row.user_id, row.stat.as_str(), place, row.value)
+        })
+        .collect();
+    assert_eq!(rows, [
+        (EXPIRED_WINDOW.get().cast_signed(), "gold_star.given", (0, 0), 1),
+        (TARGET.get().cast_signed(), "gold_star.received", (0, 0), 1),
+    ]);
+}

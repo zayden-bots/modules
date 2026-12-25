@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use contracts::{ContractError, Reason, Wallet};
+use contracts::{Activity, ActivityEvent, ContractError, Reason, Wallet};
 use counting::automation::{Action, FREE_RULES, NotifyMode, PRO_RULES, Trigger};
 use counting::engine::{self, FailReason, SaveSource};
 use counting::error::{PatternError, RuleError};
@@ -28,7 +28,7 @@ use counting::store::{
 };
 use counting::system::NumberSystem;
 use counting::{CountingError, automation_store, filter};
-use serenity::all::UserId;
+use serenity::all::{GenericChannelId, UserId};
 use sqlx::{PgConnection, PgPool};
 use zayden_app::applications::Slot;
 
@@ -63,6 +63,7 @@ async fn count(
         lenient: false,
         system,
         pro: false,
+        bot: false,
     };
     store::apply(pool, channel, sub).await?.ok_or(CountingError::NoCountingChannels)
 }
@@ -76,6 +77,7 @@ const fn decimal(user: i64, message: i64, value: i64) -> Submission {
         lenient: false,
         system: NumberSystem::Decimal,
         pro: false,
+        bot: false,
     }
 }
 
@@ -2072,4 +2074,98 @@ fn unknown_systems_have_no_config() {
         config_of(row("tenths")).map(|config| config.system),
         Some(NumberSystem::Tenths)
     );
+}
+
+async fn register_app(pool: &PgPool) -> sqlx::Result<()> {
+    sqlx::query!(
+        "INSERT INTO applications (application_id, slot, kind, bot_user_id, name)
+        VALUES (7001, 'zayden', 'default', 7001, 'zayden')"
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn queued(pool: &PgPool) -> sqlx::Result<Vec<ActivityEvent>> {
+    let payloads = sqlx::query_scalar!(
+        "SELECT payload FROM scheduled_tasks WHERE kind = 'activity' ORDER BY id"
+    )
+    .fetch_all(pool)
+    .await?;
+    payloads
+        .into_iter()
+        .map(|payload| {
+            serde_json::from_value(payload)
+                .map_err(|e| sqlx::Error::Decode(Box::new(e)))
+        })
+        .collect()
+}
+
+/// The ledger rows as `(stat, channel, user, value)`.
+async fn ledger(pool: &PgPool) -> sqlx::Result<Vec<(String, i64, i64, i64)>> {
+    let rows = sqlx::query!(
+        "SELECT stat, channel_id, user_id, value FROM activity_days ORDER BY user_id, stat"
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| (row.stat, row.channel_id, row.user_id, row.value))
+        .collect())
+}
+
+fn counted_once(user: i64) -> [(String, i64, i64, i64); 2] {
+    ["counting.counts", "counting.ranked"].map(|stat| (stat.to_owned(), 10, user, 1))
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_count_is_totalled_and_queued_once(pool: PgPool) -> TestResult {
+    register_app(&pool).await?;
+    setup(&pool, 1, 10).await?;
+
+    let applied = count(&pool, 10, 5, 101, 1).await?;
+    assert!(matches!(applied.verdict, Verdict::Counted { .. }));
+    let again = count(&pool, 10, 5, 101, 1).await?;
+    assert!(!matches!(again.verdict, Verdict::Counted { .. }), "{again:?}");
+
+    assert_eq!(correct_of(&pool, 10, 5).await?, 1);
+    assert_eq!(ledger(&pool).await?, counted_once(5));
+    let events = queued(&pool).await?;
+    let [event] = &events[..] else { panic!("one event, got {events:?}") };
+    assert_eq!((event.guild.get(), event.user.get()), (1, 5));
+    assert_eq!(event.channel.map(GenericChannelId::get), Some(10));
+    assert_eq!(event.key, "count:101");
+    assert_eq!(event.kind, Activity::Counted);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_bot_moves_the_totals_and_queues_nothing(pool: PgPool) -> TestResult {
+    register_app(&pool).await?;
+    setup(&pool, 1, 10).await?;
+
+    let sub = Submission { bot: true, ..decimal(5, 101, 1) };
+    let applied = store::apply(&pool, 10, sub).await?;
+
+    assert!(matches!(
+        applied,
+        Some(Applied { verdict: Verdict::Counted { .. }, .. })
+    ));
+    assert_eq!(correct_of(&pool, 10, 5).await?, 1);
+    assert_eq!(ledger(&pool).await?, counted_once(5));
+    assert_eq!(queued(&pool).await?, []);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_wrong_number_queues_nothing(pool: PgPool) -> TestResult {
+    register_app(&pool).await?;
+    setup(&pool, 1, 10).await?;
+
+    let applied = count(&pool, 10, 5, 101, 7).await?;
+
+    assert!(!matches!(applied.verdict, Verdict::Counted { .. }), "{applied:?}");
+    assert_eq!(ledger(&pool).await?, []);
+    assert_eq!(queued(&pool).await?, []);
+    Ok(())
 }

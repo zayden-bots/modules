@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use contracts::activity::{self, ActivityCx};
 use jiff::Timestamp;
 use serenity::all::{
     CreateAllowedMentions,
@@ -97,16 +96,11 @@ pub(super) async fn submit(
         Answer::Ambiguous => return reply(cx, AMBIGUOUS).await,
     };
 
-    let outcome = solver.submit(&cx.app.db, &cx.caps, right).await?;
+    let channel = cx.interaction.channel_id;
+    let outcome = solver.submit(&cx.app.db, &cx.caps, channel, right).await?;
     let replied = reply(cx, &outcome.reply()).await;
-    if let Outcome::Solved { first } = outcome {
-        if first {
-            announce(cx, solver.user).await;
-        }
-        let activity =
-            ActivityCx { http: &cx.ctx.http, app: &cx.app, caps: &cx.caps };
-        activity::emit(&activity, &[solver.game_won(cx.interaction.channel_id)])
-            .await;
+    if outcome == (Outcome::Solved { first: true }) {
+        announce(cx, solver.user).await;
     }
     replied
 }

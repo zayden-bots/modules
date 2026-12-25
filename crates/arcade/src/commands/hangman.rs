@@ -1,4 +1,3 @@
-use contracts::{ActivityCx, activity};
 use rand::RngExt;
 use serenity::all::{
     ButtonStyle,
@@ -13,15 +12,7 @@ use serenity::all::{
     CreateSelectMenuKind,
     CreateSelectMenuOption,
 };
-use zayden_core::{
-    ComponentCtx,
-    InvocationCtx,
-    as_i64,
-    button,
-    button_row,
-    reply,
-    update,
-};
+use zayden_core::{ComponentCtx, InvocationCtx, button, button_row, reply, update};
 
 use crate::activity::game_won;
 use crate::custom_id::{ArcadeId, HangmanAction, HangmanGame};
@@ -163,7 +154,6 @@ pub(super) async fn component(
     }
 
     let http = &cx.ctx.http;
-    let mut won = None;
     let (next, ended) = match action {
         HangmanAction::Quit => (game, Some(Ended::Quit)),
         HangmanAction::GuessLow | HangmanAction::GuessHigh => {
@@ -188,23 +178,15 @@ pub(super) async fn component(
                     if !state.hangman_wins.claim(message_id) {
                         return Err(ArcadeError::GameOver);
                     }
-                    scores::award(
-                        &cx.app.db,
-                        &cx.caps,
-                        cx.me.slot,
-                        as_i64(guild.get()),
-                        as_i64(user),
-                        Game::Hangman,
-                        points,
-                    )
-                    .await?;
-                    won = Some(game_won(
+                    let won = game_won(
                         guild,
                         cx.me.slot,
                         cx.interaction.user().id,
                         cx.interaction.channel_id,
                         message_id,
-                    ));
+                    );
+                    scores::award(&cx.app.db, &cx.caps, &won, Game::Hangman, points)
+                        .await?;
                     (next, Some(Ended::Won(points)))
                 },
                 Status::Lost => (next, Some(Ended::Lost)),
@@ -213,11 +195,5 @@ pub(super) async fn component(
         },
     };
     let (embed, components) = render(next, word, ended);
-    let updated = update(http, cx.interaction, embed, components).await;
-    // The score is saved, so a failed reply doesn't cost the win.
-    if let Some(won) = won {
-        activity::emit(&ActivityCx { http, app: &cx.app, caps: &cx.caps }, &[won])
-            .await;
-    }
-    updated
+    update(http, cx.interaction, embed, components).await
 }

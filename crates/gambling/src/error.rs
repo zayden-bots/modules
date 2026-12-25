@@ -232,6 +232,7 @@ impl From<ContractError> for GamblingError {
             ContractError::Db(e) => Self::Sqlx(e),
             e @ (ContractError::InvalidAmount(_)
             | ContractError::UnsupportedQuery(_)
+            | ContractError::NoSwitches
             | ContractError::Other(_)) => Self::Internal(e.to_string()),
         }
     }

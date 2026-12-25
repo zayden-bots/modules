@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use contracts::eligibility::newest_eligible;
 use contracts::{BoardPeriod, ClosedPeriod, PeriodClose, ResultLine, Results};
 use gambling::close::pay_weekly_gems;
@@ -21,6 +23,12 @@ const WEEK: ClosedPeriod = ClosedPeriod {
     bot: UserId::new(999),
 };
 
+/// Each call counts.
+fn next_key() -> String {
+    static KEYS: AtomicU64 = AtomicU64::new(0);
+    format!("game:{}", KEYS.fetch_add(1, Ordering::Relaxed))
+}
+
 async fn score(
     pool: &PgPool,
     slot: Slot,
@@ -36,7 +44,7 @@ async fn score(
     .await?;
     let mut conn = pool.acquire().await?;
     let bump = Bump { user, stat: HIGHERLOWER, amount: score };
-    bump_at(&mut conn, slot, None, &[bump], at.parse()?).await?;
+    bump_at(&mut conn, slot, None, &next_key(), &[bump], at.parse()?).await?;
     Ok(())
 }
 
@@ -68,7 +76,7 @@ fn line(user: u64, value: i64, text: &str) -> ResultLine {
 async fn pays_three_two_one_in_board_order(pool: PgPool) -> TestResult {
     score(&pool, Slot::Zayden, 30, 1_200, THEN).await?;
     score(&pool, Slot::Zayden, 20, 12, THEN).await?;
-    score(&pool, Slot::Zayden, 10, 12, THEN).await?;
+    score(&pool, Slot::Zayden, 10, 12, "2026-03-04T12:00:01Z").await?;
     score(&pool, Slot::Zayden, 40, 5, THEN).await?;
 
     assert_eq!(

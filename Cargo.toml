@@ -145,7 +145,10 @@ redundant_pub_crate = "allow"
 # -- Workspace members
 ai = { path = "./crates/ai" }
 contracts = { path = "./crates/contracts" }
+counting = { path = "./crates/counting" }
+gold-star = { path = "./crates/gold-star" }
 jellyfin = { path = "./crates/jellyfin" }
+levels = { path = "./crates/levels" }
 moderation = { path = "./crates/moderation" }
 
 # -- Org repositories (one ref per repository)

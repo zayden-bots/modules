@@ -15,7 +15,9 @@ zayden-app = { workspace = true }
 zayden-core = { workspace = true }
 
 async-trait = { workspace = true }
-jiff = { workspace = true, features = ["std"] }
+jiff = { workspace = true, features = ["serde", "std"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true, features = ["std"] }
 serenity = { workspace = true }
 sqlx = { workspace = true }
 thiserror = { workspace = true }
@@ -23,5 +25,6 @@ tracing = { workspace = true }
 
 [dev-dependencies]
 schema = { workspace = true }
+secrecy = { workspace = true }
 sqlx = { workspace = true, features = ["migrate"] }
 tokio = { workspace = true, features = ["macros", "rt"] }

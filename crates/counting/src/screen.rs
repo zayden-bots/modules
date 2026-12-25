@@ -1,8 +1,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use contracts::ActivityCx;
-use contracts::activity::emit;
 use serenity::all::{
     CreateAllowedMentions,
     CreateAttachment,
@@ -25,7 +23,6 @@ use zayden_app::entitlement::{Feature, Tier};
 use zayden_app::state::AppState;
 use zayden_core::{EventCtx, Identity, as_i64, feature_tier};
 
-use crate::activity::{self, CountMessage};
 use crate::attempt::{self, Attempt};
 use crate::automation::{self, CountEvent, FREE_RULES, PRO_RULES};
 use crate::automation_store::Automation;
@@ -249,6 +246,7 @@ pub(crate) async fn screen(
         lenient,
         system: config.system,
         pro,
+        bot: msg.author.bot(),
     };
     let Some(applied) = store::apply(&cx.app.db, channel, submission).await? else {
         state.config.invalidate(channel).await;
@@ -405,20 +403,7 @@ pub(crate) async fn screen(
         content: &msg.content,
     });
 
-    let counted = activity::counted(
-        CountMessage {
-            guild: guild_id,
-            channel: channel_id,
-            message: message_id,
-            author,
-            bot: msg.author.bot(),
-        },
-        me.slot,
-        &applied.verdict,
-    );
-
     let pool = cx.app.db.clone();
-    let app_state = Arc::clone(&cx.app);
     let caps = Arc::clone(&cx.caps);
     let state = Arc::clone(state);
     tokio::spawn(async move {
@@ -455,13 +440,7 @@ pub(crate) async fn screen(
             reach_goal(&state, &http, &pool, channel_id, author, goal).await;
         }
         if let Some(plan) = plan {
-            effects::run(state, Arc::clone(&http), pool, Arc::clone(&caps), plan)
-                .await;
-        }
-        if let Some(counted) = counted {
-            let activity_cx =
-                ActivityCx { http: &http, app: &app_state, caps: &caps };
-            emit(&activity_cx, &[counted]).await;
+            effects::run(state, Arc::clone(&http), pool, caps, plan).await;
         }
     });
     Ok(())

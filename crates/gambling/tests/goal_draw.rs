@@ -4,6 +4,7 @@ mod wallet;
 
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use async_trait::async_trait;
 use common::{app, caps};
@@ -91,6 +92,12 @@ impl LevelReader for Level {
     }
 }
 
+/// Each call counts.
+fn next_key() -> String {
+    static KEYS: AtomicU64 = AtomicU64::new(0);
+    format!("count:{}", KEYS.fetch_add(1, Ordering::Relaxed))
+}
+
 async fn count_once(
     pool: &PgPool,
     guild: GuildId,
@@ -99,7 +106,7 @@ async fn count_once(
     let guild = guild.get().cast_signed();
     zayden_app::parents::ensure_guild(pool, guild).await?;
     let mut conn = pool.acquire().await?;
-    stats::bump(&mut conn, Slot::Zayden, Some(guild), &[Bump {
+    stats::bump(&mut conn, Slot::Zayden, Some(guild), &next_key(), &[Bump {
         user: raw(USER),
         stat: StatDef::counter(stat),
         amount: 1,

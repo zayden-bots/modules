@@ -1,6 +1,6 @@
-use contracts::Bump;
+use contracts::{Bump, activity};
 use jiff::Timestamp;
-use serenity::all::GuildId;
+use serenity::all::{GenericChannelId, GuildId};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
 use zayden_app::parents::ensure_guild;
@@ -13,6 +13,7 @@ use super::{
     Response,
     Round,
     Verdict,
+    score,
     validate_reveal_secs,
 };
 use crate::board::TRIVIA_STAT;
@@ -489,7 +490,7 @@ pub async fn score_round(
 ) -> Result<Vec<i64>> {
     let mut tx = pool.begin().await?;
     let rows = sqlx::query!(
-        "SELECT a.user_id, s.guild_id, s.slot
+        "SELECT a.user_id, s.guild_id, s.slot, s.channel_id
         FROM party_trivia_answers a
         JOIN party_trivia_rounds r ON r.id = a.round_id
         JOIN party_trivia_sessions s ON s.id = r.session_id
@@ -506,6 +507,7 @@ pub async fn score_round(
     };
     let slot = parse_slot(&first.slot)?;
     let guild = GuildId::new(as_u64(first.guild_id));
+    let channel = GenericChannelId::new(as_u64(first.channel_id));
     let users: Vec<i64> = rows.iter().map(|row| row.user_id).collect();
 
     sqlx::query!(
@@ -521,7 +523,10 @@ pub async fn score_round(
         .iter()
         .map(|&user| Bump { user, stat: TRIVIA_STAT, amount: 1 })
         .collect();
-    contracts::stats::record(&mut tx, caps, slot, Some(guild), &bumps).await?;
+    let key = format!("trivia:{round_id}");
+    let events = score::correct_events(slot, guild, channel, &key, &users);
+    activity::enqueue(&mut tx, &events).await?;
+    contracts::stats::record(&mut tx, caps, slot, Some(guild), &key, &bumps).await?;
 
     tx.commit().await?;
     Ok(users)

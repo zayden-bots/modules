@@ -1,6 +1,7 @@
-use contracts::{Activity, ActivityCx, ActivityEvent, activity};
+use contracts::{Activity, ActivityEvent, activity};
 use jiff::Timestamp;
-use serenity::all::{ChannelId, GuildId, MessageId, ThreadId, UserId};
+use serenity::all::{ChannelId, GuildId, Http, MessageId, ThreadId, UserId};
+use sqlx::PgPool;
 use tracing::warn;
 use zayden_app::applications::Slot;
 use zayden_core::Identity;
@@ -39,38 +40,46 @@ pub(crate) struct Accepted {
 }
 
 /// The suggestion is already accepted, so a failure here only costs the reward.
+///
+/// The starter message names the author. Its thread's owner doesn't: another member
+/// can open the thread of a text channel suggestion before the bot does.
 pub(crate) async fn reward_author(
-    cx: &ActivityCx<'_>,
+    http: &Http,
+    pool: &PgPool,
     me: Identity,
     accepted: Accepted,
 ) {
-    if let Err(error) = try_reward(cx, me, &accepted).await {
+    let (channel, message) = accepted.starter;
+    let starter = match channel.widen().message(http, message).await {
+        Ok(starter) => starter,
+        Err(error) => {
+            warn!(
+                ?error,
+                thread_id = %accepted.thread,
+                "could not tell who wrote the suggestion"
+            );
+            return;
+        },
+    };
+    let bot = starter.author.bot() || starter.webhook_id.is_some();
+    if !is_rewarded(starter.author.id, bot, accepted.reviewer) {
+        return;
+    }
+    let event = suggestion_accepted(
+        accepted.guild,
+        me.slot,
+        starter.author.id,
+        accepted.thread,
+    );
+    let queued = match pool.acquire().await {
+        Ok(mut conn) => activity::enqueue(&mut conn, &[event]).await,
+        Err(error) => Err(error.into()),
+    };
+    if let Err(error) = queued {
         warn!(
             ?error,
             thread_id = %accepted.thread,
-            "could not tell who wrote the suggestion"
+            "could not queue the suggestion's reward"
         );
     }
-}
-
-/// The starter message names the author. Its thread's owner doesn't: another member
-/// can open the thread of a text channel suggestion before the bot does.
-async fn try_reward(
-    cx: &ActivityCx<'_>,
-    me: Identity,
-    accepted: &Accepted,
-) -> serenity::Result<()> {
-    let (channel, message) = accepted.starter;
-    let starter = channel.widen().message(cx.http, message).await?;
-    let bot = starter.author.bot() || starter.webhook_id.is_some();
-    if is_rewarded(starter.author.id, bot, accepted.reviewer) {
-        let event = suggestion_accepted(
-            accepted.guild,
-            me.slot,
-            starter.author.id,
-            accepted.thread,
-        );
-        activity::emit(cx, &[event]).await;
-    }
-    Ok(())
 }

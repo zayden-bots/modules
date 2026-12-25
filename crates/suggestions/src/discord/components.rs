@@ -1,7 +1,6 @@
 use std::borrow::Cow;
 
 use async_trait::async_trait;
-use contracts::ActivityCx;
 use serenity::all::{
     CreateInteractionResponse,
     CreateInteractionResponseMessage,
@@ -55,10 +54,6 @@ async fn deny_modal(
             ),
         )
         .await
-}
-
-fn activity_cx<'a>(cx: &'a ModalCtx<'_>) -> ActivityCx<'a> {
-    ActivityCx { http: &cx.ctx.http, app: &cx.app, caps: &cx.caps }
 }
 
 pub(super) struct SuggestionsAccept;
@@ -122,7 +117,8 @@ impl ModuleModal for SuggestionsAcceptModal {
             deny_modal(&cx.ctx.http, cx.interaction).await?;
             return Ok(());
         }
-        Suggestions::modal(&activity_cx(cx), cx.me, cx.interaction, true).await?;
+        Suggestions::modal(&cx.ctx.http, &cx.app.db, cx.me, cx.interaction, true)
+            .await?;
         Ok(())
     }
 }
@@ -144,7 +140,8 @@ impl ModuleModal for SuggestionsRejectModal {
             deny_modal(&cx.ctx.http, cx.interaction).await?;
             return Ok(());
         }
-        Suggestions::modal(&activity_cx(cx), cx.me, cx.interaction, false).await?;
+        Suggestions::modal(&cx.ctx.http, &cx.app.db, cx.me, cx.interaction, false)
+            .await?;
         Ok(())
     }
 }

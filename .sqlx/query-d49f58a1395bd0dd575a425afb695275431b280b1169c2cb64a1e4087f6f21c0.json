@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gold_stars SET given_stars = 999 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d49f58a1395bd0dd575a425afb695275431b280b1169c2cb64a1e4087f6f21c0"
+}

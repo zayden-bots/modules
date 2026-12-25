@@ -10,6 +10,7 @@ pub mod levels;
 pub mod period;
 pub mod privacy;
 pub mod profile;
+pub mod projection;
 pub mod stats;
 pub mod trivia;
 pub mod umbrella;
@@ -39,6 +40,7 @@ pub use levels::{LevelReader, LevelUp, LevelUpListener};
 pub use period::{ClosedPeriod, PeriodClose, ResultLine, Results};
 pub use privacy::{PrivacyFeature, PrivacyGroup, PrivacySource};
 pub use profile::{ProfileSection, Section, SectionCx, SectionInfo};
+pub use projection::Projection;
 pub use stats::{
     LedgerStats,
     StatChange,

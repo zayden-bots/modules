@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use contracts::profile::Badge;
 use contracts::{
@@ -53,10 +54,16 @@ async fn add(pool: &PgPool, new: &NewBadge<'_>) -> Result<i64, BadgeError> {
     badges::add(&mut conn, new).await
 }
 
+/// Each call counts.
+fn next_key() -> String {
+    static KEYS: AtomicU64 = AtomicU64::new(0);
+    format!("score:{}", KEYS.fetch_add(1, Ordering::Relaxed))
+}
+
 async fn score(pool: &PgPool, stat: &'static str, amount: i64) -> sqlx::Result<()> {
     let bump = Bump { user: USER, stat: StatDef::counter(stat), amount };
     let mut conn = pool.acquire().await?;
-    stats::bump(&mut conn, Slot::Zayden, Some(GUILD), &[bump]).await?;
+    stats::bump(&mut conn, Slot::Zayden, Some(GUILD), &next_key(), &[bump]).await?;
     Ok(())
 }
 

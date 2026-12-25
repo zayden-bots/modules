@@ -1,10 +1,13 @@
+use contracts::Bump;
 use jiff_sqlx::{Timestamp, ToSqlx};
 use serenity::all::UserId;
 use sqlx::{FromRow, PgPool};
 use zayden_app::applications::Slot;
+use zayden_app::ledger;
 use zayden_app::parents::ensure_user;
 
 use crate::GoldStarError;
+use crate::projection::{GIVEN, RECEIVED};
 
 #[derive(FromRow)]
 pub struct GoldStarRow {
@@ -128,6 +131,12 @@ impl GoldStarRow {
             target_id
         )
         .fetch_one(&mut *tx)
+        .await?;
+
+        ledger::add(&mut tx, slot, None, None, &[
+            Bump { user: author_id, stat: GIVEN, amount: 1 },
+            Bump { user: target_id, stat: RECEIVED, amount: 1 },
+        ])
         .await?;
 
         tx.commit().await?;

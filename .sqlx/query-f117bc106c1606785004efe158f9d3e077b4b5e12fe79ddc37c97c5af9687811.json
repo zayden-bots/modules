@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gold_stars AS g (slot, id, given_stars, received_stars, last_free_star)\n            SELECT slot, id, COALESCE(e.given, 0), COALESCE(e.received, 0), to_timestamp(0)\n            FROM (\n                SELECT slot, user_id AS id,\n                       COALESCE(sum(value) FILTER (WHERE stat = 'gold_star.given'), 0)::int AS given,\n                       COALESCE(sum(value) FILTER (WHERE stat = 'gold_star.received'), 0)::int AS received\n                FROM activity_days\n                WHERE stat IN ('gold_star.given', 'gold_star.received')\n                GROUP BY slot, user_id\n            ) e\n            FULL JOIN gold_stars h USING (slot, id)\n            ON CONFLICT (slot, id) DO UPDATE\n            SET given_stars = EXCLUDED.given_stars, received_stars = EXCLUDED.received_stars\n            WHERE (g.given_stars, g.received_stars) <> (EXCLUDED.given_stars, EXCLUDED.received_stars)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "f117bc106c1606785004efe158f9d3e077b4b5e12fe79ddc37c97c5af9687811"
+}

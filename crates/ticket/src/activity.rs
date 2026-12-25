@@ -1,6 +1,7 @@
-use contracts::{Activity, ActivityCx, ActivityEvent, activity};
+use contracts::{Activity, ActivityEvent, activity};
 use jiff::Timestamp;
 use serenity::all::{GuildId, ThreadId, UserId};
+use sqlx::PgPool;
 use tracing::warn;
 use zayden_app::applications::Slot;
 use zayden_core::{Identity, as_u64};
@@ -39,12 +40,12 @@ pub fn ticket_solved(
 
 /// The ticket is already solved, so a failure here only costs the reward.
 pub(crate) async fn reward_helper(
-    cx: &ActivityCx<'_>,
+    pool: &PgPool,
     me: Identity,
     guild: GuildId,
     thread: ThreadId,
 ) {
-    let row = match ThreadActivity::find(&cx.app.db, thread).await {
+    let row = match ThreadActivity::find(pool, thread).await {
         Ok(Some(row)) => row,
         Ok(None) => return,
         Err(error) => {
@@ -53,7 +54,15 @@ pub(crate) async fn reward_helper(
         },
     };
     let helper = row.helper_id.map(|id| UserId::new(as_u64(id)));
-    if let Some(helper) = rewarded_helper(row.op(), helper, me.user_id) {
-        activity::emit(cx, &[ticket_solved(guild, me.slot, helper, thread)]).await;
+    let Some(helper) = rewarded_helper(row.op(), helper, me.user_id) else {
+        return;
+    };
+    let event = ticket_solved(guild, me.slot, helper, thread);
+    let queued = match pool.acquire().await {
+        Ok(mut conn) => activity::enqueue(&mut conn, &[event]).await,
+        Err(error) => Err(error.into()),
+    };
+    if let Err(error) = queued {
+        warn!(?error, %thread, "could not queue the ticket's reward");
     }
 }

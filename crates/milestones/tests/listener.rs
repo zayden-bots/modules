@@ -87,19 +87,19 @@ async fn a_recorded_stat_grants_in_the_same_transaction(pool: PgPool) {
     let (slot, guild) = (OF.slot, Some(OF.guild));
 
     let mut tx = pool.begin().await.unwrap();
-    record(&mut tx, &caps, slot, guild, &[points(9)]).await.unwrap();
+    record(&mut tx, &caps, slot, guild, "a", &[points(9)]).await.unwrap();
     tx.commit().await.unwrap();
     assert_eq!(roles_of(&pool, OF, USER).await.unwrap(), NONE);
 
     let mut tx = pool.begin().await.unwrap();
-    record(&mut tx, &caps, slot, guild, &[points(1)]).await.unwrap();
+    record(&mut tx, &caps, slot, guild, "b", &[points(1)]).await.unwrap();
     assert_eq!(roles_of(&mut *tx, OF, USER).await.unwrap(), [110]);
     assert_eq!(roles_of(&pool, OF, USER).await.unwrap(), NONE);
     tx.rollback().await.unwrap();
     assert_eq!(roles_of(&pool, OF, USER).await.unwrap(), NONE);
 
     let mut tx = pool.begin().await.unwrap();
-    record(&mut tx, &caps, slot, guild, &[points(1)]).await.unwrap();
+    record(&mut tx, &caps, slot, guild, "c", &[points(1)]).await.unwrap();
     tx.commit().await.unwrap();
     assert_eq!(roles_of(&pool, OF, USER).await.unwrap(), [110]);
 }
@@ -113,7 +113,7 @@ async fn watched_stats_are_known_after_the_first_change(pool: PgPool) {
     assert!(listener.watches(slot, guild, "arcade.pie").await, "unsure means yes");
 
     let mut conn = pool.acquire().await.unwrap();
-    record(&mut conn, &caps, slot, Some(guild), &[points(1)]).await.unwrap();
+    record(&mut conn, &caps, slot, Some(guild), "a", &[points(1)]).await.unwrap();
 
     assert!(listener.watches(slot, guild, OF.stat).await);
     assert!(!listener.watches(slot, guild, "arcade.pie").await);
@@ -137,7 +137,9 @@ async fn a_change_needs_no_second_connection(
     caps.all::<dyn StatListener>(Scope::new(Some(OF.guild), OF.slot)).await;
 
     let mut tx = pool.begin().await.unwrap();
-    record(&mut tx, &caps, OF.slot, Some(OF.guild), &[points(1)]).await.unwrap();
+    record(&mut tx, &caps, OF.slot, Some(OF.guild), "a", &[points(1)])
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
 
     assert_eq!(roles_of(&pool, OF, USER).await.unwrap(), [110]);

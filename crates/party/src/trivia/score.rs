@@ -1,4 +1,3 @@
-use contracts::activity::{self, ActivityCx};
 use contracts::{Activity, ActivityEvent};
 use jiff::Timestamp;
 use serenity::all::{Context, GenericChannelId, GuildId, UserId};
@@ -7,7 +6,7 @@ use zayden_app::applications::Slot;
 use zayden_app::tasks::Task;
 use zayden_core::{CronJob, CronResult, Identity, TaskCtx, as_u64};
 
-use super::{Round, store};
+use super::store;
 use crate::error::Result;
 use crate::tasks::{self, TriviaScore};
 
@@ -61,32 +60,31 @@ pub(crate) fn cron_job(me: Identity) -> CronResult {
 
 pub(crate) async fn run_task(cx: &TaskCtx<'_>, task: &Task) -> Result<()> {
     let score: TriviaScore = task.payload()?;
-    let pool = &cx.app.db;
-    let Some(round) = store::round(pool, score.round_id).await? else {
-        return Ok(());
-    };
-    let scored = store::score_round(pool, &cx.caps, round.id).await?;
-    let activity = ActivityCx { http: &cx.ctx.http, app: &cx.app, caps: &cx.caps };
-    emit_correct(&activity, &round, &scored).await;
+    store::score_round(&cx.app.db, &cx.caps, score.round_id).await?;
     Ok(())
 }
 
-/// Tells other modules who answered a round correctly. Call it with what
-/// `score_round` returned, after the members have seen the result.
-pub async fn emit_correct(cx: &ActivityCx<'_>, round: &Round, users: &[i64]) {
+/// The events for the members who answered a round correctly.
+#[must_use]
+pub fn correct_events(
+    slot: Slot,
+    guild: GuildId,
+    channel: GenericChannelId,
+    key: &str,
+    users: &[i64],
+) -> Vec<ActivityEvent> {
     let at = Timestamp::now();
-    let events: Vec<_> = users
+    users
         .iter()
         .map(|&user| ActivityEvent {
-            guild: GuildId::new(as_u64(round.guild_id)),
-            slot: round.slot,
+            guild,
+            slot,
             user: UserId::new(as_u64(user)),
             at,
-            key: format!("trivia:{}", round.id),
-            channel: Some(GenericChannelId::new(as_u64(round.channel_id))),
+            key: key.to_owned(),
+            channel: Some(channel),
             announce: true,
             kind: Activity::AnswerCorrect,
         })
-        .collect();
-    activity::emit(cx, &events).await;
+        .collect()
 }

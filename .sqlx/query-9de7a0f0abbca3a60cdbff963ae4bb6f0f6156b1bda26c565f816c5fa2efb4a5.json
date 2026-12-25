@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE stat_values SET value = 999\n        WHERE stat = 'arcade.hangman' AND period = 'all' AND user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9de7a0f0abbca3a60cdbff963ae4bb6f0f6156b1bda26c565f816c5fa2efb4a5"
+}
