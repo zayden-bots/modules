@@ -38,7 +38,7 @@ fn integer(value: i64, name: &'static str) -> Result<i32> {
 pub(crate) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
     if !is_staff(
-        cx.interaction.member.as_ref().and_then(|m| m.permissions),
+        cx.interaction.member().and_then(|m| m.permissions),
         StaffLevel::Manager,
     ) {
         return Err(PartyError::NotManager);
@@ -182,7 +182,7 @@ pub(crate) async fn add_modal_submit(
 ) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
     if !is_staff(
-        cx.interaction.member.as_ref().and_then(|m| m.permissions),
+        cx.interaction.member().and_then(|m| m.permissions),
         StaffLevel::Manager,
     ) {
         return Err(PartyError::NotManager);
@@ -209,7 +209,7 @@ pub(crate) async fn add_modal_submit(
         state.rating,
         PromptKind::Trivia,
         new,
-        as_i64(cx.interaction.user.id.get()),
+        as_i64(cx.interaction.user().id.get()),
     )
     .await?;
 

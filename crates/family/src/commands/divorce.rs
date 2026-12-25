@@ -30,13 +30,13 @@ pub(super) async fn run(
 
     let interaction = cx.interaction;
 
-    if interaction.user.id == target_user.id {
+    if interaction.user().id == target_user.id {
         return Err(FamilyError::UserSelfMarry);
     }
 
     let guild_id = interaction.guild_id.ok_or(FamilyError::MissingGuildId)?;
 
-    let row = FamilyRow::get(&cx.app.db, guild_id, interaction.user.id)
+    let row = FamilyRow::get(&cx.app.db, guild_id, interaction.user().id)
         .await?
         .ok_or(FamilyError::SelfNoPartners)?;
 
@@ -47,7 +47,7 @@ pub(super) async fn run(
     FamilyRow::remove_partner(
         &cx.app.db,
         guild_id,
-        interaction.user.id,
+        interaction.user().id,
         target_user.id,
     )
     .await?;

@@ -161,7 +161,7 @@ async fn host(
     game_key: &str,
 ) -> Result<()> {
     let form =
-        order_form(runtime, pool, entitlements, interaction.user.id, game_key)
+        order_form(runtime, pool, entitlements, interaction.user().id, game_key)
             .await?;
 
     interaction
@@ -198,7 +198,7 @@ async fn list(
 ) -> Result<()> {
     interaction.defer_ephemeral(http).await?;
 
-    let rows = store::list_for_owner(pool, interaction.user.id).await?;
+    let rows = store::list_for_owner(pool, interaction.user().id).await?;
 
     let content = if rows.is_empty() {
         "You are not renting any servers. `/server host` starts one.".to_owned()
@@ -222,7 +222,7 @@ async fn info(
 ) -> Result<()> {
     interaction.defer_ephemeral(http).await?;
 
-    let row = store::get_owned(pool, id, interaction.user.id).await?;
+    let row = store::get_owned(pool, id, interaction.user().id).await?;
     let game = runtime.catalog.get(&row.game_key)?;
     let plan = row.plan()?;
 
@@ -273,7 +273,7 @@ async fn cancel(
 ) -> Result<()> {
     interaction.defer_ephemeral(http).await?;
 
-    let row = store::get_owned(pool, id, interaction.user.id).await?;
+    let row = store::get_owned(pool, id, interaction.user().id).await?;
 
     if !row.is_live() {
         return Err(HostingError::ServerNotFound);

@@ -28,7 +28,7 @@ impl Command {
         let tz = tz::db().get(region).unwrap_or(TimeZone::UTC);
         let tz_name = tz.iana_name().unwrap_or(region);
 
-        UserTimezone::save(pool, interaction.user.id, tz_name).await?;
+        UserTimezone::save(pool, interaction.user().id, tz_name).await?;
 
         interaction
             .edit_response(

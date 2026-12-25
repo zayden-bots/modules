@@ -34,7 +34,7 @@ async fn open_user_select(
         presence,
         interaction.guild_id,
         interaction.channel_id,
-        interaction.user.id,
+        interaction.user().id,
     )
     .await?;
 
@@ -104,7 +104,7 @@ impl Components {
             presence,
             interaction.guild_id,
             interaction.channel_id,
-            interaction.user.id,
+            interaction.user().id,
         )
         .await?;
 
@@ -113,7 +113,7 @@ impl Components {
             pool,
             channel_id,
             row,
-            interaction.user.id,
+            interaction.user().id,
             target,
         )
         .await?;
@@ -157,13 +157,19 @@ impl Components {
             presence,
             interaction.guild_id,
             interaction.channel_id,
-            interaction.user.id,
+            interaction.user().id,
         )
         .await?;
 
-        let msg =
-            actions::trust(http, pool, channel_id, row, interaction.user.id, target)
-                .await?;
+        let msg = actions::trust(
+            http,
+            pool,
+            channel_id,
+            row,
+            interaction.user().id,
+            target,
+        )
+        .await?;
 
         interaction
             .edit_response(http, EditInteractionResponse::new().content(msg))
@@ -206,12 +212,12 @@ impl Components {
             presence,
             interaction.guild_id,
             interaction.channel_id,
-            interaction.user.id,
+            interaction.user().id,
         )
         .await?;
 
-        let msg =
-            actions::kick(http, guild_id, &row, interaction.user.id, target).await?;
+        let msg = actions::kick(http, guild_id, &row, interaction.user().id, target)
+            .await?;
 
         interaction
             .edit_response(http, EditInteractionResponse::new().content(msg))

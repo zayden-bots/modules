@@ -91,7 +91,7 @@ impl Create {
             .unwrap_or_default();
 
         let timezone =
-            UserTimezone::get(pool, interaction.user.id, &interaction.locale)
+            UserTimezone::get(pool, interaction.user().id, &interaction.locale)
                 .await?;
 
         let start_time = start_time(timezone, &start_time_str)?;
@@ -99,7 +99,7 @@ impl Create {
         let str_time = start_time.strftime("%d %b %H:%M %Z");
 
         let mut post = PostBuilder::new(
-            interaction.user.id,
+            interaction.user().id,
             activity.to_string(),
             start_time,
             description,
@@ -107,7 +107,7 @@ impl Create {
         );
 
         let embed =
-            DefaultTemplate::thread_embed(&post, interaction.user.display_name());
+            DefaultTemplate::thread_embed(&post, interaction.user().display_name());
         let row = DefaultTemplate::main_row();
 
         let lfg_guild =
@@ -159,8 +159,8 @@ impl Create {
         };
 
         let content = lfg_guild.role_id().map_or_else(
-            || interaction.user.mention().to_string(),
-            |role| format!("{} {}", role.mention(), interaction.user.mention()),
+            || interaction.user().mention().to_string(),
+            |role| format!("{} {}", role.mention(), interaction.user().mention()),
         );
 
         thread
@@ -170,7 +170,7 @@ impl Create {
         if let Some(channel_id) = lfg_guild.scheduled_channel() {
             let embed = DefaultTemplate::message_embed(
                 &post,
-                interaction.user.display_name(),
+                interaction.user().display_name(),
                 thread.id,
             );
 

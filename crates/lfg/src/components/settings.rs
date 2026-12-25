@@ -19,11 +19,11 @@ impl Components {
     ) -> Result<()> {
         let owner = match PostRow::fetch_owner(pool, interaction.channel_id).await {
             Ok(owner) => owner,
-            Err(sqlx::Error::RowNotFound) => interaction.user.id,
+            Err(sqlx::Error::RowNotFound) => interaction.user().id,
             Err(e) => return Err(e.into()),
         };
 
-        if interaction.user.id != owner {
+        if interaction.user().id != owner {
             return Err(LfgError::PermissionDenied(owner));
         }
 

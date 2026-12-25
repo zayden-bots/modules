@@ -78,11 +78,11 @@ impl Command {
     ) -> Result<()> {
         interaction.defer_ephemeral(http).await?;
 
-        let posts = JoinedRow::upcoming(pool, interaction.user.id).await?;
+        let posts = JoinedRow::upcoming(pool, interaction.user().id).await?;
 
         let (joined, alternative) =
             posts.into_iter().partition::<Vec<_>, _>(|row| {
-                row.fireteam().any(|user| user == interaction.user.id)
+                row.fireteam().any(|user| user == interaction.user().id)
             });
 
         let mut embed = CreateEmbed::new().title("Joined LFG Events");

@@ -49,15 +49,15 @@ impl Commands {
             return Err(GamblingError::InvalidAmount);
         };
 
-        let row = GameRow::get(pool, slot, interaction.user.id)
+        let row = GameRow::get(pool, slot, interaction.user().id)
             .await?
-            .unwrap_or_else(|| GameRow::new(interaction.user.id));
+            .unwrap_or_else(|| GameRow::new(interaction.user().id));
 
         EffectsManager::bet_limit(
             pool,
             caps,
             slot,
-            interaction.user.id,
+            interaction.user().id,
             bet,
             row.coins(),
         )
@@ -83,7 +83,7 @@ impl Commands {
 
         let event = Event::Game(GameEvent::new(
             "rps",
-            interaction.user.id,
+            interaction.user().id,
             bet,
             payout,
             winner == Some(true),
@@ -92,7 +92,7 @@ impl Commands {
         let payout_result = EffectsManager::payout(
             pool,
             slot,
-            interaction.user.id,
+            interaction.user().id,
             "rps",
             bet,
             payout,

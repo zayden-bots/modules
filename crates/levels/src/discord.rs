@@ -126,7 +126,7 @@ impl CommandFragment for Rank {
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let options = cx.options();
-        let viewer = cx.interaction.user.id;
+        let viewer = cx.interaction.user().id;
         if let Some(target) = crate::Rank::target(&options)
             && !may_see_level(&cx.app.db, viewer, target)
                 .await

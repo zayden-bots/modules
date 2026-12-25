@@ -137,7 +137,7 @@ pub(super) async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
     let index = rand::rng().random_range(0..list.len());
     let word = list.get(index).ok_or(ArcadeError::NoWords)?;
     let game = HangmanGame {
-        player: cx.interaction.user.id.get(),
+        player: cx.interaction.user().id.get(),
         word: u16::try_from(index).ok().ok_or(ArcadeError::NoWords)?,
         guessed: 0,
     };
@@ -151,7 +151,7 @@ pub(super) async fn component(
     game: HangmanGame,
     action: HangmanAction,
 ) -> Result<()> {
-    let user = cx.interaction.user.id.get();
+    let user = cx.interaction.user().id.get();
     if user != game.player {
         return Err(ArcadeError::NotYourGame);
     }
@@ -201,7 +201,7 @@ pub(super) async fn component(
                     won = Some(game_won(
                         guild,
                         cx.me.slot,
-                        cx.interaction.user.id,
+                        cx.interaction.user().id,
                         cx.interaction.channel_id,
                         message_id,
                     ));

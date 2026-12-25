@@ -34,7 +34,7 @@ impl Command {
             Err(sqlx::Error::RowNotFound) => return Err(LfgError::ThreadNotFound),
             Err(e) => return Err(LfgError::Sqlx(e)),
         };
-        if interaction.user.id != owner {
+        if interaction.user().id != owner {
             return Err(LfgError::PermissionDenied(owner));
         }
 

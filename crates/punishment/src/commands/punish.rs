@@ -138,8 +138,7 @@ async fn can_punish(
         state.settings(&cx.app.db, as_i64(guild.get()), cx.me.slot).await?;
     Ok(cx
         .interaction
-        .member
-        .as_ref()
+        .member()
         .is_some_and(|member| settings.can_punish(guild, &member.roles)))
 }
 
@@ -180,7 +179,7 @@ async fn lines(
         slot: cx.me.slot,
         guild_id,
         user_id: as_i64(user.id.get()),
-        issuer_id: as_i64(cx.interaction.user.id.get()),
+        issuer_id: as_i64(cx.interaction.user().id.get()),
         line: &line,
         times,
         reason: optional_option(&mut options, "reason"),
@@ -229,7 +228,7 @@ async fn status(
     guild: GuildId,
     mut options: Options<'_>,
 ) -> Result<EditInteractionResponse<'static>> {
-    let me = cx.interaction.user.id;
+    let me = cx.interaction.user().id;
     let user =
         optional_option::<&User, _>(&mut options, "user").map_or(me, |user| user.id);
     if user != me && !can_punish(state, cx, guild).await? {
@@ -257,12 +256,11 @@ async fn cancel(
     let guild_id = as_i64(guild.get());
     let user: &User = required_option(&mut options, "user")?;
 
-    let permissions =
-        cx.interaction.member.as_ref().and_then(|member| member.permissions);
+    let permissions = cx.interaction.member().and_then(|member| member.permissions);
     let manager = is_staff(permissions, StaffLevel::Manager);
     let punishment =
         store::active_for(pool, guild_id, cx.me.slot, as_i64(user.id.get())).await?;
-    let me = as_i64(cx.interaction.user.id.get());
+    let me = as_i64(cx.interaction.user().id.get());
     let is_issuer = punishment.as_ref().is_some_and(|p| p.issuer_id == me);
 
     if !manager && !is_issuer && !can_punish(state, cx, guild).await? {

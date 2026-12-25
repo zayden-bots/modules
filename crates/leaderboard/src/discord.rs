@@ -334,7 +334,7 @@ impl BoardFragment {
         let pool = &cx.app.db;
         let mut audience = Audience::Everyone;
         if let Some(user) = selection.user {
-            audience = Audience::of(pool, cx.interaction.user.id, user.id).await?;
+            audience = Audience::of(pool, cx.interaction.user().id, user.id).await?;
             query.page = page_with(pool, &*self.provider, &query, user.id)
                 .await?
                 .ok_or_else(|| {
@@ -379,7 +379,7 @@ struct MeFragment;
 
 async fn show_ranks(cx: &InvocationCtx<'_>) -> Result<()> {
     let guild = cx.interaction.guild_id.ok_or(LeaderboardError::GuildOnly)?;
-    let user = cx.interaction.user.id;
+    let user = cx.interaction.user().id;
     // The reply names who asked.
     match Audience::of(&cx.app.db, user, user).await? {
         Audience::Everyone => cx.interaction.defer(&cx.ctx.http).await?,
@@ -451,7 +451,7 @@ impl BoardComponent {
             id.query(slot, guild, board).ok_or(LeaderboardError::OutOfDate)?;
 
         let pool = &cx.app.db;
-        let user = cx.interaction.user.id;
+        let user = cx.interaction.user().id;
         let target = Target::Component(cx.interaction);
         let mut audience = if target.is_private() {
             Audience::Only(user)

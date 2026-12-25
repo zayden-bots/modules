@@ -59,7 +59,7 @@ impl Command {
 
         if LOOKUPS.contains(&name) {
             let shown: Vec<_> = options.values().filter_map(user_id).collect();
-            ensure_shared(&cx.app.db, cx.interaction.user.id, &shown).await?;
+            ensure_shared(&cx.app.db, cx.interaction.user().id, &shown).await?;
         }
 
         match name {

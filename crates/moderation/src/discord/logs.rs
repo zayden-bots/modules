@@ -159,10 +159,9 @@ impl ModuleComponent for LogsPager {
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         let interaction = cx.interaction;
         let guild_id = interaction.guild_id.ok_or(CoreError::MissingGuildId)?;
-        let permissions =
-            interaction.member.as_ref().and_then(|member| member.permissions);
+        let permissions = interaction.member().and_then(|member| member.permissions);
         if !may_turn_page(
-            interaction.user.id,
+            interaction.user().id,
             permissions,
             ran_by(&interaction.message),
         ) {

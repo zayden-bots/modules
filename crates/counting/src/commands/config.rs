@@ -608,8 +608,7 @@ fn rule_text(rule: &Rule) -> String {
 
 async fn check_role(cx: &InvocationCtx<'_>, role: &Role) -> Result<()> {
     let guild_id = cx.interaction.guild_id.ok_or(CountingError::GuildOnly)?;
-    let invoker =
-        cx.interaction.member.as_deref().ok_or(CountingError::GuildOnly)?;
+    let invoker = cx.interaction.member().ok_or(CountingError::GuildOnly)?;
     check_assignable(&cx.ctx.http, guild_id, cx.me.user_id, invoker, role.id)
         .await?;
     Ok(())
@@ -621,7 +620,7 @@ async fn rule_limit(cx: &InvocationCtx<'_>) -> Result<usize> {
         &cx.ctx.http,
         &cx.app.entitlements,
         Feature::Counting,
-        cx.interaction.user.id,
+        cx.interaction.user().id,
         Some(guild_id),
     )
     .await;
@@ -650,7 +649,7 @@ async fn require_pro(
         &cx.ctx.http,
         &cx.app.entitlements,
         Feature::Counting,
-        cx.interaction.user.id,
+        cx.interaction.user().id,
         Some(guild_id),
     )
     .await;
@@ -862,7 +861,7 @@ async fn toggle_webhook(
         http,
         &cx.app.entitlements,
         Feature::Counting,
-        cx.interaction.user.id,
+        cx.interaction.user().id,
         Some(guild_id),
     )
     .await;
@@ -927,7 +926,7 @@ pub(super) async fn run(
 ) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
     if !is_staff(
-        cx.interaction.member.as_ref().and_then(|m| m.permissions),
+        cx.interaction.member().and_then(|m| m.permissions),
         StaffLevel::Manager,
     ) {
         return Err(CountingError::NotManager);
@@ -954,7 +953,7 @@ pub(super) async fn run(
                 &cx.ctx.http,
                 &cx.app.entitlements,
                 Feature::Counting,
-                cx.interaction.user.id,
+                cx.interaction.user().id,
                 Some(guild_id),
             )
             .await;

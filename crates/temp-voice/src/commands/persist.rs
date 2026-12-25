@@ -12,17 +12,16 @@ pub(super) async fn persist(
 ) -> Result<()> {
     interaction.defer_ephemeral(http).await?;
 
-    let member =
-        interaction.member.as_ref().ok_or(TempVoiceError::MissingGuildId)?;
+    let member = interaction.member().ok_or(TempVoiceError::MissingGuildId)?;
     let is_moderator =
         member.permissions.ok_or(TempVoiceError::MissingGuildId)?.manage_channels();
 
-    if row.is_owner(interaction.user.id) && !is_moderator {
+    if row.is_owner(interaction.user().id) && !is_moderator {
         return Err(TempVoiceError::MissingPermissions(PermissionError::NotOwner));
     }
 
     let persistent_count =
-        VoiceChannelRow::count_persistent_channels(pool, interaction.user.id)
+        VoiceChannelRow::count_persistent_channels(pool, interaction.user().id)
             .await?;
 
     if persistent_count == 1 && !is_moderator {

@@ -34,12 +34,12 @@ const MAX_FILES: u8 = 8;
 const FILE_TYPES: &[Cow<'static, str>] = &[Cow::Borrowed(".sav")];
 
 pub(super) async fn open_modal(cx: &InvocationCtx<'_>, pool: &PgPool) -> Result<()> {
-    let discord_id = as_i64(cx.interaction.user.id.get());
+    let discord_id = as_i64(cx.interaction.user().id.get());
     let tier = feature_tier(
         &cx.ctx.http,
         &cx.app.entitlements,
         Feature::PalworldUpload,
-        cx.interaction.user.id,
+        cx.interaction.user().id,
         cx.interaction.guild_id,
     )
     .await;
@@ -90,12 +90,12 @@ pub(super) async fn submit(
     pool: &PgPool,
 ) -> Result<()> {
     cx.interaction.defer_ephemeral(&cx.ctx.http).await?;
-    let discord_id = as_i64(cx.interaction.user.id.get());
+    let discord_id = as_i64(cx.interaction.user().id.get());
     let tier = feature_tier(
         &cx.ctx.http,
         &cx.app.entitlements,
         Feature::PalworldUpload,
-        cx.interaction.user.id,
+        cx.interaction.user().id,
         cx.interaction.guild_id,
     )
     .await;

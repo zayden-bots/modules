@@ -141,7 +141,7 @@ impl Panel {
         caps: &Capabilities,
         me: Identity,
     ) -> Result<()> {
-        let Some(member) = interaction.member.as_ref() else {
+        let Some(member) = interaction.member() else {
             return Err(VerifyError::NotGuildMember);
         };
 

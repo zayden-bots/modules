@@ -46,9 +46,9 @@ pub async fn buy(
         return Err(GamblingError::InvalidAmount);
     };
 
-    let mut row = ShopManager::buy_row(pool, slot, interaction.user.id)
+    let mut row = ShopManager::buy_row(pool, slot, interaction.user().id)
         .await?
-        .unwrap_or_else(|| ShopRow::new(interaction.user.id));
+        .unwrap_or_else(|| ShopRow::new(interaction.user().id));
 
     let before = row.clone();
 
@@ -137,7 +137,7 @@ pub async fn buy(
     let committed = ShopManager::commit_purchase(
         pool,
         slot,
-        interaction.user.id,
+        interaction.user().id,
         &delta,
         (!is_mine_item).then_some((item.id, amount)),
     )
@@ -148,7 +148,7 @@ pub async fn buy(
         .fire_or_log(
             interaction.channel_id,
             &Event::ShopPurchase(ShopPurchaseEvent::new(
-                interaction.user.id,
+                interaction.user().id,
                 item.id,
             )),
         )

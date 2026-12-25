@@ -23,7 +23,7 @@ pub(super) async fn untrust(
 ) -> Result<(), TempVoiceError> {
     interaction.defer_ephemeral(http).await?;
 
-    if !row.is_owner(interaction.user.id) {
+    if !row.is_owner(interaction.user().id) {
         return Err(TempVoiceError::MissingPermissions(PermissionError::NotOwner));
     }
 

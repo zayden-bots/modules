@@ -24,7 +24,7 @@ fn target<'a>(
     options: &mut HashMap<&str, ResolvedValue<'a>>,
     interaction: &'a CommandInteraction,
 ) -> &'a User {
-    optional_option(options, "user").unwrap_or(&interaction.user)
+    optional_option(options, "user").unwrap_or_else(|| interaction.user())
 }
 
 async fn respond_list(

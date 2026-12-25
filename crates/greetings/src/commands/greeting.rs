@@ -41,13 +41,13 @@ async fn check_cooldown(
         &cx.ctx.http,
         &cx.app.entitlements,
         Feature::Greetings,
-        cx.interaction.user.id,
+        cx.interaction.user().id,
         Some(guild_id),
     )
     .await;
     let limits = config.cooldowns.clamp_to(GreetingsSettingsRow::floors_for(tier));
 
-    match COOLDOWNS.check_and_record(guild_id, cx.interaction.user.id, limits) {
+    match COOLDOWNS.check_and_record(guild_id, cx.interaction.user().id, limits) {
         Verdict::Allowed => Ok(()),
         Verdict::UserWait(secs) => Err(GreetingsError::UserCooldown(secs)),
         Verdict::GuildWait(secs) => Err(GreetingsError::GuildCooldown(secs)),
@@ -96,7 +96,7 @@ pub async fn run(cx: &InvocationCtx<'_>, store: &GreetingsStore) -> Result<()> {
     let mut options = parse_options(sub_options);
 
     let target = optional_option::<(&User, _), _>(&mut options, "user")
-        .map_or(&interaction.user, |(user, _)| user);
+        .map_or_else(|| interaction.user(), |(user, _)| user);
 
     let images = GreetingImage::list(&cx.app.db, guild_id, kind).await?;
 
@@ -123,7 +123,7 @@ pub async fn run(cx: &InvocationCtx<'_>, store: &GreetingsStore) -> Result<()> {
             )
             .await;
 
-            Some(compose(template, kind, target.id, interaction.user.id, &values))
+            Some(compose(template, kind, target.id, interaction.user().id, &values))
         },
         None => None,
     };

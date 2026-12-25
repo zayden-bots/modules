@@ -39,7 +39,7 @@ pub async fn sell(
         return Err(GamblingError::InvalidAmount);
     };
 
-    match ShopManager::sell_quantity(pool, slot, interaction.user.id, item.id)
+    match ShopManager::sell_quantity(pool, slot, interaction.user().id, item.id)
         .await?
     {
         Some(held) if held < amount => {
@@ -52,7 +52,7 @@ pub async fn sell(
     let delta = SaleDelta::new(item.coin_cost().unwrap_or(0), amount);
 
     let committed =
-        ShopManager::commit_sale(pool, slot, interaction.user.id, item.id, &delta)
+        ShopManager::commit_sale(pool, slot, interaction.user().id, item.id, &delta)
             .await?
             .ok_or(GamblingError::TransactionConflict)?;
 

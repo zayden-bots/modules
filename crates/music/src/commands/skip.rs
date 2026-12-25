@@ -11,7 +11,7 @@ use crate::{permissions, voice};
 enum Outcome {
     Skipped {
         old_handle: Option<TrackHandle>,
-        next: Option<ResolvedTrack>,
+        next: Option<Box<ResolvedTrack>>,
         generation: u64,
         forced: bool,
     },
@@ -30,7 +30,7 @@ pub(super) async fn run(
     let force =
         matches!(options.remove("force"), Some(ResolvedValue::Boolean(true)));
 
-    let user_id = ctx.interaction.user.id;
+    let user_id = ctx.interaction.user().id;
     let bot_channel = ctx.bot_channel()?;
     if ctx.channel_of(user_id) != Some(bot_channel) {
         return Err(MusicError::UserNotInVoice);
@@ -61,7 +61,7 @@ pub(super) async fn run(
         if can_skip_now {
             guard.clear_radio();
             let old_handle = guard.current.as_ref().map(|now| now.handle.clone());
-            let next = guard.advance_queue();
+            let next = guard.advance_queue().map(Box::new);
             Outcome::Skipped {
                 old_handle,
                 next,
@@ -83,7 +83,7 @@ pub(super) async fn run(
                 &ctx.playback(),
                 ctx.guild_id,
                 old_handle,
-                next,
+                next.map(|track| *track),
                 generation,
             )
             .await?;

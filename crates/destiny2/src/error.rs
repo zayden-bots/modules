@@ -98,7 +98,7 @@ pub enum SaveError {
     #[error("loadout {0} does not exist")]
     NotFound(i32),
     #[error(transparent)]
-    Sqlx(sqlx::Error),
+    Sqlx(Box<sqlx::Error>),
 }
 
 impl From<sqlx::Error> for SaveError {
@@ -108,7 +108,7 @@ impl From<sqlx::Error> for SaveError {
         }) {
             Self::DuplicateName
         } else {
-            Self::Sqlx(e)
+            Self::Sqlx(Box::new(e))
         }
     }
 }

@@ -182,7 +182,7 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
         },
     };
 
-    let line = action::line(action, cx.interaction.user.id, target.id);
+    let line = action::line(action, cx.interaction.user().id, target.id);
     cx.interaction
         .edit_response(
             &cx.ctx.http,
@@ -208,7 +208,7 @@ pub(crate) async fn report_command(
         return Err(PartyError::NotOurMessage);
     }
     let url = gif_url(message.embeds.first())?;
-    if !state.actions.try_report(cx.interaction.user.id.get()) {
+    if !state.actions.try_report(cx.interaction.user().id.get()) {
         return Err(PartyError::ReportCooldown);
     }
 
@@ -216,7 +216,7 @@ pub(crate) async fn report_command(
         url: &url,
         rating: state.rating,
         reason: None,
-        reported_by: Some(as_i64(cx.interaction.user.id.get())),
+        reported_by: Some(as_i64(cx.interaction.user().id.get())),
         guild_id: cx.interaction.guild_id.map(|g| as_i64(g.get())),
     })
     .await?;
@@ -250,7 +250,7 @@ pub(super) async fn report_button(
     let interaction: &ComponentInteraction = cx.interaction;
     let message = &interaction.message;
     let url = gif_url(message.embeds.first())?;
-    if !state.actions.try_report(interaction.user.id.get()) {
+    if !state.actions.try_report(interaction.user().id.get()) {
         return Err(PartyError::ReportCooldown);
     }
 
@@ -258,7 +258,7 @@ pub(super) async fn report_button(
         url: &url,
         rating: state.rating,
         reason: None,
-        reported_by: Some(as_i64(interaction.user.id.get())),
+        reported_by: Some(as_i64(interaction.user().id.get())),
         guild_id: interaction.guild_id.map(|g| as_i64(g.get())),
     })
     .await?;

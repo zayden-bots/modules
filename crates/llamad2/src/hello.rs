@@ -20,7 +20,7 @@ impl Hello {
                 &ctx.http,
                 CreateInteractionResponse::Message(
                     CreateInteractionResponseMessage::new()
-                        .content(format!("Hello {}", interaction.user.mention())),
+                        .content(format!("Hello {}", interaction.user().mention())),
                 ),
             )
             .await?;

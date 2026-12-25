@@ -23,7 +23,7 @@ pub(super) async fn run(
     let dm: Option<bool> = optional_option(&mut options, "dm");
     let server: Option<bool> = optional_option(&mut options, "server");
 
-    let user_id = as_i64(cx.interaction.user.id.get());
+    let user_id = as_i64(cx.interaction.user().id.get());
     let guild_id = cx.interaction.guild_id.map(|guild| as_i64(guild.get()));
 
     if server.is_some() && guild_id.is_none() {

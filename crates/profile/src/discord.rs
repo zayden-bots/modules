@@ -117,9 +117,9 @@ impl CommandFragment for Profile {
             optional_option(&mut options, "user");
         let (target, nick) = picked.map_or_else(
             || {
-                let member = interaction.member.as_ref();
+                let member = interaction.member();
                 let nick = member.and_then(|member| member.nick.as_deref());
-                (&interaction.user, nick)
+                (interaction.user(), nick)
             },
             |(user, member)| {
                 (user, member.and_then(|member| member.nick.as_deref()))
@@ -128,7 +128,7 @@ impl CommandFragment for Profile {
         if target.bot() {
             return Err(ProfileError::Bot.into());
         }
-        let view = View::choose(interaction.user.id, target.id, private)?;
+        let view = View::choose(interaction.user().id, target.id, private)?;
 
         match view {
             View::Public => interaction.defer(http).await?,
@@ -218,7 +218,7 @@ impl CommandFragment for Privacy {
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
         let features = privacy::features(&cx.caps);
-        let choices = privacy::choices(&cx.app.db, cx.interaction.user.id).await?;
+        let choices = privacy::choices(&cx.app.db, cx.interaction.user().id).await?;
         cx.interaction
             .create_response(
                 &cx.ctx.http,
@@ -254,7 +254,7 @@ impl ModuleComponent for PrivacyMenu {
             return Err(CoreError::invalid_option(privacy::MENU_ID).into());
         };
 
-        let user = interaction.user.id;
+        let user = interaction.user().id;
         let features = privacy::features(&cx.caps);
         let shown = privacy::shown(&interaction.message.components, &features);
         let changes = privacy::changes(&shown, values);

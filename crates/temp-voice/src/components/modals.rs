@@ -37,7 +37,7 @@ async fn open_modal(
         presence,
         interaction.guild_id,
         interaction.channel_id,
-        interaction.user.id,
+        interaction.user().id,
     )
     .await?;
 
@@ -87,19 +87,20 @@ impl Components {
 
         let name = modal_field(interaction, "name")
             .filter(|n| !n.trim().is_empty())
-            .unwrap_or_else(|| format!("{}'s Channel", interaction.user.name));
+            .unwrap_or_else(|| format!("{}'s Channel", interaction.user().name));
 
         let (channel_id, row) = resolve_target_channel(
             pool,
             presence,
             interaction.guild_id,
             interaction.channel_id,
-            interaction.user.id,
+            interaction.user().id,
         )
         .await?;
 
-        let msg = actions::rename(http, channel_id, &row, interaction.user.id, name)
-            .await?;
+        let msg =
+            actions::rename(http, channel_id, &row, interaction.user().id, name)
+                .await?;
 
         interaction
             .edit_response(http, EditInteractionResponse::new().content(msg))
@@ -141,12 +142,13 @@ impl Components {
             presence,
             interaction.guild_id,
             interaction.channel_id,
-            interaction.user.id,
+            interaction.user().id,
         )
         .await?;
 
-        let msg = actions::limit(http, channel_id, &row, interaction.user.id, limit)
-            .await?;
+        let msg =
+            actions::limit(http, channel_id, &row, interaction.user().id, limit)
+                .await?;
 
         interaction
             .edit_response(http, EditInteractionResponse::new().content(msg))
@@ -188,12 +190,12 @@ impl Components {
             presence,
             interaction.guild_id,
             interaction.channel_id,
-            interaction.user.id,
+            interaction.user().id,
         )
         .await?;
 
         let msg =
-            actions::bitrate(http, channel_id, &row, interaction.user.id, kbps)
+            actions::bitrate(http, channel_id, &row, interaction.user().id, kbps)
                 .await?;
 
         interaction
@@ -238,7 +240,7 @@ impl Components {
             presence,
             interaction.guild_id,
             interaction.channel_id,
-            interaction.user.id,
+            interaction.user().id,
         )
         .await?;
 
@@ -248,7 +250,7 @@ impl Components {
             guild_id,
             channel_id,
             row,
-            interaction.user.id,
+            interaction.user().id,
             password,
         )
         .await?;

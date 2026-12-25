@@ -75,9 +75,9 @@ impl ModuleComponent for Blackjack {
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         let metadata = message_metadata(&cx.interaction.message)?;
 
-        if cx.interaction.user != metadata.user {
+        if cx.interaction.user().id != metadata.user.id {
             debug!(
-                user_id = %cx.interaction.user.id,
+                user_id = %cx.interaction.user().id,
                 owner_id = %metadata.user.id,
                 "user does not own this blackjack message; ignoring"
             );

@@ -44,7 +44,7 @@ pub async fn join(
         .into());
     }
 
-    let user = &cx.interaction.user;
+    let user = cx.interaction.user();
     PartyGuestRow::join(&cx.app.db, party_id, user.id, &user.name, &user.name)
         .await?;
 
@@ -66,7 +66,7 @@ pub async fn leave(
     load(cx, party_id).await?;
 
     let removed =
-        PartyGuestRow::leave(&cx.app.db, party_id, cx.interaction.user.id).await?;
+        PartyGuestRow::leave(&cx.app.db, party_id, cx.interaction.user().id).await?;
 
     let message = if removed {
         "Removed you from the party."
@@ -87,9 +87,9 @@ pub async fn cancel(
     let party_id = parse_id(suffix)?;
     let party = load(cx, party_id).await?;
 
-    let is_host = party.host() == cx.interaction.user.id;
+    let is_host = party.host() == cx.interaction.user().id;
     let is_mod = is_staff(
-        cx.interaction.member.as_ref().and_then(|m| m.permissions),
+        cx.interaction.member().and_then(|m| m.permissions),
         StaffLevel::Manager,
     );
 

@@ -67,7 +67,7 @@ pub(super) async fn pay(
     cx: &ComponentCtx<'_>,
     round: u64,
 ) -> Result<()> {
-    let user = cx.interaction.user.id.get();
+    let user = cx.interaction.user().id.get();
     let snapshot = state
         .press_f
         .with(round, |r| r.pay(user).map(|_| r.clone()))

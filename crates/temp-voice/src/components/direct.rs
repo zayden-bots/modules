@@ -19,7 +19,7 @@ impl Components {
             presence,
             interaction.guild_id,
             interaction.channel_id,
-            interaction.user.id,
+            interaction.user().id,
         )
         .await?;
 
@@ -32,7 +32,7 @@ impl Components {
             guild_id,
             channel_id,
             row,
-            interaction.user.id,
+            interaction.user().id,
         )
         .await?;
 
@@ -56,12 +56,13 @@ impl Components {
             presence,
             interaction.guild_id,
             interaction.channel_id,
-            interaction.user.id,
+            interaction.user().id,
         )
         .await?;
 
-        let msg = actions::delete(http, pool, channel_id, row, interaction.user.id)
-            .await?;
+        let msg =
+            actions::delete(http, pool, channel_id, row, interaction.user().id)
+                .await?;
 
         interaction
             .edit_response(http, EditInteractionResponse::new().content(msg))

@@ -24,9 +24,9 @@ pub async fn run<S: BuildHasher>(
         .await?
         .ok_or(JellyfinError::NoSuchParty(id))?;
 
-    let is_host = party.host() == cx.interaction.user.id;
+    let is_host = party.host() == cx.interaction.user().id;
     let is_mod = is_staff(
-        cx.interaction.member.as_ref().and_then(|m| m.permissions),
+        cx.interaction.member().and_then(|m| m.permissions),
         StaffLevel::Manager,
     );
 

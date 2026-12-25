@@ -83,9 +83,9 @@ impl TicketComponent {
             return Err(TicketError::NotInSupportChannel);
         }
 
-        let member = interaction.member.as_deref();
+        let member = interaction.member();
         let opener = ThreadActivity::op_id(&app.db, thread.id).await?;
-        Self::authorize_actor(interaction.user.id, member, opener, &row)?;
+        Self::authorize_actor(interaction.user().id, member, opener, &row)?;
 
         ThreadActivity::pause(&app.db, thread.id).await?;
 
@@ -145,7 +145,7 @@ impl TicketComponent {
                     .content(notice::with_deadline(
                         &format!(
                             "{} marked this solved. Thanks!",
-                            interaction.user.display_name()
+                            interaction.user().display_name()
                         ),
                         deadline,
                     ))
@@ -216,8 +216,8 @@ impl TicketComponent {
                 .ok_or(TicketError::NotInSupportChannel)?;
 
         Self::authorize_actor(
-            interaction.user.id,
-            interaction.member.as_deref(),
+            interaction.user().id,
+            interaction.member(),
             Some(activity.op()),
             &row,
         )?;

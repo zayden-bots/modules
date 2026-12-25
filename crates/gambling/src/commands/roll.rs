@@ -44,9 +44,9 @@ impl Commands {
 
         verify_prediction(prediction, 1, n_sides)?;
 
-        let row = GameRow::get(pool, slot, interaction.user.id)
+        let row = GameRow::get(pool, slot, interaction.user().id)
             .await?
-            .unwrap_or_else(|| GameRow::new(interaction.user.id));
+            .unwrap_or_else(|| GameRow::new(interaction.user().id));
 
         let Some(ResolvedValue::Integer(bet)) = options.remove("bet") else {
             return Err(GamblingError::InvalidAmount);
@@ -56,7 +56,7 @@ impl Commands {
             pool,
             caps,
             slot,
-            interaction.user.id,
+            interaction.user().id,
             bet,
             row.coins(),
         )
@@ -78,7 +78,7 @@ impl Commands {
 
         let event = Event::Game(GameEvent::new(
             "roll",
-            interaction.user.id,
+            interaction.user().id,
             bet,
             payout,
             roll == prediction,
@@ -87,7 +87,7 @@ impl Commands {
         let payout_result = EffectsManager::payout(
             pool,
             slot,
-            interaction.user.id,
+            interaction.user().id,
             "roll",
             bet,
             payout,

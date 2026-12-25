@@ -28,7 +28,7 @@ pub(super) async fn claim(
         guild_id,
         channel_id,
         row,
-        interaction.user.id,
+        interaction.user().id,
     )
     .await?;
 

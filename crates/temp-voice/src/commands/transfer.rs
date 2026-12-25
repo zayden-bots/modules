@@ -25,9 +25,15 @@ pub(super) async fn transfer(
         return Err(TempVoiceError::IneligibleChannel);
     };
 
-    let msg =
-        actions::transfer(http, pool, channel_id, row, interaction.user.id, user.id)
-            .await?;
+    let msg = actions::transfer(
+        http,
+        pool,
+        channel_id,
+        row,
+        interaction.user().id,
+        user.id,
+    )
+    .await?;
 
     interaction
         .edit_response(http, EditInteractionResponse::new().content(msg))

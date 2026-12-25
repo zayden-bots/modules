@@ -38,7 +38,7 @@ pub(in crate::commands) async fn run(
         .unwrap_or_else(|| FamilyRow::from_user(guild_id, user));
 
     if row.parent_ids.is_empty() {
-        return Err(no_siblings(user.id, user == &cx.interaction.user));
+        return Err(no_siblings(user.id, user == cx.interaction.user()));
     }
 
     let user_id_signed: i64 = as_i64(user.id.get());
@@ -61,7 +61,7 @@ pub(in crate::commands) async fn run(
     }
 
     if siblings.is_empty() {
-        return Err(no_siblings(user.id, user == &cx.interaction.user));
+        return Err(no_siblings(user.id, user == cx.interaction.user()));
     }
 
     super::respond_list(cx, user.id, "siblings", &siblings).await

@@ -146,8 +146,9 @@ impl Commands {
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
-        let row =
-            MineRow::get(pool, slot, interaction.user.id).await?.unwrap_or_default();
+        let row = MineRow::get(pool, slot, interaction.user().id)
+            .await?
+            .unwrap_or_default();
 
         let coin = {
             let data_lock = ctx.data::<RwLock<RuntimeState>>();

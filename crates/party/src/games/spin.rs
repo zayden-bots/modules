@@ -114,7 +114,7 @@ async fn build(
 
 pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()> {
     let guild = cx.interaction.guild_id.ok_or(PartyError::GuildOnly)?;
-    let spinner = cx.interaction.user.id.get();
+    let spinner = cx.interaction.user().id.get();
     let options = parse_options(cx.options());
 
     let target = if let Some(ResolvedValue::User(user, _)) = options.get("player") {
@@ -147,7 +147,7 @@ pub(super) async fn again(state: &PartyState, cx: &ComponentCtx<'_>) -> Result<(
         return Err(RoundError::Ended.into());
     }
     let guild = cx.interaction.guild_id.ok_or(PartyError::GuildOnly)?;
-    let spinner = cx.interaction.user.id.get();
+    let spinner = cx.interaction.user().id.get();
     let spot = Spot {
         app: &cx.app,
         caps: &cx.caps,

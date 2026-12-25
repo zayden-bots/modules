@@ -27,7 +27,7 @@ impl Components {
             presence,
             interaction.guild_id,
             interaction.channel_id,
-            interaction.user.id,
+            interaction.user().id,
         )
         .await?;
 
@@ -83,7 +83,7 @@ impl Components {
             presence,
             interaction.guild_id,
             interaction.channel_id,
-            interaction.user.id,
+            interaction.user().id,
         )
         .await?;
 
@@ -93,7 +93,7 @@ impl Components {
             presence,
             channel_id,
             &row,
-            interaction.user.id,
+            interaction.user().id,
             privacy,
         )
         .await?;

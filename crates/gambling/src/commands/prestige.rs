@@ -353,7 +353,7 @@ impl Commands {
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
-        let row = PrestigeManager::row(pool, slot, interaction.user.id)
+        let row = PrestigeManager::row(pool, slot, interaction.user().id)
             .await?
             .unwrap_or_default();
 
@@ -407,9 +407,9 @@ impl Commands {
     ) -> Result<()> {
         let metadata = message_metadata(&interaction.message)?;
 
-        if interaction.user != metadata.user {
+        if interaction.user().id != metadata.user.id {
             debug!(
-                user_id = %interaction.user.id,
+                user_id = %interaction.user().id,
                 owner_id = %metadata.user.id,
                 "user does not own this prestige confirmation; ignoring"
             );
@@ -417,7 +417,7 @@ impl Commands {
         }
 
         let Some(mut prestige_row) =
-            PrestigeManager::row(pool, slot, interaction.user.id).await?
+            PrestigeManager::row(pool, slot, interaction.user().id).await?
         else {
             return Err(GamblingError::internal("user has no prestige row"));
         };
@@ -429,7 +429,7 @@ impl Commands {
         }
 
         let inventory_row =
-            InventoryManager::inventory_items(pool, slot, interaction.user.id)
+            InventoryManager::inventory_items(pool, slot, interaction.user().id)
                 .await?;
 
         let lotto_tickets = inventory_row
@@ -477,9 +477,9 @@ impl Commands {
         ctx: &Context,
         interaction: &ComponentInteraction,
     ) -> Result<()> {
-        if interaction.user.id != interaction.message.author.id {
+        if interaction.user().id != interaction.message.author.id {
             debug!(
-                user_id = %interaction.user.id,
+                user_id = %interaction.user().id,
                 owner_id = %interaction.message.author.id,
                 "user does not own this prestige message; ignoring cancel"
             );

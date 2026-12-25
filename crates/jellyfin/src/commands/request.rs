@@ -40,7 +40,8 @@ pub async fn run<S: BuildHasher>(
         .tmdb_id()
         .ok_or_else(|| JellyfinError::NoSuchTitle(title.to_owned()))?;
 
-    let link = JellyfinLinkRow::require(&cx.app.db, cx.interaction.user.id).await?;
+    let link =
+        JellyfinLinkRow::require(&cx.app.db, cx.interaction.user().id).await?;
     let seer_id = seer_user::resolve(runtime, &cx.app.db, &link).await?;
 
     let kind = resolved.kind();

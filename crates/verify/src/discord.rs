@@ -168,7 +168,7 @@ impl CommandFragment for ManVerify {
 
         let reason = format!(
             "User manually verified by {}.",
-            cx.interaction.user.display_name()
+            cx.interaction.user().display_name()
         );
         crate::grant_verified(
             &cx.ctx.http,

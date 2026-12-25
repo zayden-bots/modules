@@ -143,7 +143,7 @@ async fn notify(
     let (name, options) = subcommand(sub)?;
     let mut options = parse_options(options);
     let pool = &cx.app.db;
-    let user = as_i64(cx.interaction.user.id.get());
+    let user = as_i64(cx.interaction.user().id.get());
     let content = match name {
         "add" => {
             let channel = optional_option::<&GenericInteractionChannel, _>(
@@ -317,7 +317,7 @@ pub(super) async fn run(
         return notify(state, cx, guild, sub).await;
     }
     let pool = &cx.app.db;
-    let invoker = cx.interaction.user.id;
+    let invoker = cx.interaction.user().id;
 
     let embed = match name {
         "stats" => {
@@ -444,7 +444,7 @@ pub(super) async fn run(
                         &cx.ctx.http,
                         &cx.app.entitlements,
                         Feature::Counting,
-                        cx.interaction.user.id,
+                        cx.interaction.user().id,
                         Some(guild_id),
                     )
                     .await

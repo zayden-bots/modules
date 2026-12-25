@@ -19,7 +19,8 @@ pub async fn run(
 ) -> Result<()> {
     cx.interaction.defer(&cx.ctx.http).await?;
 
-    let link = JellyfinLinkRow::require(&cx.app.db, cx.interaction.user.id).await?;
+    let link =
+        JellyfinLinkRow::require(&cx.app.db, cx.interaction.user().id).await?;
     let plays = history::own_history(runtime, &link.jellyfin_user_id).await?;
 
     if plays.is_empty() {

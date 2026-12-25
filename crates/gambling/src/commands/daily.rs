@@ -82,7 +82,7 @@ impl Commands {
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
-        let row = DailyManager::daily_row(pool, slot, interaction.user.id)
+        let row = DailyManager::daily_row(pool, slot, interaction.user().id)
             .await?
             .unwrap_or_default();
 
@@ -96,7 +96,7 @@ impl Commands {
         let amount = START_AMOUNT * (row.prestige + 1);
 
         let claimed =
-            DailyManager::claim_daily(pool, slot, interaction.user.id, amount)
+            DailyManager::claim_daily(pool, slot, interaction.user().id, amount)
                 .await?;
         if !claimed {
             return Err(GamblingError::DailyClaimed(tomorrow(Some(now))?));
@@ -108,13 +108,13 @@ impl Commands {
             caps,
             slot,
             interaction.guild_id,
-            interaction.user.id,
+            interaction.user().id,
         )
         .await
         .unwrap_or_else(|error| {
             tracing::error!(
                 ?error,
-                user_id = %interaction.user.id,
+                user_id = %interaction.user().id,
                 "can't read daily goals"
             );
             Vec::new()

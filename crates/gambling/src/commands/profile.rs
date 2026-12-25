@@ -178,10 +178,10 @@ impl Commands {
                 };
                 user
             },
-            None => &interaction.user,
+            None => interaction.user(),
         };
 
-        if !may_see_wallet(pool, interaction.user.id, user.id).await? {
+        if !may_see_wallet(pool, interaction.user().id, user.id).await? {
             let refusal = CreateInteractionResponseMessage::new()
                 .content("They keep their wallet private.")
                 .ephemeral(true);
@@ -197,7 +197,7 @@ impl Commands {
         interaction.defer(&ctx.http).await?;
 
         let shows_level =
-            may_see_level(pool, caps, interaction.user.id, user.id).await?;
+            may_see_level(pool, caps, interaction.user().id, user.id).await?;
         let row =
             ProfileRow::get(pool, caps, slot, user.id).await?.unwrap_or_default();
         let inventory_row =

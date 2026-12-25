@@ -39,8 +39,7 @@ pub(super) async fn run(
 fn require_manage_guild(cx: &InvocationCtx<'_>) -> Result<()> {
     let privileged = cx
         .interaction
-        .member
-        .as_ref()
+        .member()
         .and_then(|member| member.permissions)
         .is_some_and(Permissions::manage_guild);
 

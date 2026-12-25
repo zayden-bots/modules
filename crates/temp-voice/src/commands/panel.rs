@@ -21,8 +21,7 @@ pub(super) async fn panel(
     interaction.defer_ephemeral(http).await?;
 
     let can_manage = interaction
-        .member
-        .as_ref()
+        .member()
         .and_then(|m| m.permissions)
         .is_some_and(Permissions::manage_channels);
 

@@ -52,9 +52,9 @@ impl Commands {
             data.emojis()
         };
 
-        let mut row = GameRow::get(pool, slot, interaction.user.id)
+        let mut row = GameRow::get(pool, slot, interaction.user().id)
             .await?
-            .unwrap_or_else(|| GameRow::new(interaction.user.id));
+            .unwrap_or_else(|| GameRow::new(interaction.user().id));
 
         let before = row.clone();
 
@@ -62,7 +62,7 @@ impl Commands {
             pool,
             caps,
             slot,
-            interaction.user.id,
+            interaction.user().id,
             bet,
             row.coins(),
         )
@@ -71,7 +71,7 @@ impl Commands {
         row.bet(bet);
 
         let delta = GameDelta::between(&before, &row);
-        GameRow::commit(pool, slot, interaction.user.id, &delta)
+        GameRow::commit(pool, slot, interaction.user().id, &delta)
             .await?
             .ok_or(GamblingError::TransactionConflict)?;
 

@@ -33,15 +33,15 @@ impl GiveStar {
 
         let (target_user, _): (&User, _) = required_option(&mut options, "member")?;
 
-        if interaction.user.id == target_user.id {
+        if interaction.user().id == target_user.id {
             return Err(GoldStarError::SelfStar);
         }
 
         let target_stars = GoldStarRow::give_star(
             pool,
             slot,
-            interaction.user.id,
-            &interaction.user.name,
+            interaction.user().id,
+            &interaction.user().name,
             target_user.id,
             &target_user.name,
         )
@@ -50,7 +50,7 @@ impl GiveStar {
         let mut description = format!(
             "{} received a golden star from {} for a total of **{}** stars.",
             target_user.mention(),
-            interaction.user.mention(),
+            interaction.user().mention(),
             target_stars
         );
 

@@ -30,7 +30,7 @@ impl Command {
         };
 
         let timezone =
-            UserTimezone::get(pool, interaction.user.id, &interaction.locale)
+            UserTimezone::get(pool, interaction.user().id, &interaction.locale)
                 .await?;
         let now = Timestamp::now().to_zoned_datetime(timezone);
 

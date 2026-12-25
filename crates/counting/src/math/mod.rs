@@ -9,7 +9,7 @@ mod typeset;
 mod value;
 
 use self::eval::eval;
-use self::lex::{NumForm, Token, lex};
+use self::lex::{NumForm, Number, lex};
 use self::parse::{Expr, parse};
 
 pub const MAX_INPUT_BYTES: usize = 200;
@@ -74,23 +74,26 @@ pub fn evaluate_scaled(input: &str, scale: i64) -> Result<Evaluated, MathError> 
     if input.len() > MAX_INPUT_BYTES {
         return Err(MathError::TooComplex);
     }
-    let Ok(tokens) = lex(input) else {
+    let Ok(lexed) = lex(input) else {
         return Err(MathError::Lex);
     };
-    if tokens.is_empty() {
+    if lexed.tokens.is_empty() {
         return Err(MathError::Syntax);
     }
-    if tokens.len() > MAX_TOKENS {
+    if lexed.tokens.len() > MAX_TOKENS {
         return Err(MathError::TooComplex);
     }
-    let expr = parse(&tokens)?;
+    let expr = parse(&lexed)?;
     let mut rational = eval(&expr)?.rational()?;
     if scale != 1 {
         rational = rational.mul(rational::Rational::integer(i128::from(scale))?)?;
     }
     let value = rational.to_i64()?;
-    let used_math =
-        !matches!(tokens.as_slice(), [Token::Num { form: NumForm::Int(_), .. }]);
+    let used_math = lexed.tokens.len() != 1
+        || !matches!(lexed.numbers.as_slice(), [Number {
+            form: NumForm::Int(_),
+            ..
+        }]);
     Ok(Evaluated { value, expr: used_math.then_some(Expression(expr)) })
 }
 

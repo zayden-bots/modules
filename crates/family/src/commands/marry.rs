@@ -35,7 +35,7 @@ pub(super) async fn run(
     let content = format!(
         "{}, {} wants to marry you! Do you accept?",
         target_id.mention(),
-        cx.interaction.user.mention()
+        cx.interaction.user().mention()
     );
 
     cx.interaction
@@ -58,7 +58,7 @@ async fn propose(
 ) -> Result<serenity::all::UserId> {
     let interaction = cx.interaction;
 
-    if interaction.user.id == target_user.id {
+    if interaction.user().id == target_user.id {
         return Err(FamilyError::UserSelfMarry);
     }
 
@@ -76,7 +76,7 @@ async fn propose(
         FamilySettings::get(&cx.app.db, guild_id).await?.max_partners();
 
     if let Some(row) =
-        FamilyRow::get(&cx.app.db, guild_id, interaction.user.id).await?
+        FamilyRow::get(&cx.app.db, guild_id, interaction.user().id).await?
     {
         let relationship = row.relationship(target_user.id);
 
@@ -101,8 +101,8 @@ async fn propose(
             return Err(FamilyError::MaxPartners);
         }
 
-        if row.is_blocked(interaction.user.id) {
-            return Err(FamilyError::Blocked(interaction.user.id));
+        if row.is_blocked(interaction.user().id) {
+            return Err(FamilyError::Blocked(interaction.user().id));
         }
     }
 

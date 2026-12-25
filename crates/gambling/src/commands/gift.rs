@@ -188,16 +188,16 @@ impl Commands {
             return Err(GamblingError::InvalidAmount);
         };
 
-        if recipient == &interaction.user {
+        if recipient == interaction.user() {
             return Err(GamblingError::SelfGift);
         }
         if member.is_none() {
             return Err(GamblingError::NotInServer);
         }
 
-        let user_row = GiftManager::sender(pool, slot, interaction.user.id)
+        let user_row = GiftManager::sender(pool, slot, interaction.user().id)
             .await?
-            .unwrap_or_else(|| SenderRow::new(interaction.user.id));
+            .unwrap_or_else(|| SenderRow::new(interaction.user().id));
 
         let now = jiff::Timestamp::now().to_zoned_datetime(TimeZone::UTC);
 
@@ -209,8 +209,14 @@ impl Commands {
 
         let amount = GIFT_AMOUNT * (user_row.prestige() + 1);
 
-        if !GiftManager::claim(pool, slot, interaction.user.id, recipient.id, amount)
-            .await?
+        if !GiftManager::claim(
+            pool,
+            slot,
+            interaction.user().id,
+            recipient.id,
+            amount,
+        )
+        .await?
         {
             return Err(GamblingError::GiftUsed(tomorrow(Some(now.timestamp()))?));
         }
@@ -224,7 +230,7 @@ impl Commands {
         Dispatch::new(&ctx.http, pool, slot, &emojis, caps, interaction.guild_id)
             .fire_or_log(
                 interaction.channel_id,
-                &Event::Send(SendEvent::new(amount, interaction.user.id)),
+                &Event::Send(SendEvent::new(amount, interaction.user().id)),
             )
             .await;
 

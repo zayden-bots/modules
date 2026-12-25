@@ -25,7 +25,7 @@ pub(super) async fn limit(
     };
 
     let msg =
-        actions::limit(http, channel_id, row, interaction.user.id, limit).await?;
+        actions::limit(http, channel_id, row, interaction.user().id, limit).await?;
 
     interaction
         .edit_response(http, EditInteractionResponse::new().content(msg))

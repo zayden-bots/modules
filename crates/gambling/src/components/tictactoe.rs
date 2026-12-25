@@ -62,7 +62,7 @@ impl TicTacToe {
 
         match interaction.data.custom_id.parse::<TicTacToeCustomId>()? {
             TicTacToeCustomId::Cancel => {
-                if metadata.user != interaction.user {
+                if metadata.user.id != interaction.user().id {
                     return Err(GamblingError::NotYourGame);
                 }
 
@@ -98,7 +98,7 @@ impl TryFrom<&ComponentInteraction> for TicTacToe {
     fn try_from(value: &ComponentInteraction) -> Result<Self> {
         let metadata = message_metadata(&value.message)?;
 
-        let players = [metadata.user.id, value.user.id];
+        let players = [metadata.user.id, value.user().id];
         let current_turn = *players.choose(&mut rng()).unwrap_or(&players[0]);
 
         let embed = value.message.embeds.first().ok_or_else(|| {
@@ -148,7 +148,7 @@ async fn accept(
 
     let mut state = TicTacToe::try_from(interaction)?;
 
-    state.players[1] = interaction.user.id;
+    state.players[1] = interaction.user().id;
 
     let p1_row = state.p1_row(pool, slot).await?;
     let p2_row = state.p2_row(pool, slot).await?;
@@ -248,7 +248,7 @@ async fn make_move(
     let players = [p1, p2];
     let size = interaction.message.components.len() as usize;
 
-    if interaction.user.id != current_turn {
+    if interaction.user().id != current_turn {
         return Err(GamblingError::internal("Not this players turn"));
     }
 

@@ -42,7 +42,7 @@ impl Ticket {
             http,
             &app.entitlements,
             Feature::TicketAi,
-            interaction.user.id,
+            interaction.user().id,
             Some(guild_id),
         )
         .await;

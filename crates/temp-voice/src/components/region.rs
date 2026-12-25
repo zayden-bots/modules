@@ -27,7 +27,7 @@ impl Components {
             presence,
             interaction.guild_id,
             interaction.channel_id,
-            interaction.user.id,
+            interaction.user().id,
         )
         .await?;
 
@@ -82,12 +82,12 @@ impl Components {
             presence,
             interaction.guild_id,
             interaction.channel_id,
-            interaction.user.id,
+            interaction.user().id,
         )
         .await?;
 
         let msg =
-            actions::region(http, channel_id, &row, interaction.user.id, region)
+            actions::region(http, channel_id, &row, interaction.user().id, region)
                 .await?;
 
         interaction

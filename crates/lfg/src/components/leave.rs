@@ -13,7 +13,7 @@ impl Components {
         interaction.defer(http).await?;
 
         let (_, embed) =
-            actions::leave(http, interaction, pool, interaction.user.id).await?;
+            actions::leave(http, interaction, pool, interaction.user().id).await?;
 
         interaction
             .edit_response(http, EditInteractionResponse::new().embed(embed))

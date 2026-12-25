@@ -108,7 +108,7 @@ impl FetchSuggestions {
             .fields(fields_iter);
 
         interaction
-            .user
+            .user()
             .id
             .direct_message(&http, CreateMessage::new().embed(embed))
             .await?;

@@ -55,7 +55,7 @@ pub(super) async fn resolve_head(
         return Err(MusicError::MultilineQuery);
     }
 
-    let user_id = ctx.interaction.user.id;
+    let user_id = ctx.interaction.user().id;
 
     let settings = ctx.settings().await?;
     let request = ctx.session_request(&settings);

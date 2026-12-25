@@ -22,7 +22,7 @@ pub struct JoinInteraction {
 
 impl From<&ComponentInteraction> for JoinInteraction {
     fn from(value: &ComponentInteraction) -> Self {
-        Self { thread: value.channel_id.expect_thread(), user: value.user.id }
+        Self { thread: value.channel_id.expect_thread(), user: value.user().id }
     }
 }
 
@@ -31,7 +31,7 @@ impl From<&CommandInteraction> for JoinInteraction {
         let Ok((_, sub_options)) = parse_subcommand(value.data.options()) else {
             return Self {
                 thread: value.channel_id.expect_thread(),
-                user: value.user.id,
+                user: value.user().id,
             };
         };
         let mut options = parse_options(sub_options);
@@ -45,7 +45,7 @@ impl From<&CommandInteraction> for JoinInteraction {
 
         let user = match options.remove("guardian") {
             Some(ResolvedValue::User(user, _)) => user.id,
-            _ => value.user.id,
+            _ => value.user().id,
         };
 
         Self { thread, user }

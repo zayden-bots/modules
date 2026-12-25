@@ -55,8 +55,8 @@ pub(super) async fn run(
 ) -> Result<()> {
     cx.interaction.defer(&cx.ctx.http).await?;
 
-    let target: &User =
-        optional_option(&mut options, "user").unwrap_or(&cx.interaction.user);
+    let target: &User = optional_option(&mut options, "user")
+        .unwrap_or_else(|| cx.interaction.user());
 
     let guild_id = cx.interaction.guild_id.ok_or(FamilyError::MissingGuildId)?;
 
@@ -64,7 +64,7 @@ pub(super) async fn run(
         &cx.ctx.http,
         &cx.app.entitlements,
         Feature::FamilyTree,
-        cx.interaction.user.id,
+        cx.interaction.user().id,
         Some(guild_id),
     )
     .await;

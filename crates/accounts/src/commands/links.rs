@@ -31,7 +31,7 @@ impl LinksCommand {
         dashboard_url: &str,
     ) -> Result<()> {
         let links =
-            AccountLink::list_for_user(pool, as_i64(interaction.user.id.get()))
+            AccountLink::list_for_user(pool, as_i64(interaction.user().id.get()))
                 .await?;
 
         let content = if links.is_empty() {

@@ -78,7 +78,7 @@ fn mention_list(ids: &[i64]) -> String {
 pub(super) async fn run(state: &ArcadeState, cx: &InvocationCtx<'_>) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
     if !is_staff(
-        cx.interaction.member.as_ref().and_then(|m| m.permissions),
+        cx.interaction.member().and_then(|m| m.permissions),
         StaffLevel::Manager,
     ) {
         return Err(ArcadeError::NotManager);

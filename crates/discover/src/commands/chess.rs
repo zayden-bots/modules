@@ -53,7 +53,7 @@ pub(super) async fn show_solution(
             let solver = Solver {
                 guild: cx.interaction.guild_id.ok_or(DiscoverError::GuildOnly)?,
                 slot: cx.me.slot,
-                user: cx.interaction.user.id,
+                user: cx.interaction.user().id,
                 puzzle: &puzzle.id,
             };
             let spoiled = solver.mark_seen(&cx.app.db).await?;

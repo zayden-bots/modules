@@ -183,7 +183,7 @@ pub(crate) async fn reveal_button(
     let pool = &cx.app.db;
     let round = reload(pool, round_id).await?;
     ensure_bound(&round, cx.interaction.guild_id, cx.me.application_i64())?;
-    if round.host_id != as_i64(cx.interaction.user.id.get()) {
+    if round.host_id != as_i64(cx.interaction.user().id.get()) {
         return Err(RoundError::NotHost.into());
     }
 
@@ -279,7 +279,7 @@ pub(crate) async fn next(
     let app = cx.me.application_i64();
     let round = reload(pool, round_id).await?;
     ensure_bound(&round, cx.interaction.guild_id, app)?;
-    if round.host_id != as_i64(cx.interaction.user.id.get()) {
+    if round.host_id != as_i64(cx.interaction.user().id.get()) {
         return Err(RoundError::NotHost.into());
     }
 
@@ -371,7 +371,7 @@ pub(crate) async fn mark(
     correct: bool,
 ) -> Result<()> {
     if !is_staff(
-        cx.interaction.member.as_ref().and_then(|m| m.permissions),
+        cx.interaction.member().and_then(|m| m.permissions),
         StaffLevel::Manager,
     ) {
         return Err(PartyError::NotStaff);
@@ -438,7 +438,7 @@ async fn show_mark(
     changed: bool,
 ) -> Result<()> {
     let pool = &cx.app.db;
-    let staff = cx.interaction.user.id.get();
+    let staff = cx.interaction.user().id.get();
     let shown_correct = if changed {
         if round.revealed_at.is_some() {
             edit_round(state, &cx.ctx.http, pool, round).await?;

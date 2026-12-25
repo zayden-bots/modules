@@ -81,7 +81,7 @@ fn channel_mention(id: Option<i64>) -> String {
 pub(crate) async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
     if !is_staff(
-        cx.interaction.member.as_ref().and_then(|m| m.permissions),
+        cx.interaction.member().and_then(|m| m.permissions),
         StaffLevel::Manager,
     ) {
         return Err(DiscoverError::NotManager);

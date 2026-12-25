@@ -130,7 +130,8 @@ impl Blackjack {
 
         let mut game = GameDetails::from_components(&emojis, board(interaction))?;
 
-        if !GamblingManager::bet(pool, slot, interaction.user.id, game.bet()).await?
+        if !GamblingManager::bet(pool, slot, interaction.user().id, game.bet())
+            .await?
         {
             return Err(GamblingError::InsufficientFunds {
                 required: game.bet(),
@@ -174,7 +175,8 @@ impl Blackjack {
             ));
         }
 
-        if !GamblingManager::bet(pool, slot, interaction.user.id, game.bet()).await?
+        if !GamblingManager::bet(pool, slot, interaction.user().id, game.bet())
+            .await?
         {
             return Err(GamblingError::InsufficientFunds {
                 required: game.bet(),
@@ -208,7 +210,7 @@ impl Blackjack {
         let payout = bet / 2;
         let event = Event::Game(GameEvent::new(
             "blackjack",
-            interaction.user.id,
+            interaction.user().id,
             bet,
             payout,
             false,
@@ -217,7 +219,7 @@ impl Blackjack {
         let payout_result = EffectsManager::payout(
             pool,
             slot,
-            interaction.user.id,
+            interaction.user().id,
             "blackjack",
             bet,
             payout,
@@ -394,7 +396,7 @@ async fn game_end(
 
     let event = Event::Game(GameEvent::new(
         "blackjack",
-        interaction.user.id,
+        interaction.user().id,
         total_bet,
         payout,
         win == Some(true),
@@ -403,7 +405,7 @@ async fn game_end(
     let payout_result = EffectsManager::payout(
         dispatch.pool,
         dispatch.slot,
-        interaction.user.id,
+        interaction.user().id,
         "blackjack",
         total_bet,
         payout,

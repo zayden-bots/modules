@@ -24,8 +24,8 @@ pub(super) async fn region(
         _ => None,
     };
 
-    let msg =
-        actions::region(http, channel_id, row, interaction.user.id, region).await?;
+    let msg = actions::region(http, channel_id, row, interaction.user().id, region)
+        .await?;
 
     interaction
         .edit_response(http, EditInteractionResponse::new().content(msg))

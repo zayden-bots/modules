@@ -284,8 +284,7 @@ impl Add {
         sticky: bool,
     ) -> Result<()> {
         let guild = cx.interaction.guild_id.ok_or(MilestoneError::GuildOnly)?;
-        let member =
-            cx.interaction.member.as_deref().ok_or(MilestoneError::GuildOnly)?;
+        let member = cx.interaction.member().ok_or(MilestoneError::GuildOnly)?;
         cx.interaction.defer_ephemeral(&cx.ctx.http).await?;
 
         let slot = cx.me.slot;
@@ -304,7 +303,7 @@ impl Add {
             threshold,
             role_id: as_i64(role.id.get()),
             sticky,
-            created_by: as_i64(cx.interaction.user.id.get()),
+            created_by: as_i64(cx.interaction.user().id.get()),
         };
         match rules::add(&mut conn, as_i64(guild.get()), slot, &rule).await? {
             Added::Saved(_) => {},

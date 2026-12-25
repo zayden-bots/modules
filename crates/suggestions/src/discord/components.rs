@@ -74,7 +74,7 @@ impl ModuleComponent for SuggestionsAccept {
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
-        if !may_review(cx.interaction.member.as_deref()) {
+        if !may_review(cx.interaction.member()) {
             deny_component(&cx.ctx.http, cx.interaction).await?;
             return Ok(());
         }
@@ -96,7 +96,7 @@ impl ModuleComponent for SuggestionsReject {
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
-        if !may_review(cx.interaction.member.as_deref()) {
+        if !may_review(cx.interaction.member()) {
             deny_component(&cx.ctx.http, cx.interaction).await?;
             return Ok(());
         }
@@ -118,7 +118,7 @@ impl ModuleModal for SuggestionsAcceptModal {
     }
 
     async fn run(&self, cx: &ModalCtx<'_>) -> Result<(), HandlerError> {
-        if !may_review(cx.interaction.member.as_deref()) {
+        if !may_review(cx.interaction.member()) {
             deny_modal(&cx.ctx.http, cx.interaction).await?;
             return Ok(());
         }
@@ -140,7 +140,7 @@ impl ModuleModal for SuggestionsRejectModal {
     }
 
     async fn run(&self, cx: &ModalCtx<'_>) -> Result<(), HandlerError> {
-        if !may_review(cx.interaction.member.as_deref()) {
+        if !may_review(cx.interaction.member()) {
             deny_modal(&cx.ctx.http, cx.interaction).await?;
             return Ok(());
         }

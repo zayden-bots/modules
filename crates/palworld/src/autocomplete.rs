@@ -60,7 +60,7 @@ pub async fn run(cx: &AutocompleteCtx<'_>, client: &PalworldClient) -> Result<()
 
     let build = async {
         if is_player_field {
-            let discord_id = as_i64(cx.interaction.user.id.get());
+            let discord_id = as_i64(cx.interaction.user().id.get());
             return player_names(client, &cx.app.db, discord_id, host)
                 .await
                 .map_or_default(|players| {

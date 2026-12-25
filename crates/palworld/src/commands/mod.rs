@@ -240,7 +240,7 @@ pub(crate) async fn resolve_player_source(
     pool: &PgPool,
     player: Option<&str>,
 ) -> Result<(SourceKey, PlayerRoster)> {
-    let discord_id = as_i64(cx.interaction.user.id.get());
+    let discord_id = as_i64(cx.interaction.user().id.get());
 
     if let Some(upload) = SaveUpload::select(pool, discord_id).await?
         && !upload.is_expired()

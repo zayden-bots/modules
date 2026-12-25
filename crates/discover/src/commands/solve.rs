@@ -38,7 +38,7 @@ pub(super) async fn open(
     let solver = Solver {
         guild: cx.interaction.guild_id.ok_or(DiscoverError::GuildOnly)?,
         slot: cx.me.slot,
-        user: cx.interaction.user.id,
+        user: cx.interaction.user().id,
         puzzle: id,
     };
     // When Lichess is slow the form opens anyway: `submit` checks again.
@@ -75,7 +75,7 @@ pub(super) async fn submit(
     let solver = Solver {
         guild: cx.interaction.guild_id.ok_or(DiscoverError::GuildOnly)?,
         slot: cx.me.slot,
-        user: cx.interaction.user.id,
+        user: cx.interaction.user().id,
         puzzle: id,
     };
     cx.interaction.defer_ephemeral(&cx.ctx.http).await?;

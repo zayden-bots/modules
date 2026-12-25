@@ -60,13 +60,20 @@ impl Commands {
         let mut tx = pool.begin().await?;
 
         let coins =
-            GamblingManager::coins(&mut tx, slot, interaction.user.id).await?;
+            GamblingManager::coins(&mut tx, slot, interaction.user().id).await?;
 
         tx.commit().await?;
 
-        EffectsManager::bet_limit(pool, caps, slot, interaction.user.id, bet, coins)
-            .await?;
-        if !GamblingManager::bet(pool, slot, interaction.user.id, bet).await? {
+        EffectsManager::bet_limit(
+            pool,
+            caps,
+            slot,
+            interaction.user().id,
+            bet,
+            coins,
+        )
+        .await?;
+        if !GamblingManager::bet(pool, slot, interaction.user().id, bet).await? {
             return Err(GamblingError::InsufficientFunds {
                 required: bet,
                 currency: ShopCurrency::Coins,
@@ -120,7 +127,7 @@ impl Commands {
             interaction.guild_id,
         );
         let player = Player {
-            user_id: interaction.user.id,
+            user_id: interaction.user().id,
             channel_id: interaction.channel_id,
         };
 

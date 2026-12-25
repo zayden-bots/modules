@@ -18,7 +18,7 @@ pub(super) async fn run(
 
     let settings = ctx.settings().await?;
     let control = ctx.require_control(&settings).await;
-    let user_id = ctx.interaction.user.id;
+    let user_id = ctx.interaction.user().id;
 
     let player = ctx.music.get(ctx.guild_id).ok_or(MusicError::QueueEmpty)?;
     let mut guard = player.lock().await;

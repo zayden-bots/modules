@@ -27,7 +27,7 @@ pub(super) async fn block(
 ) -> Result<(), TempVoiceError> {
     interaction.defer_ephemeral(http).await?;
 
-    if !row.is_trusted(interaction.user.id) {
+    if !row.is_trusted(interaction.user().id) {
         return Err(TempVoiceError::MissingPermissions(PermissionError::NotTrusted));
     }
 

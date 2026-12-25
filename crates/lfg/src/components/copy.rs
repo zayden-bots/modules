@@ -18,7 +18,7 @@ impl Components {
     ) -> Result<()> {
         let post = EditRow::get(pool, interaction.message.id).await?;
 
-        if interaction.user.id != post.owner() {
+        if interaction.user().id != post.owner() {
             return Err(LfgError::PermissionDenied(post.owner()));
         }
 

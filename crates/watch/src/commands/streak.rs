@@ -25,8 +25,8 @@ pub async fn run<S: BuildHasher>(
     mut options: HashMap<&str, ResolvedValue<'_>, S>,
 ) -> Result<()> {
     let target: Option<&User> = optional_option(&mut options, "user");
-    let target = target.unwrap_or(&cx.interaction.user);
-    let viewer = cx.interaction.user.id;
+    let target = target.unwrap_or_else(|| cx.interaction.user());
+    let viewer = cx.interaction.user().id;
     let is_self = target.id == viewer;
 
     // Checked before the public defer, so the refusal stays with the caller.

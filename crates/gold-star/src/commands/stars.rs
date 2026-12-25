@@ -29,9 +29,9 @@ impl Stars {
 
         let user = match options.remove("user") {
             Some(ResolvedValue::User(user, _)) => user,
-            _ => &interaction.user,
+            _ => interaction.user(),
         };
-        Self::check(pool, interaction.user.id, user.id).await?;
+        Self::check(pool, interaction.user().id, user.id).await?;
 
         interaction.defer(http).await?;
 

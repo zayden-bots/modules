@@ -36,7 +36,7 @@ pub(super) async fn section(
     if supplied.is_some() {
         JellyfinLinkRow::set_letterboxd(
             &lookup.cx.app.db,
-            lookup.cx.interaction.user.id,
+            lookup.cx.interaction.user().id,
             Some(&username),
         )
         .await

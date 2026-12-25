@@ -332,9 +332,9 @@ impl Commands {
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
-        let mut row = DigManager::row(pool, slot, interaction.user.id)
+        let mut row = DigManager::row(pool, slot, interaction.user().id)
             .await?
-            .unwrap_or_else(|| DigRow::new(interaction.user.id));
+            .unwrap_or_else(|| DigRow::new(interaction.user().id));
 
         row.verify_work()?;
 
@@ -401,10 +401,15 @@ impl Commands {
 
         let delta = DigDelta::between(&before, &row);
 
-        let committed =
-            DigManager::commit_dig(pool, slot, interaction.user.id, &delta, payout)
-                .await?
-                .ok_or_else(out_of_stamina)?;
+        let committed = DigManager::commit_dig(
+            pool,
+            slot,
+            interaction.user().id,
+            &delta,
+            payout,
+        )
+        .await?
+        .ok_or_else(out_of_stamina)?;
 
         let goals = Dispatch::new(
             &ctx.http,
@@ -414,7 +419,7 @@ impl Commands {
             caps,
             interaction.guild_id,
         )
-        .fire_or_log(interaction.channel_id, &Event::Work(interaction.user.id))
+        .fire_or_log(interaction.channel_id, &Event::Work(interaction.user().id))
         .await;
 
         *row.coins_mut() = committed.coins + goals.coins;

@@ -22,8 +22,7 @@ pub(super) async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
 
     let privileged = cx
         .interaction
-        .member
-        .as_ref()
+        .member()
         .and_then(|member| member.permissions)
         .is_some_and(Permissions::administrator);
 

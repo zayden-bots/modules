@@ -21,7 +21,7 @@ pub(super) async fn run(
 ) -> Result<()> {
     let enabled: Option<bool> = optional_option(&mut options, "enabled");
 
-    let user_id = as_i64(cx.interaction.user.id.get());
+    let user_id = as_i64(cx.interaction.user().id.get());
     let guild_id = cx.interaction.guild_id.map(|guild| as_i64(guild.get()));
 
     if let Some(enabled) = enabled {

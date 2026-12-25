@@ -29,7 +29,7 @@ pub struct Subject<'a> {
 #[derive(Debug)]
 pub enum Outcome {
     Create,
-    Merge { target: i32, article: WrittenArticle, reason: String },
+    Merge { target: i32, article: Box<WrittenArticle>, reason: String },
     Discard { target: i32, reason: String },
     Unresolved { reason: String },
 }
@@ -200,7 +200,11 @@ impl Reconciler {
                 .collect();
 
             if article.is_usable() && missing.is_empty() {
-                return Ok(Outcome::Merge { target: target.id, article, reason });
+                return Ok(Outcome::Merge {
+                    target: target.id,
+                    article: Box::new(article),
+                    reason,
+                });
             }
         }
 

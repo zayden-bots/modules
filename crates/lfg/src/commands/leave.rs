@@ -19,7 +19,7 @@ impl Command {
         interaction.defer_ephemeral(http).await?;
 
         let (thread, embed) =
-            actions::leave(http, interaction, pool, interaction.user.id).await?;
+            actions::leave(http, interaction, pool, interaction.user().id).await?;
 
         thread
             .widen()

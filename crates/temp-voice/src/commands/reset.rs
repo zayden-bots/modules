@@ -25,7 +25,7 @@ pub(super) async fn reset(
 ) -> Result<()> {
     interaction.defer_ephemeral(http).await?;
 
-    if !row.is_owner(interaction.user.id) {
+    if !row.is_owner(interaction.user().id) {
         return Err(TempVoiceError::MissingPermissions(PermissionError::NotOwner));
     }
 
@@ -53,7 +53,7 @@ pub(super) async fn reset(
         .edit(
             http,
             EditChannel::new()
-                .name(format!("{}'s Channel", interaction.user.display_name()))
+                .name(format!("{}'s Channel", interaction.user().display_name()))
                 .user_limit(NonMaxU16::ZERO)
                 .permissions(vec![everyone_permissions.clone()]),
         )

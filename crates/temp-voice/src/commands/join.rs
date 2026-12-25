@@ -38,13 +38,13 @@ pub(super) async fn join(
             PermissionOverwrite {
                 allow: Permissions::VIEW_CHANNEL | Permissions::CONNECT,
                 deny: Permissions::empty(),
-                kind: PermissionOverwriteType::Member(interaction.user.id),
+                kind: PermissionOverwriteType::Member(interaction.user().id),
             },
             Some("Correct channel password"),
         )
         .await?;
 
-    guild_id.move_member(http, interaction.user.id, channel_id).await?;
+    guild_id.move_member(http, interaction.user().id, channel_id).await?;
 
     interaction
         .edit_response(

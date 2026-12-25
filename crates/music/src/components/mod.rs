@@ -81,8 +81,8 @@ impl<'a> PanelCtx<'a> {
             permissions::current_room(&self.app, &self.caps, self.me, self.guild_id)
                 .await;
         permissions::require_control(
-            self.interaction.user.id,
-            self.interaction.member.as_deref(),
+            self.interaction.user().id,
+            self.interaction.member(),
             settings.dj_role_id,
             room.as_ref(),
         )

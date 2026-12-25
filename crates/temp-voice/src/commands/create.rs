@@ -39,8 +39,10 @@ pub(super) async fn create(
 ) -> Result<(), TempVoiceError> {
     interaction.defer_ephemeral(http).await?;
 
-    let name =
-        channel_name(optional_option(&mut options, "name"), &interaction.user.name);
+    let name = channel_name(
+        optional_option(&mut options, "name"),
+        &interaction.user().name,
+    );
 
     let limit = match options.remove("limit") {
         Some(ResolvedValue::Integer(limit)) => {
@@ -54,7 +56,7 @@ pub(super) async fn create(
         _ => "visible",
     };
 
-    let mut perms = vec![owner_perms(interaction.user.id)];
+    let mut perms = vec![owner_perms(interaction.user().id)];
 
     match privacy {
         "lock" => perms.push(PermissionOverwrite {
@@ -91,7 +93,7 @@ pub(super) async fn create(
     let vc: serenity::all::GuildChannel =
         guild_id.create_channel(http, vc_builder).await?;
 
-    let move_result = guild_id.move_member(http, interaction.user.id, vc.id).await;
+    let move_result = guild_id.move_member(http, interaction.user().id, vc.id).await;
 
     let response_content = match move_result {
         Ok(_) => "Voice channel created and you have been moved successfully.",
@@ -111,11 +113,11 @@ pub(super) async fn create(
         && resp.error.code == JsonErrorCode::TargetUserNotConnectedToVoice
         && delete_voice_channel_if_inactive(http, presence, guild_id, vc.id).await
     {
-        debug!(user_id = %interaction.user.id, channel_id = %vc.id, "created channel deleted: user did not join within timeout");
+        debug!(user_id = %interaction.user().id, channel_id = %vc.id, "created channel deleted: user did not join within timeout");
         return Ok(());
     }
 
-    let user = &interaction.user;
+    let user = interaction.user();
     ensure_user(pool, as_i64(user.id.get()), &user.name).await?;
     let row = VoiceChannelRow::new(vc.id, user.id);
     row.save(pool).await?;

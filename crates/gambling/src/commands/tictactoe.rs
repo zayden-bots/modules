@@ -31,9 +31,9 @@ impl Commands {
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
 
-        let row = GameRow::get(pool, slot, interaction.user.id)
+        let row = GameRow::get(pool, slot, interaction.user().id)
             .await?
-            .unwrap_or_else(|| GameRow::new(interaction.user.id));
+            .unwrap_or_else(|| GameRow::new(interaction.user().id));
 
         let data_lock = ctx.data::<RwLock<RuntimeState>>();
 
@@ -51,13 +51,13 @@ impl Commands {
             pool,
             caps,
             slot,
-            interaction.user.id,
+            interaction.user().id,
             bet,
             row.coins(),
         )
         .await?;
 
-        GameRow::ensure(pool, slot, interaction.user.id).await?;
+        GameRow::ensure(pool, slot, interaction.user().id).await?;
 
         let coin = data_lock.read().await.emojis().emoji("heads").map_err(|n| {
             GamblingError::Internal(format!("emoji '{n}' not in cache"))
@@ -65,7 +65,7 @@ impl Commands {
 
         let embed = CreateEmbed::new().title("TicTacToe").description(format!(
             "{} wants to play tic-tac-toe ({size}x{size}) for **{bet}** <:coin:{coin}>",
-            interaction.user.mention(),
+            interaction.user().mention(),
         ));
 
         interaction

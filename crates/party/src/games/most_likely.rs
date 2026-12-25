@@ -187,7 +187,7 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
 
     let mut present =
         attendees(&cx.app, &cx.caps, guild, slot, cx.interaction.channel_id).await;
-    present.retain(|user| *user != cx.interaction.user.id);
+    present.retain(|user| *user != cx.interaction.user().id);
     present.truncate(MAX_PLAYERS - 1);
     let deferred = !present.is_empty();
     if deferred {
@@ -195,10 +195,10 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
     }
     let present = players(&cx.ctx.http, guild, present).await;
 
-    let nick = cx.interaction.member.as_ref().and_then(|m| m.nick.as_deref());
+    let nick = cx.interaction.member().and_then(|m| m.nick.as_deref());
     let host = Player {
-        id: cx.interaction.user.id.get(),
-        name: display_name(&cx.interaction.user, nick).to_owned(),
+        id: cx.interaction.user().id.get(),
+        name: display_name(cx.interaction.user(), nick).to_owned(),
     };
     let deadline = after_now(MOST_LIKELY_JOIN);
     let mut round = MostLikely::new(prompt.id, prompt.body, host, deadline);
@@ -215,10 +215,10 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
 }
 
 fn clicker(cx: &ComponentCtx<'_>) -> Player {
-    let nick = cx.interaction.member.as_ref().and_then(|m| m.nick.as_deref());
+    let nick = cx.interaction.member().and_then(|m| m.nick.as_deref());
     Player {
-        id: cx.interaction.user.id.get(),
-        name: display_name(&cx.interaction.user, nick).to_owned(),
+        id: cx.interaction.user().id.get(),
+        name: display_name(cx.interaction.user(), nick).to_owned(),
     }
 }
 
@@ -253,7 +253,7 @@ pub(super) async fn start(
     cx: &ComponentCtx<'_>,
     round: u64,
 ) -> Result<()> {
-    let user = cx.interaction.user.id.get();
+    let user = cx.interaction.user().id.get();
     let deadline = after_now(MOST_LIKELY_VOTE);
     let outcome = state
         .most_likely
@@ -305,7 +305,7 @@ pub(super) async fn vote(
         .first()
         .and_then(|value| value.parse().ok())
         .ok_or(RoundError::InvalidTarget)?;
-    let voter = cx.interaction.user.id.get();
+    let voter = cx.interaction.user().id.get();
 
     let (outcome, just_closed) = state
         .most_likely

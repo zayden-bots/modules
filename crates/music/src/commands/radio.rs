@@ -44,7 +44,7 @@ async fn require_tier(ctx: &MusicCtx<'_>) -> Result<()> {
         ctx.http,
         &ctx.app.entitlements,
         Feature::Music,
-        ctx.interaction.user.id,
+        ctx.interaction.user().id,
         Some(ctx.guild_id),
     )
     .await;
@@ -83,7 +83,7 @@ async fn play(
     let request = ctx.session_request(&settings);
     voice::ensure_session(&ctx.songbird, &ctx.music, request).await?;
 
-    let track = station_track(&station, ctx.interaction.user.id);
+    let track = station_track(&station, ctx.interaction.user().id);
 
     let player = ctx.music.get(ctx.guild_id).ok_or(MusicError::NotConnected)?;
     let (old_handle, generation) = {

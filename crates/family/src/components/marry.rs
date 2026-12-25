@@ -12,7 +12,7 @@ pub async fn accept(
 ) -> Result<()> {
     let author = &message_metadata(&interaction.message)?.user;
 
-    let partner = &interaction.user;
+    let partner = interaction.user();
 
     match accept_auth(
         author.id,
@@ -66,13 +66,13 @@ pub async fn accept(
 }
 
 pub fn decline(interaction: &ComponentInteraction) -> Result<()> {
-    if !interaction.message.mentions.contains(&interaction.user) {
+    if !interaction.message.mentions.contains(interaction.user()) {
         return Err(FamilyError::UnauthorisedUser);
     }
 
     let author = &message_metadata(&interaction.message)?.user;
 
-    if author.id == interaction.user.id {
+    if author.id == interaction.user().id {
         return Err(FamilyError::MarryCancelled);
     }
 

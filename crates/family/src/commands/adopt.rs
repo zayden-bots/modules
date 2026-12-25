@@ -36,7 +36,7 @@ pub(super) async fn run(
     let content = format!(
         "{}, {} wants to adopt you! Do you accept?",
         target_id.mention(),
-        cx.interaction.user.mention()
+        cx.interaction.user().mention()
     );
 
     cx.interaction
@@ -56,7 +56,7 @@ pub(super) async fn run(
 async fn propose(cx: &InvocationCtx<'_>, target_user: &User) -> Result<UserId> {
     let interaction = cx.interaction;
 
-    if interaction.user.id == target_user.id {
+    if interaction.user().id == target_user.id {
         return Err(FamilyError::UserSelfAdopt);
     }
 
@@ -70,9 +70,9 @@ async fn propose(cx: &InvocationCtx<'_>, target_user: &User) -> Result<UserId> {
 
     let guild_id = interaction.guild_id.ok_or(FamilyError::MissingGuildId)?;
 
-    let adopter_row = FamilyRow::get(&cx.app.db, guild_id, interaction.user.id)
+    let adopter_row = FamilyRow::get(&cx.app.db, guild_id, interaction.user().id)
         .await?
-        .unwrap_or_else(|| FamilyRow::from_user(guild_id, &interaction.user));
+        .unwrap_or_else(|| FamilyRow::from_user(guild_id, interaction.user()));
 
     if adopter_row.is_blocked(target_user.id) {
         return Err(FamilyError::Blocked(target_user.id));
@@ -86,8 +86,8 @@ async fn propose(cx: &InvocationCtx<'_>, target_user: &User) -> Result<UserId> {
             return Err(FamilyError::AlreadyAdopted(target_user.id));
         }
 
-        if target_row.is_blocked(interaction.user.id) {
-            return Err(FamilyError::Blocked(interaction.user.id));
+        if target_row.is_blocked(interaction.user().id) {
+            return Err(FamilyError::Blocked(interaction.user().id));
         }
     }
 

@@ -132,7 +132,7 @@ async fn catch_pie(
         return Err(ArcadeError::PieTaken);
     }
 
-    let user = cx.interaction.user.id;
+    let user = cx.interaction.user().id;
     let embed = CreateEmbed::new()
         .title(format!("{} Pie caught!", kind.emoji()))
         .description(format!(

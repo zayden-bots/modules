@@ -28,7 +28,7 @@ impl Command {
 
         let post_owner = PostRow::fetch_owner(pool, interaction.channel_id).await?;
 
-        if post_owner != interaction.user.id {
+        if post_owner != interaction.user().id {
             return Err(LfgError::PermissionDenied(post_owner));
         }
 

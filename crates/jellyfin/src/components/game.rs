@@ -54,8 +54,8 @@ pub async fn guess_submit(cx: &ModalCtx<'_>, suffix: &str) -> Result<()> {
     };
 
     let guild_id = cx.interaction.guild_id.ok_or(JellyfinError::MissingGuildId)?;
-    let user_id = cx.interaction.user.id;
-    let username = cx.interaction.user.name.as_str();
+    let user_id = cx.interaction.user().id;
+    let username = cx.interaction.user().name.as_str();
 
     let Some(answer) =
         RoundRow::claim(&cx.app.db, round_id, user_id, username).await?

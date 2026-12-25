@@ -79,7 +79,8 @@ impl HigherLower {
             next
         } else {
             let mut tx = pool.begin().await?;
-            GamblingManager::add_gems(&mut tx, slot, interaction.user.id, 1).await?;
+            GamblingManager::add_gems(&mut tx, slot, interaction.user().id, 1)
+                .await?;
             tx.commit().await?;
 
             details.new_deck(&emojis)?;
@@ -269,7 +270,7 @@ impl HigherLower {
         dispatch: &Dispatch<'_>,
         interaction: &ComponentInteraction,
     ) -> Result<()> {
-        let user = interaction.user.id;
+        let user = interaction.user().id;
 
         let colour =
             if self.payout > self.bet { Colour::DARK_GREEN } else { Colour::RED };

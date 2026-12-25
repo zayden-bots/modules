@@ -24,7 +24,7 @@ pub(super) async fn bitrate(
     };
 
     let msg =
-        actions::bitrate(http, channel_id, row, interaction.user.id, kbps).await?;
+        actions::bitrate(http, channel_id, row, interaction.user().id, kbps).await?;
 
     interaction
         .edit_response(http, EditInteractionResponse::new().content(msg))

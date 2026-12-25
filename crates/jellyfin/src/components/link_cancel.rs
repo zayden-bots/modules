@@ -13,14 +13,14 @@ pub async fn run(
     suffix: &str,
 ) -> Result<()> {
     let owner = suffix.parse::<u64>().ok();
-    if owner != Some(cx.interaction.user.id.get()) {
+    if owner != Some(cx.interaction.user().id.get()) {
         cx.interaction
             .create_response(&cx.ctx.http, CreateInteractionResponse::Acknowledge)
             .await?;
         return Ok(());
     }
 
-    quick_connect::cancel(runtime, cx.interaction.user.id).await;
+    quick_connect::cancel(runtime, cx.interaction.user().id).await;
 
     cx.interaction.defer(&cx.ctx.http).await?;
     cx.interaction

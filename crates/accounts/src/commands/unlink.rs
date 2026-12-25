@@ -43,7 +43,7 @@ impl UnlinkCommand {
         let (name, _) = parse_subcommand(interaction.data.options())?;
         let provider: Provider = name.parse()?;
 
-        AccountLink::select(pool, as_i64(interaction.user.id.get()), provider)
+        AccountLink::select(pool, as_i64(interaction.user().id.get()), provider)
             .await?
             .ok_or(AccountsError::NotLinked(provider.label()))?;
 
@@ -89,7 +89,7 @@ impl UnlinkCommand {
             .parse()?;
 
         let removed =
-            AccountLink::delete(pool, as_i64(interaction.user.id.get()), provider)
+            AccountLink::delete(pool, as_i64(interaction.user().id.get()), provider)
                 .await?;
 
         let content = if removed {

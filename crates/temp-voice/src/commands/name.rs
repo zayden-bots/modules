@@ -20,11 +20,13 @@ pub(super) async fn name(
 ) -> Result<(), TempVoiceError> {
     interaction.defer_ephemeral(http).await?;
 
-    let name =
-        channel_name(optional_option(&mut options, "name"), &interaction.user.name);
+    let name = channel_name(
+        optional_option(&mut options, "name"),
+        &interaction.user().name,
+    );
 
     let msg =
-        actions::rename(http, channel_id, row, interaction.user.id, name).await?;
+        actions::rename(http, channel_id, row, interaction.user().id, name).await?;
 
     interaction
         .edit_response(http, EditInteractionResponse::new().content(msg))

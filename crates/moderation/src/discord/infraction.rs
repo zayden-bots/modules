@@ -108,7 +108,7 @@ impl CommandFragment for Infraction {
             pool: &cx.app.db,
             guild_id,
             target: user,
-            moderator: &cx.interaction.user,
+            moderator: cx.interaction.user(),
             points,
             reason,
         };

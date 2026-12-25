@@ -161,7 +161,7 @@ impl<F: CommandFragment> CommandFragment for Seen<F> {
             &cx.app.db,
             cx.me.slot,
             interaction.guild_id,
-            interaction.user.id,
+            interaction.user().id,
             run,
         )
         .await

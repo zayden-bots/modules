@@ -28,12 +28,12 @@ pub async fn list(
         _ => ShopPage::Item,
     };
 
-    let row = ShopManager::buy_row(pool, slot, interaction.user.id)
+    let row = ShopManager::buy_row(pool, slot, interaction.user().id)
         .await?
-        .unwrap_or_else(|| ShopRow::new(interaction.user.id));
+        .unwrap_or_else(|| ShopRow::new(interaction.user().id));
 
     let inventory =
-        InventoryManager::inventory_items(pool, slot, interaction.user.id).await?;
+        InventoryManager::inventory_items(pool, slot, interaction.user().id).await?;
 
     let emojis = {
         let data_lock = ctx.data::<RwLock<RuntimeState>>();

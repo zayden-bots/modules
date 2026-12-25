@@ -96,7 +96,7 @@ impl VoiceCommand {
         ) {
             Some(channel) => channel.id().expect_channel(),
             None => guild_id
-                .get_user_voice_state(&ctx.http, interaction.user.id)
+                .get_user_voice_state(&ctx.http, interaction.user().id)
                 .await?
                 .channel_id
                 .ok_or(TempVoiceError::MemberNotInVoiceChannel)?,
@@ -105,14 +105,13 @@ impl VoiceCommand {
         let row = match VoiceChannelRow::get(pool, channel_id).await {
             Ok(Some(row)) => row,
             Ok(None) => {
-                let permissions =
-                    interaction.member.as_ref().and_then(|m| m.permissions);
+                let permissions = interaction.member().and_then(|m| m.permissions);
 
                 if !has_manage_channels(permissions) {
                     return Err(TempVoiceError::IneligibleChannel);
                 }
 
-                let user = &interaction.user;
+                let user = interaction.user();
                 ensure_user(pool, as_i64(user.id.get()), &user.name).await?;
                 let row = VoiceChannelRow::new_persistent(channel_id, user.id);
 

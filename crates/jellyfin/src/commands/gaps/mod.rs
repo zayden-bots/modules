@@ -50,7 +50,7 @@ pub async fn run<S: BuildHasher>(
     cx.interaction.defer(&cx.ctx.http).await?;
 
     let settings_url = jellyscribe::settings_url(runtime.jellyfin.public_url());
-    let linked = JellyfinLinkRow::get(&cx.app.db, cx.interaction.user.id).await?;
+    let linked = JellyfinLinkRow::get(&cx.app.db, cx.interaction.user().id).await?;
 
     #[expect(
         clippy::cast_possible_truncation,

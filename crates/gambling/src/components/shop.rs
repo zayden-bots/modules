@@ -34,12 +34,12 @@ impl Shop {
             data.emojis()
         };
 
-        let row = ShopManager::buy_row(pool, slot, interaction.user.id)
+        let row = ShopManager::buy_row(pool, slot, interaction.user().id)
             .await?
-            .unwrap_or_else(|| ShopRow::new(interaction.user.id));
+            .unwrap_or_else(|| ShopRow::new(interaction.user().id));
 
         let inventory =
-            InventoryManager::inventory_items(pool, slot, interaction.user.id)
+            InventoryManager::inventory_items(pool, slot, interaction.user().id)
                 .await?;
 
         let (embed, components) = if interaction.data.custom_id == "shop_next" {

@@ -38,7 +38,7 @@ pub async fn order(
         runtime,
         pool,
         entitlements,
-        interaction.user.id,
+        interaction.user().id,
         game_key,
     )
     .await?;
@@ -73,13 +73,13 @@ pub async fn spec_submitted(
         .ok_or_else(|| HostingError::UnknownPlan(String::new()))?;
     let plan = Plan::from_key(plan_key)?;
 
-    let owner = interaction.user.id;
+    let owner = interaction.user().id;
     let tier = feature_tier(http, entitlements, Feature::Hosting, owner, None).await;
     let price = pricing::price_cents(plan, tier);
 
     commands::check_capacity(runtime, pool, owner, tier, plan).await?;
 
-    store::ensure_user(pool, owner, &interaction.user.name).await?;
+    store::ensure_user(pool, owner, &interaction.user().name).await?;
     if let Some(guild_id) = interaction.guild_id {
         store::ensure_guild(pool, guild_id).await?;
     }
@@ -135,7 +135,7 @@ pub async fn confirm(
     pool: &PgPool,
 ) -> Result<()> {
     let row_id = row_id(&interaction.data.custom_id, modal::CONFIRM_PREFIX)?;
-    let row = store::get_owned(pool, row_id, interaction.user.id).await?;
+    let row = store::get_owned(pool, row_id, interaction.user().id).await?;
 
     if row.state != state::PROVISIONING {
         return Err(HostingError::ServerNotFound);
@@ -143,7 +143,7 @@ pub async fn confirm(
 
     interaction.defer_ephemeral(http).await?;
 
-    let display_name = interaction.user.display_name().to_owned();
+    let display_name = interaction.user().display_name().to_owned();
     let Provisioned { address, panel_username, password } =
         provision::provision(runtime, pool, row_id, row.owner(), &display_name)
             .await?;
@@ -177,7 +177,7 @@ pub async fn confirm(
         )
         .await?;
 
-    send_credentials(http, interaction.user.id, panel, &panel_username, password)
+    send_credentials(http, interaction.user().id, panel, &panel_username, password)
         .await;
 
     Ok(())
@@ -189,7 +189,7 @@ pub async fn cancel(
     pool: &PgPool,
 ) -> Result<()> {
     let row_id = row_id(&interaction.data.custom_id, modal::CANCEL_PREFIX)?;
-    let row = store::get_owned(pool, row_id, interaction.user.id).await?;
+    let row = store::get_owned(pool, row_id, interaction.user().id).await?;
 
     if row.state == state::PROVISIONING {
         store::mark_failed(pool, row_id, "cancelled by the user").await?;

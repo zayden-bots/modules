@@ -38,13 +38,13 @@ impl Xp {
 
         let (row, scope_label) = match interaction.guild_id {
             Some(guild_id) if !global => (
-                XpRow::guild_get(pool, slot, guild_id, interaction.user.id)
+                XpRow::guild_get(pool, slot, guild_id, interaction.user().id)
                     .await?
                     .unwrap_or_default(),
                 "Server",
             ),
             _ => (
-                XpRow::get(pool, slot, interaction.user.id)
+                XpRow::get(pool, slot, interaction.user().id)
                     .await?
                     .unwrap_or_default(),
                 "Global",

@@ -49,7 +49,7 @@ impl Ticket {
 
         let op = ThreadActivity::op_id(pool, thread.id).await?;
 
-        let (roles, manage) = interaction.member.as_ref().map_or_else(
+        let (roles, manage) = interaction.member().map_or_else(
             || (Vec::new(), false),
             |member| {
                 (
@@ -59,7 +59,7 @@ impl Ticket {
             },
         );
 
-        if !may_act(interaction.user.id, op, &roles, row.role_ids(), manage) {
+        if !may_act(interaction.user().id, op, &roles, row.role_ids(), manage) {
             return Err(TicketError::NotTicketParticipant);
         }
 

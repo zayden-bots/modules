@@ -111,9 +111,7 @@ pub(crate) async fn run(
     let deferred = custom.is_none() && matches!(origin, Origin::Outside(_));
     let question = match custom {
         Some(custom) => {
-            ensure_staff(
-                cx.interaction.member.as_ref().and_then(|m| m.permissions),
-            )?;
+            ensure_staff(cx.interaction.member().and_then(|m| m.permissions))?;
             draw::ensure_enabled(state, pool, guild, slot, PromptKind::Trivia)
                 .await?;
             let question = custom_question(custom, answer)?;
@@ -142,7 +140,7 @@ pub(crate) async fn run(
         slot,
         application_id: cx.me.application_i64(),
         channel_id: as_i64(cx.interaction.channel_id.get()),
-        host_id: as_i64(cx.interaction.user.id.get()),
+        host_id: as_i64(cx.interaction.user().id.get()),
         reveal_secs,
         source: origin.key(),
     };

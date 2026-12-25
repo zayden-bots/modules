@@ -68,7 +68,7 @@ impl<'a> MusicCtx<'a> {
     pub fn session_request(&self, settings: &MusicSettingsRow) -> SessionRequest {
         SessionRequest {
             guild_id: self.guild_id,
-            user_id: self.interaction.user.id,
+            user_id: self.interaction.user().id,
             bot_id: self.me.user_id,
             text_channel: self.interaction.channel_id,
             default_volume: u8::try_from(settings.default_volume).unwrap_or(100),
@@ -108,8 +108,8 @@ impl<'a> MusicCtx<'a> {
 
     fn check(&self, settings: &MusicSettingsRow, room: Option<&Room>) -> Result<()> {
         permissions::require_control(
-            self.interaction.user.id,
-            self.interaction.member.as_deref(),
+            self.interaction.user().id,
+            self.interaction.member(),
             settings.dj_role_id,
             room,
         )

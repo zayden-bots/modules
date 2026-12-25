@@ -34,10 +34,8 @@ impl ReactionRoleCommand {
         interaction.defer_ephemeral(http).await?;
 
         interaction.guild_id.ok_or(ReactionRoleError::MissingGuildId)?;
-        let member = interaction
-            .member
-            .as_deref()
-            .ok_or(ReactionRoleError::MissingGuildId)?;
+        let member =
+            interaction.member().ok_or(ReactionRoleError::MissingGuildId)?;
 
         let (name, options) = parse_subcommand(options)?;
         let mut options = parse_options(options);

@@ -14,7 +14,7 @@ pub async fn run(
 ) -> Result<()> {
     cx.interaction.defer_ephemeral(&cx.ctx.http).await?;
 
-    let user_id = cx.interaction.user.id;
+    let user_id = cx.interaction.user().id;
     let removed = JellyfinLinkRow::delete(&cx.app.db, user_id).await?;
 
     // Clear any session a previous link left behind, so re-linking starts clean.

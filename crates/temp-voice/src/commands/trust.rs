@@ -26,7 +26,7 @@ pub(super) async fn trust(
     };
 
     let msg =
-        actions::trust(http, pool, channel_id, row, interaction.user.id, user.id)
+        actions::trust(http, pool, channel_id, row, interaction.user().id, user.id)
             .await?;
 
     interaction

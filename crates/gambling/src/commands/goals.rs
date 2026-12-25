@@ -31,7 +31,7 @@ impl Commands {
             caps,
             slot,
             interaction.guild_id,
-            interaction.user.id,
+            interaction.user().id,
         )
         .await?
         .into_iter()

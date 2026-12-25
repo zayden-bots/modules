@@ -109,8 +109,15 @@ pub(super) enum NumForm {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Number {
+    pub(super) value: Rational,
+    pub(super) form: NumForm,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Token {
-    Num { value: Rational, form: NumForm },
+    // An index into `Lexed::numbers`.
+    Num(u16),
     Plus,
     Minus,
     Star,
@@ -142,6 +149,12 @@ pub(super) enum Token {
     RFloor,
     LCeil,
     RCeil,
+}
+
+#[derive(Debug)]
+pub(super) struct Lexed {
+    pub(super) tokens: Vec<Token>,
+    pub(super) numbers: Vec<Number>,
 }
 
 type Chars<'a> = Peekable<CharIndices<'a>>;
@@ -268,7 +281,7 @@ fn lex_fraction(chars: &mut Chars<'_>) -> Option<(Rational, Digits)> {
     Some((Rational::new(numer, denom).ok()?, digits))
 }
 
-fn lex_number(first: char, chars: &mut Chars<'_>) -> Option<Token> {
+fn lex_number(first: char, chars: &mut Chars<'_>) -> Option<Number> {
     if first == '0' {
         let radix: u32 = match chars.peek().map(|&(_, c)| c.to_ascii_lowercase()) {
             Some('x') => 16,
@@ -289,7 +302,7 @@ fn lex_number(first: char, chars: &mut Chars<'_>) -> Option<Token> {
             }
             let form = NumForm::Radix { radix: u8::try_from(radix).ok()?, value };
             let value = Rational::integer(i128::from(value)).ok()?;
-            return Some(Token::Num { value, form });
+            return Some(Number { value, form });
         }
     }
 
@@ -313,14 +326,14 @@ fn lex_number(first: char, chars: &mut Chars<'_>) -> Option<Token> {
             return None;
         }
         let form = NumForm::Decimal { whole: Some(value_whole), digits };
-        return Some(Token::Num { value, form });
+        return Some(Number { value, form });
     }
     if let Some((numer, denom)) = next_vulgar(chars) {
         let value = whole.add(vulgar_value(numer, denom)?).ok()?;
         let form = NumForm::Vulgar { whole: Some(value_whole), numer, denom };
-        return Some(Token::Num { value, form });
+        return Some(Number { value, form });
     }
-    Some(Token::Num { value: whole, form: NumForm::Int(value_whole) })
+    Some(Number { value: whole, form: NumForm::Int(value_whole) })
 }
 
 fn func_word(word: &str) -> Option<Func> {
@@ -421,6 +434,7 @@ struct Lexer<'a> {
     src: &'a str,
     chars: Chars<'a>,
     tokens: Vec<Token>,
+    numbers: Vec<Number>,
     brace_depth: usize,
     frac_slots: Vec<FracSlot>,
 }
@@ -431,11 +445,18 @@ impl<'a> Lexer<'a> {
             src,
             chars: src.char_indices().peekable(),
             tokens: Vec::new(),
+            numbers: Vec::new(),
             brace_depth: 0,
             frac_slots: Vec::new(),
         };
         lexer.advance_to(start);
         lexer
+    }
+
+    fn number(&mut self, number: Number) -> Option<Token> {
+        let index = u16::try_from(self.numbers.len()).ok()?;
+        self.numbers.push(number);
+        Some(Token::Num(index))
     }
 
     fn rest(&self, offset: usize) -> &'a str {
@@ -518,10 +539,12 @@ impl<'a> Lexer<'a> {
         if slot.remaining == 0 {
             self.frac_slots.pop();
         }
+        let form = NumForm::Int(digit);
+        let Some(number) = self.number(Number { value, form }) else {
+            return false;
+        };
         self.chars.next();
-        self.tokens.push(Token::LBrace);
-        self.tokens.push(Token::Num { value, form: NumForm::Int(digit) });
-        self.tokens.push(Token::RBrace);
+        self.tokens.extend([Token::LBrace, number, Token::RBrace]);
         true
     }
 
@@ -621,21 +644,24 @@ impl<'a> Lexer<'a> {
             '_' => Some(Token::Underscore),
             '\u{3c0}' => Some(Token::Const(Const::Pi)),
             '\\' => self.command(i),
-            '0'..='9' => lex_number(c, &mut self.chars),
+            '0'..='9' => {
+                let number = lex_number(c, &mut self.chars)?;
+                self.number(number)
+            },
             '.' if self.chars.peek().is_some_and(|&(_, n)| n.is_ascii_digit())
                 || repeat_form(&self.chars).is_some() =>
             {
-                lex_fraction(&mut self.chars)
-                    .filter(|_| next_vulgar(&mut self.chars).is_none())
-                    .map(|(value, digits)| Token::Num {
-                        value,
-                        form: NumForm::Decimal { whole: None, digits },
-                    })
+                let (value, digits) = lex_fraction(&mut self.chars)?;
+                if next_vulgar(&mut self.chars).is_some() {
+                    return None;
+                }
+                let form = NumForm::Decimal { whole: None, digits };
+                self.number(Number { value, form })
             },
             c if c.is_ascii_alphabetic() => lex_word(c, &mut self.chars),
             _ => {
                 let (numer, denom) = vulgar(c)?;
-                Some(Token::Num {
+                self.number(Number {
                     value: vulgar_value(numer, denom)?,
                     form: NumForm::Vulgar { whole: None, numer, denom },
                 })
@@ -643,7 +669,7 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    fn run(mut self) -> Result<Vec<Token>, usize> {
+    fn run(mut self) -> Result<Lexed, usize> {
         while let Some(&(i, c)) = self.chars.peek() {
             if self.skip(i, c)? || self.slot_digit(c) {
                 continue;
@@ -652,14 +678,14 @@ impl<'a> Lexer<'a> {
             let token = self.token(i, c).ok_or(i)?;
             self.tokens.push(token);
         }
-        Ok(self.tokens)
+        Ok(Lexed { tokens: self.tokens, numbers: self.numbers })
     }
 }
 
 const WRAPPERS: [(&str, &str); 4] =
     [("$$", "$$"), ("$", "$"), ("\\(", "\\)"), ("\\[", "\\]")];
 
-pub(super) fn lex(input: &str) -> Result<Vec<Token>, usize> {
+pub(super) fn lex(input: &str) -> Result<Lexed, usize> {
     let start = input.len() - input.trim_start().len();
     let body = input.get(start..).unwrap_or_default();
     let Some(&(opener, closer)) = WRAPPERS.iter().find(|(o, _)| body.starts_with(o))
@@ -671,12 +697,12 @@ pub(super) fn lex(input: &str) -> Result<Vec<Token>, usize> {
         input.get(inner_start..).and_then(|s| s.find(closer)).ok_or(start)?;
     let inner_end = inner_start + found;
     let src = input.get(..inner_end).ok_or(start)?;
-    let tokens = Lexer::new(src, inner_start).run().or(Err(start))?;
+    let lexed = Lexer::new(src, inner_start).run().or(Err(start))?;
     let after = inner_end + closer.len();
     let tail = input.get(after..).unwrap_or_default();
     if let Some((offset, _)) = tail.char_indices().find(|(_, c)| !c.is_whitespace())
     {
         return Err(after + offset);
     }
-    Ok(tokens)
+    Ok(lexed)
 }

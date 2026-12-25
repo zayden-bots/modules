@@ -37,8 +37,8 @@ pub(in crate::commands) async fn run(
 
     let user: &User = super::super::required_user(&mut options, "user")?;
 
-    let other: &User =
-        optional_option(&mut options, "other").unwrap_or(&cx.interaction.user);
+    let other: &User = optional_option(&mut options, "other")
+        .unwrap_or_else(|| cx.interaction.user());
 
     if user == other {
         return Err(FamilyError::SameUser(user.id));

@@ -64,8 +64,7 @@ impl TicketModal {
         )?;
 
         let member = interaction
-            .member
-            .as_ref()
+            .member()
             .ok_or(TicketError::ZaydenCore(CoreError::MissingGuildId))?;
 
         let thread_name =
@@ -119,19 +118,19 @@ impl TicketModal {
             pool,
             guild_id,
             thread.id,
-            interaction.user.id,
+            interaction.user().id,
             me.application_i64(),
         )
         .await?;
 
         let mentions = if role_ids.is_empty() {
             let owner_id = guild_id.to_partial_guild(http).await?.owner_id;
-            vec![interaction.user.mention(), owner_id.mention()]
+            vec![interaction.user().mention(), owner_id.mention()]
         } else {
             role_ids
                 .into_iter()
                 .map(|id| id.mention())
-                .chain([interaction.user.mention()])
+                .chain([interaction.user().mention()])
                 .collect::<Vec<_>>()
         };
 

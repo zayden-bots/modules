@@ -1,4 +1,4 @@
-use super::lex::{Const, Func, NumForm, Token};
+use super::lex::{Const, Func, Lexed, NumForm, Number, Token};
 use super::rational::Rational;
 use super::{MAX_DEPTH, MathError};
 
@@ -58,6 +58,7 @@ const fn delim_for(open: Token) -> Delim {
 
 struct Parser<'a> {
     tokens: &'a [Token],
+    numbers: &'a [Number],
     pos: usize,
 }
 
@@ -156,7 +157,11 @@ impl Parser<'_> {
 
     fn expr(&mut self, min_bp: u8, depth: usize) -> Result<Expr, MathError> {
         let mut lhs = match self.next().ok_or(MathError::Syntax)? {
-            Token::Num { value, form } => Expr::Num { value, form },
+            Token::Num(index) => {
+                let &Number { value, form } =
+                    self.numbers.get(usize::from(index)).ok_or(MathError::Syntax)?;
+                Expr::Num { value, form }
+            },
             Token::Plus => Expr::Pos(Box::new(self.expr(30, depth)?)),
             Token::Minus => Expr::Neg(Box::new(self.expr(30, depth)?)),
             open @ (Token::LParen | Token::LBracket | Token::LBrace) => {
@@ -239,7 +244,7 @@ impl Parser<'_> {
                 Token::Plus => (10, 11, Some(BinOp::Add)),
                 Token::Minus => (10, 11, Some(BinOp::Sub)),
                 Token::Choose => (5, 6, Some(BinOp::Choose)),
-                Token::Num { .. }
+                Token::Num(_)
                 | Token::LParen
                 | Token::RParen
                 | Token::LBracket
@@ -279,10 +284,11 @@ impl Parser<'_> {
     }
 }
 
-pub(super) fn parse(tokens: &[Token]) -> Result<Expr, MathError> {
-    let mut parser = Parser { tokens, pos: 0 };
+pub(super) fn parse(lexed: &Lexed) -> Result<Expr, MathError> {
+    let mut parser =
+        Parser { tokens: &lexed.tokens, numbers: &lexed.numbers, pos: 0 };
     let expr = parser.expr(0, 0)?;
-    if parser.pos < tokens.len() {
+    if parser.pos < lexed.tokens.len() {
         return Err(MathError::Syntax);
     }
     Ok(expr)

@@ -339,16 +339,17 @@ async fn show(
     slot: Slot,
 ) -> Result<()> {
     let gambling_row =
-        InventoryManager::gambling_row(pool, slot, interaction.user.id)
+        InventoryManager::gambling_row(pool, slot, interaction.user().id)
             .await?
             .unwrap_or_default();
 
     let inventory_items =
-        InventoryManager::inventory_items(pool, slot, interaction.user.id).await?;
+        InventoryManager::inventory_items(pool, slot, interaction.user().id).await?;
 
     let active_effects = {
         let mut conn = pool.acquire().await?;
-        EffectsManager::active_effects(&mut conn, slot, interaction.user.id).await?
+        EffectsManager::active_effects(&mut conn, slot, interaction.user().id)
+            .await?
     };
 
     let emojis = {
@@ -447,12 +448,12 @@ async fn show(
             "Weapons",
             format!(
                 "{} is fighting with just their fists 👊",
-                interaction.user.mention()
+                interaction.user().mention()
             ),
             false,
         );
 
-    if let Some(avatar) = interaction.user.avatar_url() {
+    if let Some(avatar) = interaction.user().avatar_url() {
         embed = embed.thumbnail(avatar, None);
     }
 
@@ -503,7 +504,7 @@ async fn use_item(
     let quantity = match InventoryManager::edit_item_quantity(
         &mut tx,
         slot,
-        interaction.user.id,
+        interaction.user().id,
         item_id,
         amount,
     )
@@ -515,7 +516,8 @@ async fn use_item(
     };
 
     for _ in 0..amount {
-        EffectsManager::add_effect(&mut tx, slot, interaction.user.id, item).await?;
+        EffectsManager::add_effect(&mut tx, slot, interaction.user().id, item)
+            .await?;
     }
 
     tx.commit().await?;

@@ -48,7 +48,7 @@ impl Rank {
 
         let user = match options.remove("user") {
             Some(ResolvedValue::User(user, _)) => user,
-            _ => &interaction.user,
+            _ => interaction.user(),
         };
 
         let global =

@@ -175,8 +175,7 @@ impl Loadout {
             return Err(DestinyError::NotHomeGuild);
         }
 
-        let permissions =
-            interaction.member.as_ref().and_then(|member| member.permissions);
+        let permissions = interaction.member().and_then(|member| member.permissions);
         if !is_privileged(permissions) {
             return Err(DestinyError::NotPrivileged);
         }

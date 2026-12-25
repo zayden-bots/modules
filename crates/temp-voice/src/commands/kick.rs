@@ -24,7 +24,7 @@ pub(super) async fn kick(
     };
 
     let msg =
-        actions::kick(http, guild_id, row, interaction.user.id, user.id).await?;
+        actions::kick(http, guild_id, row, interaction.user().id, user.id).await?;
 
     interaction
         .edit_response(http, EditInteractionResponse::new().content(msg))

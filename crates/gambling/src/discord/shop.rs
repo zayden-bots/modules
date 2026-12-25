@@ -46,7 +46,7 @@ impl ModuleCommand for Shop {
             &cx.app.db,
             cx.me.slot,
             interaction.guild_id,
-            interaction.user.id,
+            interaction.user().id,
             run,
         )
         .await

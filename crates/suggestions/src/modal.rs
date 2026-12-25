@@ -117,7 +117,7 @@ impl Suggestions {
         if accepted && let Some(guild) = modal.guild_id {
             reward_author(cx, me, Accepted {
                 guild,
-                reviewer: modal.user.id,
+                reviewer: modal.user().id,
                 thread: thread_id,
                 starter: (channel_id, message_id),
             })

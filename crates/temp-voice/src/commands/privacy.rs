@@ -34,7 +34,7 @@ pub(super) async fn privacy(
         presence,
         channel_id,
         &row,
-        interaction.user.id,
+        interaction.user().id,
         privacy,
     )
     .await?;

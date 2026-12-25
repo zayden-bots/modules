@@ -71,7 +71,7 @@ pub async fn run<S: BuildHasher>(
         &cx.app.db,
         guild_id,
         target,
-        cx.interaction.user.id,
+        cx.interaction.user().id,
         &item,
         &root,
         guests && settings.guests_enabled,
@@ -141,9 +141,10 @@ async fn parse_when(
     cx: &InvocationCtx<'_>,
     raw: &str,
 ) -> Result<Timestamp> {
-    let tz = UserTimezone::get(pool, cx.interaction.user.id, &cx.interaction.locale)
-        .await
-        .unwrap_or(TimeZone::UTC);
+    let tz =
+        UserTimezone::get(pool, cx.interaction.user().id, &cx.interaction.locale)
+            .await
+            .unwrap_or(TimeZone::UTC);
 
     if let Ok(timestamp) = raw.parse::<Timestamp>() {
         return Ok(timestamp);

@@ -37,7 +37,7 @@ pub(super) async fn run(
     else {
         return Err(DeadlockError::GuildOnly);
     };
-    let user_id = as_i64(cx.interaction.user.id.get());
+    let user_id = as_i64(cx.interaction.user().id.get());
 
     match name {
         "join" => join(cx, pool, guild_id, user_id).await,

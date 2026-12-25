@@ -37,7 +37,7 @@ pub(crate) async fn choice(
     store::answer(
         pool,
         &round,
-        as_i64(cx.interaction.user.id.get()),
+        as_i64(cx.interaction.user().id.get()),
         &Response::Choice(choice),
         Timestamp::now(),
     )
@@ -60,7 +60,7 @@ pub(crate) async fn choice(
         &cx.ctx.http,
         pool,
         &round,
-        as_i64(cx.interaction.user.id.get()),
+        as_i64(cx.interaction.user().id.get()),
         &Response::Choice(choice),
     )
     .await
@@ -80,7 +80,7 @@ pub(crate) async fn open(cx: &ComponentCtx<'_>, round_id: i64) -> Result<()> {
     if store::has_answered(
         &cx.app.db,
         round.id,
-        as_i64(cx.interaction.user.id.get()),
+        as_i64(cx.interaction.user().id.get()),
     )
     .await?
     {
@@ -110,7 +110,7 @@ pub(crate) async fn open_submit(
         .remove("answer")
         .and_then(|mut values| values.pop())
         .map_or_default(std::borrow::Cow::into_owned);
-    let user_id = as_i64(cx.interaction.user.id.get());
+    let user_id = as_i64(cx.interaction.user().id.get());
     store::answer(
         pool,
         &round,

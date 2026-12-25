@@ -54,7 +54,7 @@ impl Edit {
             .unwrap_or_default();
 
         let timezone =
-            UserTimezone::get(pool, interaction.user.id, &interaction.locale)
+            UserTimezone::get(pool, interaction.user().id, &interaction.locale)
                 .await?;
 
         let start_time = start_time(timezone, &start_time_str)?;
@@ -93,7 +93,7 @@ impl Edit {
         let embed = update_embeds::<DefaultTemplate>(
             &ctx.http,
             &post,
-            interaction.user.display_name(),
+            interaction.user().display_name(),
             thread,
         )
         .await?;

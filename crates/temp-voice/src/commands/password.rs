@@ -33,7 +33,7 @@ pub(super) async fn password(
         guild_id,
         channel_id,
         row,
-        interaction.user.id,
+        interaction.user().id,
         pass.trim().to_string(),
     )
     .await?;

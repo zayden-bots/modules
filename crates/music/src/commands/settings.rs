@@ -47,7 +47,7 @@ pub(super) async fn run(
             ctx.http,
             &ctx.app.entitlements,
             Feature::Music,
-            ctx.interaction.user.id,
+            ctx.interaction.user().id,
             Some(ctx.guild_id),
         )
         .await;

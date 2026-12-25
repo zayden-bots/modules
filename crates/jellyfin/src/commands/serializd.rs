@@ -28,7 +28,7 @@ pub async fn run<S: BuildHasher>(
 
     cx.interaction.defer_ephemeral(&cx.ctx.http).await?;
 
-    let user_id = cx.interaction.user.id;
+    let user_id = cx.interaction.user().id;
     let row = JellyfinLinkRow::require(&cx.app.db, user_id).await?;
 
     let username = serializd::verify(&runtime.jellyfin, email, password).await?;

@@ -35,9 +35,9 @@ impl Commands {
             LottoManager::total_tickets(&mut tx, slot, newest_eligible(now), bot)
                 .await?;
 
-        let row = LottoManager::row(&mut tx, slot, interaction.user.id)
+        let row = LottoManager::row(&mut tx, slot, interaction.user().id)
             .await?
-            .unwrap_or_else(|| LottoRow::new(interaction.user.id));
+            .unwrap_or_else(|| LottoRow::new(interaction.user().id));
 
         let emojis = {
             let data_lock = ctx.data::<RwLock<RuntimeState>>();

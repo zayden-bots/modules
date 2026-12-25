@@ -61,8 +61,8 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
             display_name(second, member.and_then(|m| m.nick.as_deref())),
         )
     } else {
-        let nick = cx.interaction.member.as_ref().and_then(|m| m.nick.as_deref());
-        (cx.interaction.user.id.get(), display_name(&cx.interaction.user, nick))
+        let nick = cx.interaction.member().and_then(|m| m.nick.as_deref());
+        (cx.interaction.user().id.get(), display_name(cx.interaction.user(), nick))
     };
 
     let first_id = first.id.get();

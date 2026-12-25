@@ -38,15 +38,15 @@ pub(super) async fn block(
 
     let interaction = cx.interaction;
 
-    if &interaction.user == user {
+    if interaction.user() == user {
         return Err(FamilyError::UserSelfBlock);
     }
 
     let guild_id = interaction.guild_id.ok_or(FamilyError::MissingGuildId)?;
 
-    let mut row = FamilyRow::get(&cx.app.db, guild_id, interaction.user.id)
+    let mut row = FamilyRow::get(&cx.app.db, guild_id, interaction.user().id)
         .await?
-        .unwrap_or_else(|| FamilyRow::from_user(guild_id, &interaction.user));
+        .unwrap_or_else(|| FamilyRow::from_user(guild_id, interaction.user()));
 
     row.add_blocked(user.id);
     row.save(&cx.app.db).await?;
@@ -62,13 +62,13 @@ pub(super) async fn unblock(
 
     let interaction = cx.interaction;
 
-    if &interaction.user == user {
+    if interaction.user() == user {
         return Err(FamilyError::UserSelfBlock);
     }
 
     let guild_id = interaction.guild_id.ok_or(FamilyError::MissingGuildId)?;
 
-    FamilyRow::remove_block(&cx.app.db, guild_id, interaction.user.id, user.id)
+    FamilyRow::remove_block(&cx.app.db, guild_id, interaction.user().id, user.id)
         .await?;
 
     respond(cx, "User unblocked.").await

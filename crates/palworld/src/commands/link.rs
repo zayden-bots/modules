@@ -44,7 +44,7 @@ pub(super) async fn link(
         return respond(cx, embeds::link_error_component(name, &names)).await;
     };
 
-    let discord_id = as_i64(cx.interaction.user.id.get());
+    let discord_id = as_i64(cx.interaction.user().id.get());
     let stored =
         PlayerLink::upsert(pool, discord_id, &player.uid, &player.name, host_id)
             .await?;
@@ -88,7 +88,7 @@ async fn verify_host(
 pub(super) async fn unlink(cx: &InvocationCtx<'_>, pool: &PgPool) -> Result<()> {
     cx.interaction.defer_ephemeral(&cx.ctx.http).await?;
 
-    let discord_id = as_i64(cx.interaction.user.id.get());
+    let discord_id = as_i64(cx.interaction.user().id.get());
     PlayerLink::delete(pool, discord_id).await?;
 
     respond(cx, embeds::unlink_component()).await

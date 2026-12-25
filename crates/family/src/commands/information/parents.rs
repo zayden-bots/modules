@@ -39,7 +39,7 @@ pub(in crate::commands) async fn run(
         .unwrap_or_else(|| FamilyRow::from_user(guild_id, user));
 
     if row.parent_ids.is_empty() {
-        if user == &cx.interaction.user {
+        if user == cx.interaction.user() {
             return Err(FamilyError::SelfNoParents);
         }
 

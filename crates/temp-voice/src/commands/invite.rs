@@ -26,7 +26,7 @@ pub(super) async fn invite(
     };
 
     let msg =
-        actions::invite(http, pool, channel_id, row, interaction.user.id, user.id)
+        actions::invite(http, pool, channel_id, row, interaction.user().id, user.id)
             .await?;
 
     interaction

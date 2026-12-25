@@ -80,7 +80,7 @@ pub fn is_privileged(perms: Option<Permissions>) -> bool {
 }
 
 fn require_manage_guild(cx: &InvocationCtx<'_>) -> Result<()> {
-    let perms = cx.interaction.member.as_ref().and_then(|member| member.permissions);
+    let perms = cx.interaction.member().and_then(|member| member.permissions);
 
     if is_privileged(perms) { Ok(()) } else { Err(HoneypotError::NotPrivileged) }
 }

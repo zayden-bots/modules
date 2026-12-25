@@ -196,7 +196,7 @@ impl Commands {
             return Err(GamblingError::InvalidAmount);
         };
 
-        if recipient.id == interaction.user.id {
+        if recipient.id == interaction.user().id {
             return Err(GamblingError::SelfSend);
         }
         if member.is_none() {
@@ -207,9 +207,9 @@ impl Commands {
             return Err(GamblingError::InvalidAmount);
         };
 
-        let mut row = SendManager::row(pool, caps, slot, interaction.user.id)
+        let mut row = SendManager::row(pool, caps, slot, interaction.user().id)
             .await?
-            .unwrap_or_else(|| SendRow::new(interaction.user.id));
+            .unwrap_or_else(|| SendRow::new(interaction.user().id));
 
         row.verify_work()?;
 
@@ -238,7 +238,7 @@ impl Commands {
         if !SendManager::transfer(
             pool,
             slot,
-            interaction.user.id,
+            interaction.user().id,
             recipient.id,
             amount,
         )
@@ -257,7 +257,7 @@ impl Commands {
         Dispatch::new(&ctx.http, pool, slot, &emojis, caps, interaction.guild_id)
             .fire_or_log(
                 interaction.channel_id,
-                &Event::Send(SendEvent::new(amount, interaction.user.id)),
+                &Event::Send(SendEvent::new(amount, interaction.user().id)),
             )
             .await;
 

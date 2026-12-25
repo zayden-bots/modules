@@ -103,7 +103,7 @@ pub(super) async fn vote(
     round: u64,
     option: usize,
 ) -> Result<()> {
-    let user = cx.interaction.user.id.get();
+    let user = cx.interaction.user().id.get();
     let snapshot = state
         .tallies
         .with(round, |r| r.tally.vote(user, option).map(|_| r.clone()))

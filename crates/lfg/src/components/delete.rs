@@ -12,7 +12,7 @@ impl Components {
     ) -> Result<()> {
         let owner = PostRow::fetch_owner(pool, interaction.channel_id).await?;
 
-        if interaction.user.id != owner {
+        if interaction.user().id != owner {
             return Err(LfgError::PermissionDenied(owner));
         }
 

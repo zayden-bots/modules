@@ -13,7 +13,7 @@ pub async fn run(
 ) -> Result<()> {
     cx.interaction.defer_ephemeral(&cx.ctx.http).await?;
 
-    let user_id = cx.interaction.user.id;
+    let user_id = cx.interaction.user().id;
     let pending = quick_connect::begin(runtime, &cx.app.db, user_id).await?;
 
     cx.interaction
@@ -38,7 +38,7 @@ pub async fn run(
         Arc::clone(runtime),
         cx.app.db.clone(),
         user_id,
-        cx.interaction.user.name.to_string(),
+        cx.interaction.user().name.to_string(),
     );
 
     Ok(())

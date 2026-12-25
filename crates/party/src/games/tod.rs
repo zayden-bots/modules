@@ -72,8 +72,8 @@ pub(super) async fn pick(
         TodPick::Truth => state.voice.truth,
         TodPick::Dare => state.voice.dare,
     };
-    let nick = cx.interaction.member.as_ref().and_then(|m| m.nick.as_deref());
-    let name = display_name(&cx.interaction.user, nick);
+    let nick = cx.interaction.member().and_then(|m| m.nick.as_deref());
+    let name = display_name(cx.interaction.user(), nick);
 
     let mut buttons = pick_buttons(state);
     buttons.push(button(PartyId::TodSkip(pick), "Skip", ButtonStyle::Secondary));

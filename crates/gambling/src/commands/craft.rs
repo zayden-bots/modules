@@ -184,9 +184,9 @@ impl Commands {
             data.emojis()
         };
 
-        let mut row = CraftManager::row(pool, slot, interaction.user.id)
+        let mut row = CraftManager::row(pool, slot, interaction.user().id)
             .await?
-            .unwrap_or_else(|| CraftRow::new(interaction.user.id));
+            .unwrap_or_else(|| CraftRow::new(interaction.user().id));
 
         let mut options = parse_options(options);
 
@@ -266,7 +266,7 @@ impl Commands {
         let delta = CraftDelta::between(&before, &row);
 
         let commit =
-            CraftManager::commit_craft(pool, slot, interaction.user.id, &delta)
+            CraftManager::commit_craft(pool, slot, interaction.user().id, &delta)
                 .await?
                 .ok_or(GamblingError::TransactionConflict)?;
 

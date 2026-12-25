@@ -30,8 +30,7 @@ use zayden_core::{
 use crate::{Result, Ticket, TicketError, TicketStores};
 
 fn require_manage(interaction: &CommandInteraction) -> Result<()> {
-    let permissions =
-        interaction.member.as_ref().and_then(|member| member.permissions);
+    let permissions = interaction.member().and_then(|member| member.permissions);
 
     if is_staff(permissions, StaffLevel::Moderator) {
         Ok(())
