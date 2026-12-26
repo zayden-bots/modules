@@ -515,6 +515,20 @@ async fn use_item(
         r => r?,
     };
 
+    if item.effect_duration.is_none()
+        && (amount > 1
+            || EffectsManager::get_effect(
+                &mut tx,
+                slot,
+                interaction.user().id,
+                item.id,
+            )
+            .await?
+            .is_some())
+    {
+        return Err(GamblingError::OneAtATime);
+    }
+
     for _ in 0..amount {
         EffectsManager::add_effect(&mut tx, slot, interaction.user().id, item)
             .await?;

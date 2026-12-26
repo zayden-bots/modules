@@ -52,6 +52,7 @@ pub enum GamblingError {
         current: i64,
     },
     NotYourGame,
+    OneAtATime,
 
     Serenity(serenity::Error),
     Sqlx(sqlx::Error),
@@ -143,6 +144,10 @@ impl std::fmt::Display for GamblingError {
             Self::NotYourGame => {
                 write!(f, "This isn't your game.")
             },
+            Self::OneAtATime => write!(
+                f,
+                "That item works for one game, so only one can be active at a time."
+            ),
 
             Self::Serenity(e) => write!(f, "serenity: {e:?}"),
             Self::Sqlx(e) => write!(f, "sqlx: {e:?}"),
@@ -178,7 +183,8 @@ impl std::error::Error for GamblingError {
             | Self::ItemNotInInventory
             | Self::InsufficientItemQuantity(_)
             | Self::NotEnoughMiners { .. }
-            | Self::NotYourGame => None,
+            | Self::NotYourGame
+            | Self::OneAtATime => None,
         }
     }
 }
@@ -209,7 +215,8 @@ impl Respond for GamblingError {
             | Self::ItemNotInInventory
             | Self::InsufficientItemQuantity(_)
             | Self::NotEnoughMiners { .. }
-            | Self::NotYourGame => Some(Cow::Owned(self.to_string())),
+            | Self::NotYourGame
+            | Self::OneAtATime => Some(Cow::Owned(self.to_string())),
         }
     }
 }
@@ -288,7 +295,8 @@ impl From<GamblingError> for HandlerError {
             | GamblingError::ItemNotInInventory
             | GamblingError::InsufficientItemQuantity(_)
             | GamblingError::NotEnoughMiners { .. }
-            | GamblingError::NotYourGame) => Self::from_respond(e),
+            | GamblingError::NotYourGame
+            | GamblingError::OneAtATime) => Self::from_respond(e),
         }
     }
 }
