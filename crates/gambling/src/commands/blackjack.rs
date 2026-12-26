@@ -35,6 +35,7 @@ use crate::games::blackjack::{
     surrender_button,
 };
 use crate::models::gambling::GamblingManager;
+use crate::turn::refund_unless_shown;
 use crate::{
     CARD_DECK,
     EffectsManager,
@@ -166,16 +167,16 @@ impl Commands {
             CreateContainer::new(components).accent_colour(Colour::TEAL),
         );
 
-        interaction
+        let shown = interaction
             .edit_response(
                 &ctx.http,
                 EditInteractionResponse::new()
                     .flags(MessageFlags::IS_COMPONENTS_V2)
                     .components(vec![container]),
             )
-            .await?;
+            .await;
 
-        Ok(())
+        refund_unless_shown(pool, slot, interaction.user().id, bet, shown).await
     }
 
     pub fn register_blackjack<'a>() -> CreateCommandOption<'a> {

@@ -19,6 +19,7 @@ use zayden_core::{Capabilities, RuntimeState, parse_options};
 use super::Commands;
 use crate::components::HigherLowerCustomId;
 use crate::games::higherlower::create_embed;
+use crate::turn::refund_unless_shown;
 use crate::{
     CARD_DECK,
     Coins,
@@ -104,7 +105,7 @@ impl Commands {
             .emoji('👇')
             .label("Lower");
 
-        interaction
+        let shown = interaction
             .create_response(
                 &ctx.http,
                 CreateInteractionResponse::Message(
@@ -114,9 +115,9 @@ impl Commands {
                         .button(lower_btn),
                 ),
             )
-            .await?;
+            .await;
 
-        Ok(())
+        refund_unless_shown(pool, slot, interaction.user().id, bet, shown).await
     }
 
     pub fn register_higher_lower<'a>() -> CreateCommandOption<'a> {

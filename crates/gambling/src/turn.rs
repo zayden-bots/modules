@@ -14,7 +14,7 @@ use zayden_app::applications::Slot;
 use zayden_app::receipts;
 use zayden_core::{as_i64, message_metadata};
 
-use crate::{GamblingError, Result};
+use crate::{GamblingError, GamblingManager, Result};
 
 const CONSUMER: &str = "gambling.turns";
 /// Discord drops an interaction that isn't answered by then.
@@ -64,6 +64,22 @@ pub(crate) async fn show_move(
     let update = CreateInteractionResponse::UpdateMessage(position);
     in_time(interaction.create_response(http, update)).await?;
     tx.commit().await?;
+    Ok(())
+}
+
+/// Gives the opening stake back when Discord didn't show the board to play on.
+pub(crate) async fn refund_unless_shown<T>(
+    pool: &PgPool,
+    slot: Slot,
+    player: UserId,
+    stake: i64,
+    shown: serenity::Result<T>,
+) -> Result<()> {
+    if let Err(error) = shown {
+        let mut conn = pool.acquire().await?;
+        GamblingManager::add_coins(&mut conn, slot, player, stake).await?;
+        return Err(error.into());
+    }
     Ok(())
 }
 
