@@ -6,6 +6,7 @@ use serenity::all::{
     Context,
     CreateCommandOption,
     CreateEmbed,
+    CreateEmbedFooter,
     CreateMessage,
     EditInteractionResponse,
     GuildId,
@@ -33,7 +34,7 @@ use crate::{
     NO_REASON,
     NewInfraction,
     REASON_MAX_CHARS,
-    check_may_punish,
+    next_step,
     recent_points,
 };
 
@@ -100,13 +101,10 @@ impl CommandFragment for Infraction {
         let reason =
             optional_option::<&str, _>(&mut options, "reason").unwrap_or(NO_REASON);
 
-        let prior_points = recent_points(&cx.app.db, guild_id, user.id).await?;
-
-        let infraction_count =
-            prior_points.saturating_add(i64::from(points)).clamp(1, BAN_POINTS);
+        let recent = recent_points(&cx.app.db, guild_id, user.id).await?;
         let permissions =
             cx.interaction.member().and_then(|member| member.permissions);
-        check_may_punish(infraction_count, permissions)?;
+        let step = next_step(recent, points, permissions)?;
 
         let case = Case {
             ctx: cx.ctx,
@@ -118,13 +116,19 @@ impl CommandFragment for Infraction {
             reason,
         };
 
-        let embed = match infraction_count {
+        let mut embed = match step {
             ..=1 => warn(&case).await?,
             2 => mute(&case, SignedDuration::from_hours(1)).await?,
             3 => mute(&case, SignedDuration::from_hours(8)).await?,
             4 => mute(&case, SignedDuration::from_hours(28 * 24)).await?,
             _ => ban(&case).await?,
         };
+        let total = recent.total().saturating_add(i64::from(points));
+        if step < BAN_POINTS && total >= BAN_POINTS {
+            embed = embed.footer(CreateEmbedFooter::new(
+                "This adds up to a ban, which needs the Ban Members permission.",
+            ));
+        }
 
         cx.interaction
             .edit_response(&cx.ctx.http, EditInteractionResponse::new().embed(embed))

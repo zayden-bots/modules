@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE infractions SET created_at = now() - make_interval(hours => $1)\n         WHERE id = (SELECT MAX(id) FROM infractions)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "93863ede305621dbba3ef159e1272c2ca0eeb0bc6bce312ae4d436e7344aa075"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO lifted_bans (guild_id, user_id, lifted_at, points)\n        SELECT $1, $2, $3, $4::bigint\n        WHERE EXISTS (\n            SELECT FROM infractions WHERE guild_id = $1 AND user_id = $2\n        )\n        ON CONFLICT (guild_id, user_id) DO UPDATE\n        SET lifted_at = EXCLUDED.lifted_at, points = EXCLUDED.points\n        WHERE lifted_bans.lifted_at < EXCLUDED.lifted_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "44befaa9b535380f92ea4fa6d017d7c2014f523bea24d72595ee22edf0176252"
+}

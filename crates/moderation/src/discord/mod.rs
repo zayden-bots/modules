@@ -1,6 +1,14 @@
 use async_trait::async_trait;
-use serenity::all::Permissions;
-use zayden_core::{CommandMetadata, Module, OverlapError, RegistryBuilder};
+use serenity::all::{FullEvent, GuildCreateGuild, Permissions};
+use zayden_core::{
+    CommandMetadata,
+    EventCtx,
+    EventKind,
+    HandlerError,
+    Module,
+    OverlapError,
+    RegistryBuilder,
+};
 
 mod infraction;
 mod logs;
@@ -11,6 +19,8 @@ use infraction::Infraction;
 use logs::{Logs, LogsPager};
 use restrict::Restrict;
 use rules::RulesCommand;
+
+use crate::lifted::LiftedBans;
 
 fn moderator_metadata() -> CommandMetadata {
     CommandMetadata {
@@ -46,6 +56,33 @@ impl Module for ModerationModule {
             .add_fragment(Restrict)?
             .add_fragment(RulesCommand)?
             .add_component(LogsPager)?;
+        Ok(())
+    }
+
+    fn events(&self) -> &'static [EventKind] {
+        &[EventKind::AuditLogEntry, EventKind::GuildCreate]
+    }
+
+    async fn on_event(
+        &self,
+        cx: &EventCtx<'_>,
+        ev: &FullEvent,
+    ) -> Result<(), HandlerError> {
+        let lifted = LiftedBans {
+            pool: &cx.app.db,
+            settings: &cx.app.settings.moderation,
+            me: cx.me.user_id,
+        };
+        if let FullEvent::GuildAuditLogEntryCreate { entry, guild_id, .. } = ev {
+            lifted.read(*guild_id, entry).await?;
+        }
+        if let FullEvent::GuildCreate {
+            guild: GuildCreateGuild::Available(guild),
+            ..
+        } = ev
+        {
+            lifted.catch_up(&cx.ctx.http, guild.id).await?;
+        }
         Ok(())
     }
 }

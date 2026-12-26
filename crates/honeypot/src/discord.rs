@@ -20,7 +20,6 @@ use zayden_core::{
     as_i64,
 };
 
-use crate::policy::HONEYPOT_POINTS;
 use crate::{BAN_REASON, Honeypot, HoneypotHit, HoneypotOutcome, message_create};
 
 const HONEYPOT_MODERATOR: &str = "Zayden (Honeypot)";
@@ -122,7 +121,7 @@ async fn record_hit(
         kind,
         moderator_id,
         moderator_username: HONEYPOT_MODERATOR,
-        points: HONEYPOT_POINTS,
+        points: hit.points,
         reason: BAN_REASON,
     }
     .record(&app.db)

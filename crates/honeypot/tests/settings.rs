@@ -28,6 +28,7 @@ const fn armed_row() -> HoneypotSettingsRow {
         exempt_admins: true,
         exempt_role_id: Some(as_i64(ROLE)),
         purge_seconds: HoneypotSettingsRow::DEFAULT_PURGE_SECONDS,
+        points: 4,
     }
 }
 
@@ -35,6 +36,7 @@ const fn armed_row() -> HoneypotSettingsRow {
 /// Empty parses to the default, so the snowflake tests below stay about
 /// snowflakes.
 const UNSET_PURGE: &str = "";
+const UNSET_POINTS: &str = "";
 
 // --- the form-field parsing rule ------------------------------------------
 //
@@ -46,7 +48,9 @@ const UNSET_PURGE: &str = "";
 
 #[test]
 fn a_blank_field_clears_the_setting() {
-    let config = HoneypotConfig::from_form("", false, "  ", UNSET_PURGE).unwrap();
+    let config =
+        HoneypotConfig::from_form("", false, "  ", UNSET_PURGE, UNSET_POINTS)
+            .unwrap();
 
     assert_eq!(config.channel_id, None);
     assert_eq!(config.exempt_role_id, None);
@@ -60,6 +64,7 @@ fn a_populated_field_parses_to_a_snowflake() {
         true,
         &ROLE.to_string(),
         UNSET_PURGE,
+        UNSET_POINTS,
     )
     .unwrap();
 
@@ -73,8 +78,14 @@ fn a_populated_field_parses_to_a_snowflake() {
 // difference between "trap disarmed, success reported" and an error.
 #[test]
 fn a_garbled_channel_is_an_error_not_a_silent_disarm() {
-    let err = HoneypotConfig::from_form("not-a-snowflake", false, "", UNSET_PURGE)
-        .expect_err("a malformed channel id must not parse");
+    let err = HoneypotConfig::from_form(
+        "not-a-snowflake",
+        false,
+        "",
+        UNSET_PURGE,
+        UNSET_POINTS,
+    )
+    .expect_err("a malformed channel id must not parse");
 
     assert!(
         matches!(err, HoneypotError::InvalidSnowflake { field, .. } if field == "channel"),
@@ -84,9 +95,14 @@ fn a_garbled_channel_is_an_error_not_a_silent_disarm() {
 
 #[test]
 fn a_garbled_exempt_role_is_an_error_not_a_silent_clear() {
-    let err =
-        HoneypotConfig::from_form(&CHANNEL.to_string(), false, "12x34", UNSET_PURGE)
-            .expect_err("a malformed role id must not parse");
+    let err = HoneypotConfig::from_form(
+        &CHANNEL.to_string(),
+        false,
+        "12x34",
+        UNSET_PURGE,
+        UNSET_POINTS,
+    )
+    .expect_err("a malformed role id must not parse");
 
     assert!(
         matches!(err, HoneypotError::InvalidSnowflake { field, .. } if field == "exempt role"),
@@ -99,7 +115,7 @@ fn a_garbled_exempt_role_is_an_error_not_a_silent_clear() {
 // column; parsing as `u64` is what rejects it.
 #[test]
 fn a_negative_id_is_rejected() {
-    let err = HoneypotConfig::from_form("-1", false, "", UNSET_PURGE)
+    let err = HoneypotConfig::from_form("-1", false, "", UNSET_PURGE, UNSET_POINTS)
         .expect_err("a negative channel id must not parse");
 
     assert!(matches!(err, HoneypotError::InvalidSnowflake { .. }), "got {err:?}");
@@ -107,7 +123,9 @@ fn a_negative_id_is_rejected() {
 
 #[test]
 fn an_invalid_field_is_reported_with_its_value() {
-    let err = HoneypotConfig::from_form("oops", false, "", UNSET_PURGE).unwrap_err();
+    let err =
+        HoneypotConfig::from_form("oops", false, "", UNSET_PURGE, UNSET_POINTS)
+            .unwrap_err();
 
     // The admin needs to see what was rejected, and the message is user-facing.
     assert!(err.to_string().contains("oops"), "got {err}");
@@ -130,6 +148,7 @@ fn a_row_round_trips_through_the_config() {
     assert_eq!(row.exempt_role_id, Some(as_i64(ROLE)));
     assert!(row.exempt_admins);
     assert_eq!(row.purge_seconds, HoneypotSettingsRow::DEFAULT_PURGE_SECONDS);
+    assert_eq!(row.points, 4);
 }
 
 #[test]
@@ -269,8 +288,14 @@ fn garbage_falls_back_to_the_default_rather_than_disabling_the_purge() {
 
 #[test]
 fn the_purge_window_round_trips_through_the_form_and_the_row() {
-    let config =
-        HoneypotConfig::from_form(&CHANNEL.to_string(), false, "", "3600").unwrap();
+    let config = HoneypotConfig::from_form(
+        &CHANNEL.to_string(),
+        false,
+        "",
+        "3600",
+        UNSET_POINTS,
+    )
+    .unwrap();
 
     assert_eq!(config.purge_seconds, 3600);
     assert_eq!(config.purge_seconds_u32(), 3600);
@@ -291,4 +316,44 @@ fn a_default_config_purges_the_default_window_not_nothing() {
         HoneypotConfig::default().purge_seconds,
         HoneypotSettingsRow::DEFAULT_PURGE_SECONDS,
     );
+}
+
+#[test]
+fn points_are_parsed_and_kept_in_range() {
+    assert_eq!(HoneypotSettingsRow::parse_points(" 3 "), 3);
+    assert_eq!(HoneypotSettingsRow::parse_points("0"), 0);
+    assert_eq!(HoneypotSettingsRow::parse_points("-1"), 0);
+    assert_eq!(
+        HoneypotSettingsRow::parse_points("99"),
+        HoneypotSettingsRow::MAX_POINTS
+    );
+    for unset in [UNSET_POINTS, "oops"] {
+        assert_eq!(
+            HoneypotSettingsRow::parse_points(unset),
+            HoneypotSettingsRow::DEFAULT_POINTS
+        );
+    }
+}
+
+#[test]
+fn a_new_server_starts_with_the_default_points() {
+    let row = HoneypotSettingsRow::empty(as_i64(GUILD));
+
+    assert_eq!(row.points, HoneypotSettingsRow::DEFAULT_POINTS);
+    assert_eq!(
+        HoneypotConfig::default().points,
+        HoneypotSettingsRow::DEFAULT_POINTS
+    );
+}
+
+#[test]
+fn the_points_round_trip_through_the_form_and_the_row() {
+    let config = HoneypotConfig::from_form("", false, "", UNSET_PURGE, "0").unwrap();
+    assert_eq!(config.points, 0);
+
+    let mut row = HoneypotSettingsRow::empty(as_i64(GUILD));
+    config.apply(&mut row);
+
+    assert_eq!(row.points, 0);
+    assert_eq!(HoneypotConfig::from(&row).points, 0);
 }

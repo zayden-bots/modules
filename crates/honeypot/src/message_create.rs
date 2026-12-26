@@ -1,7 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use moderation::recent_points;
+pub use moderation::lifted::HONEYPOT_REASON as BAN_REASON;
+use moderation::{RecentPoints, recent_points};
 use serenity::all::{ChannelId, Context, GuildId, Message, RoleId, UserId};
 use sqlx::PgPool;
 use tracing::{debug, error, info};
@@ -13,7 +14,6 @@ use crate::error::Result;
 use crate::guard::GUARD;
 use crate::policy::{self, ExemptionPolicy, GuildFacts};
 
-pub const BAN_REASON: &str = "Honeypot: posted in the honeypot channel";
 const UNBAN_RETRY: RetryBudget = RetryBudget::new(3, Duration::from_millis(250));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,6 +62,7 @@ pub struct HoneypotHit {
     pub username: String,
     pub guild_id: GuildId,
     pub outcome: HoneypotOutcome,
+    pub points: i32,
 }
 
 pub async fn message_create(
@@ -121,13 +122,17 @@ pub async fn message_create(
         username: msg.author.name.to_string(),
         guild_id,
         outcome,
+        points: settings.points,
     };
 
-    let recent = recent_points(pool, guild_id, author_id).await.unwrap_or_else(|e| {
-        error!(%guild_id, %author_id, error = %e, "honeypot can't read earlier points");
-        0
-    });
-    if policy::stays_banned(recent) {
+    let recent = recent_points(pool, guild_id, author_id).await.map_or_else(
+        |e| {
+            error!(%guild_id, %author_id, error = %e, "honeypot can't read earlier points");
+            0
+        },
+        RecentPoints::total,
+    );
+    if policy::stays_banned(recent, settings.points) {
         info!(
             %guild_id,
             %author_id,

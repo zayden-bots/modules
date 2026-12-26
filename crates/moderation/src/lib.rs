@@ -1,6 +1,7 @@
 mod discord;
 pub mod error;
 mod infraction;
+pub mod lifted;
 pub mod logs;
 pub mod restrictions;
 
@@ -13,6 +14,7 @@ pub use infraction::{
     NO_REASON,
     NewInfraction,
     REASON_MAX_CHARS,
-    check_may_punish,
+    RecentPoints,
+    next_step,
     recent_points,
 };

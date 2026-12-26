@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM lifted_bans",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "0dc2c3d48ad68412408dad7131f610b3481869940720adf6aed6a55dfbe70c4e"
+}

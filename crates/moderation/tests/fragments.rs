@@ -3,7 +3,7 @@ use moderation::{ModerationModule, REASON_MAX_CHARS};
 use serde_json::Value;
 use serenity::all::Permissions;
 use zayden_core::fragment::{assemble, check_limits, fragment_path};
-use zayden_core::{Module, OverlapError, RegistryBuilder, RegistryParts};
+use zayden_core::{EventKind, Module, OverlapError, RegistryBuilder, RegistryParts};
 
 const PATHS: [&str; 4] = [
     "moderator infraction",
@@ -95,4 +95,12 @@ fn assembled_command_fits_discords_limits() {
 
     assert_eq!(commands.len(), 1);
     assert_eq!(check_limits(&commands), Ok(()));
+}
+
+#[test]
+fn listens_for_lifted_bans() {
+    assert_eq!(ModerationModule::new().events(), [
+        EventKind::AuditLogEntry,
+        EventKind::GuildCreate
+    ]);
 }

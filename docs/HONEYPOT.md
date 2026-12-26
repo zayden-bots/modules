@@ -144,7 +144,7 @@ Note: `bulk_ban` has no unban counterpart, so N unbans remain — which is an ar
 changing the action model entirely (Decision 1).
 
 #### B5 — Soft-ban is not a lockout; repeats are invisible ✅
-**Done:** a hit gives 2 points, and at 5 points within six months in the same server the
+**Done:** a hit gives 2 points by default (0 to 5, set per server), and at 5 points within six months in the same server the
 ban stays. What follows describes the state before that.
 
 **Counter: persistent repeat detection + non-zero escalation.**

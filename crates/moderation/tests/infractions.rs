@@ -1,13 +1,11 @@
 use moderation::{
-    BAN_POINTS,
     InfractionKind,
     InfractionRow,
     NewInfraction,
     REASON_MAX_CHARS,
-    check_may_punish,
     recent_points,
 };
-use serenity::all::{GuildId, Permissions, UserId};
+use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
 use zayden_core::paginate::{PAGE_SIZE, Window};
 
@@ -62,8 +60,8 @@ async fn infractions_stay_in_the_server_that_gave_them(pool: PgPool) {
             assert_eq!(found, (vec![reason.to_owned()], false));
         }
     }
-    assert_eq!(recent_points(&pool, HOME, TARGET).await.unwrap(), 1);
-    assert_eq!(recent_points(&pool, AWAY, TARGET).await.unwrap(), 4);
+    assert_eq!(recent_points(&pool, HOME, TARGET).await.unwrap().total(), 1);
+    assert_eq!(recent_points(&pool, AWAY, TARGET).await.unwrap().total(), 4);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
@@ -79,7 +77,7 @@ async fn recent_leaves_out_infractions_older_than_six_months(pool: PgPool) {
     let all = page(&pool, HOME, false, 1).await.unwrap().0;
     assert_eq!(recent, ["new"]);
     assert_eq!(all, ["new", "old"]);
-    assert_eq!(recent_points(&pool, HOME, TARGET).await.unwrap(), 2);
+    assert_eq!(recent_points(&pool, HOME, TARGET).await.unwrap().total(), 2);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
@@ -102,12 +100,12 @@ async fn pages_run_newest_first_without_gaps_or_repeats(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn points_add_up_past_the_width_of_one_record(pool: PgPool) {
-    assert_eq!(recent_points(&pool, HOME, TARGET).await.unwrap(), 0);
+    assert_eq!(recent_points(&pool, HOME, TARGET).await.unwrap().total(), 0);
 
     record(&pool, HOME, i32::MAX, "one").await.unwrap();
     record(&pool, HOME, i32::MAX, "two").await.unwrap();
 
-    let points = recent_points(&pool, HOME, TARGET).await.unwrap();
+    let points = recent_points(&pool, HOME, TARGET).await.unwrap().total();
     assert_eq!(points, i64::from(i32::MAX) * 2);
 }
 
@@ -120,15 +118,4 @@ async fn the_longest_reason_is_recorded(pool: PgPool) {
 
     let too_long = format!("{longest}é");
     assert!(record(&pool, HOME, 1, &too_long).await.is_err());
-}
-
-#[test]
-fn only_a_ban_needs_the_ban_permission() {
-    let moderator = Some(Permissions::MODERATE_MEMBERS);
-    assert!(check_may_punish(BAN_POINTS - 1, moderator).is_ok());
-    assert!(check_may_punish(BAN_POINTS, moderator).is_err());
-    assert!(check_may_punish(BAN_POINTS, None).is_err());
-    for held in [Permissions::BAN_MEMBERS, Permissions::ADMINISTRATOR] {
-        assert!(check_may_punish(BAN_POINTS, Some(held)).is_ok());
-    }
 }

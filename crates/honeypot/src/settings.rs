@@ -12,6 +12,7 @@ pub struct HoneypotConfig {
     pub exempt_admins: bool,
     pub exempt_role_id: Option<RoleId>,
     pub purge_seconds: i32,
+    pub points: i32,
 }
 
 impl Default for HoneypotConfig {
@@ -21,6 +22,7 @@ impl Default for HoneypotConfig {
             exempt_admins: false,
             exempt_role_id: None,
             purge_seconds: HoneypotSettingsRow::DEFAULT_PURGE_SECONDS,
+            points: HoneypotSettingsRow::DEFAULT_POINTS,
         }
     }
 }
@@ -32,6 +34,7 @@ impl From<&HoneypotSettingsRow> for HoneypotConfig {
             exempt_admins: row.exempt_admins,
             exempt_role_id: row.exempt_role_id.map(|id| RoleId::new(as_u64(id))),
             purge_seconds: row.purge_seconds,
+            points: row.points,
         }
     }
 }
@@ -47,6 +50,7 @@ impl HoneypotConfig {
         exempt_admins: bool,
         exempt_role_id: &str,
         purge_seconds: &str,
+        points: &str,
     ) -> Result<Self> {
         Ok(Self {
             channel_id: parse_optional_id("channel", channel_id)?
@@ -55,6 +59,7 @@ impl HoneypotConfig {
             exempt_role_id: parse_optional_id("exempt role", exempt_role_id)?
                 .map(RoleId::new),
             purge_seconds: HoneypotSettingsRow::parse_purge_seconds(purge_seconds),
+            points: HoneypotSettingsRow::parse_points(points),
         })
     }
 
@@ -77,6 +82,7 @@ impl HoneypotConfig {
             None => None,
         };
         row.purge_seconds = self.purge_seconds;
+        row.points = self.points;
     }
 
     pub const fn arm_row(row: &mut HoneypotSettingsRow, channel_id: ChannelId) {

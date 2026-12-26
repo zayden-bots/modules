@@ -3827,11 +3827,13 @@ dependencies = [
  "async-trait",
  "contracts",
  "jiff 1.1.1",
+ "jiff-sqlx",
  "schema",
  "serde_json",
  "serenity",
  "sqlx",
  "thiserror 2.0.24",
+ "tokio",
  "zayden-app",
  "zayden-core",
 ]

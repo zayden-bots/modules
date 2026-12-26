@@ -20,7 +20,7 @@ use zayden_core::{
 };
 
 use crate::error::{HoneypotError, Result};
-use crate::policy::HONEYPOT_POINTS;
+use crate::policy::stays_banned;
 use crate::settings::HoneypotSettings;
 
 pub struct Honeypot;
@@ -87,6 +87,35 @@ fn require_manage_guild(cx: &InvocationCtx<'_>) -> Result<()> {
     if is_privileged(perms) { Ok(()) } else { Err(HoneypotError::NotPrivileged) }
 }
 
+/// What a post in the decoy channel leads to with this many points per hit.
+#[must_use]
+pub fn consequence(points: i32) -> String {
+    if stays_banned(0, points) {
+        return "Anyone who posts there is banned, which purges their recent \
+                messages server-wide, and the ban stays."
+            .to_string();
+    }
+
+    let points = if points == 0 {
+        format!(
+            "A hit gives no infraction points, but the ban stays for anyone who \
+             already has {BAN_POINTS} from the last six months."
+        )
+    } else {
+        format!(
+            "Each hit also gives {points} infraction point{}, and at \
+             {BAN_POINTS} points within six months the ban stays.",
+            if points == 1 { "" } else { "s" }
+        )
+    };
+
+    format!(
+        "Anyone who posts there is banned, which purges their recent messages \
+         server-wide, and then immediately unbanned, so a recovered account can \
+         rejoin. {points}"
+    )
+}
+
 async fn set(
     cx: &InvocationCtx<'_>,
     guild_id: GuildId,
@@ -98,19 +127,18 @@ async fn set(
 
     cx.interaction.defer_ephemeral(&cx.ctx.http).await?;
 
-    HoneypotSettings::arm(&cx.app.settings.honeypot, guild_id, channel_id).await?;
+    let config =
+        HoneypotSettings::arm(&cx.app.settings.honeypot, guild_id, channel_id)
+            .await?;
 
     cx.interaction
         .edit_response(
             &cx.ctx.http,
             EditInteractionResponse::new().content(format!(
-                "Honeypot armed on <#{channel_id}>. Anyone who posts there is \
-                 banned (which purges their recent messages server-wide) and \
-                 then immediately unbanned, so a recovered account can rejoin. \
-                 Each time also gives {HONEYPOT_POINTS} infraction points, and at \
-                 {BAN_POINTS} points within six months the ban stays.\n\n\
+                "Honeypot armed on <#{channel_id}>. {}\n\n\
                  Leave the channel postable by @everyone — the trap only catches \
-                 spam bots that can actually reach it."
+                 spam bots that can actually reach it.",
+                consequence(config.points),
             )),
         )
         .await?;
@@ -150,8 +178,9 @@ async fn status(cx: &InvocationCtx<'_>, guild_id: GuildId) -> Result<()> {
             }
 
             format!(
-                "Honeypot is armed on <#{channel_id}>.\n**Exempt:** {}\n\n\
-                 Change the exemptions from the dashboard.",
+                "Honeypot is armed on <#{channel_id}>. {}\n**Exempt:** {}\n\n\
+                 Change the points and exemptions from the dashboard.",
+                consequence(config.points),
                 exemptions.join(", "),
             )
         },

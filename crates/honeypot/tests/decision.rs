@@ -18,9 +18,12 @@
 use std::collections::HashMap;
 
 use honeypot::HoneypotOutcome;
+use honeypot::commands::consequence;
 use honeypot::message_create::{Action, decide, is_decoy_hit, outcome_of};
-use honeypot::policy::{ExemptionPolicy, GuildFacts, HONEYPOT_POINTS, stays_banned};
+use honeypot::policy::{ExemptionPolicy, GuildFacts, stays_banned};
+use moderation::BAN_POINTS;
 use serenity::all::{ChannelId, Permissions, RoleId, UserId};
+use zayden_app::config::HoneypotSettingsRow;
 use zayden_core::as_i64;
 
 const GUILD: u64 = 100;
@@ -119,10 +122,41 @@ fn a_failed_unban_is_recorded_as_a_standing_ban() {
 }
 
 #[test]
-fn the_third_hit_is_a_standing_ban() {
-    let points = i64::from(HONEYPOT_POINTS);
+fn the_third_hit_is_a_standing_ban_by_default() {
+    let points = HoneypotSettingsRow::DEFAULT_POINTS;
 
-    assert!(!stays_banned(0));
-    assert!(!stays_banned(points));
-    assert!(stays_banned(2 * points));
+    assert!(!stays_banned(0, points));
+    assert!(!stays_banned(i64::from(points), points));
+    assert!(stays_banned(2 * i64::from(points), points));
+}
+
+#[test]
+fn the_highest_setting_bans_for_good_on_the_first_hit() {
+    assert_eq!(i64::from(HoneypotSettingsRow::MAX_POINTS), BAN_POINTS);
+    assert!(stays_banned(0, HoneypotSettingsRow::MAX_POINTS));
+    assert!(!stays_banned(0, HoneypotSettingsRow::MAX_POINTS - 1));
+}
+
+#[test]
+fn a_hit_without_points_only_bans_on_earlier_infractions() {
+    assert!(!stays_banned(BAN_POINTS - 1, 0));
+    assert!(stays_banned(BAN_POINTS, 0));
+}
+
+#[test]
+fn the_reply_describes_what_the_setting_does() {
+    let none = consequence(0);
+    assert!(none.contains("immediately unbanned"), "{none}");
+    assert!(none.contains("gives no infraction points"), "{none}");
+
+    let one = consequence(1);
+    assert!(one.contains("gives 1 infraction point,"), "{one}");
+
+    let default = consequence(HoneypotSettingsRow::DEFAULT_POINTS);
+    assert!(default.contains("immediately unbanned"), "{default}");
+    assert!(default.contains("gives 2 infraction points,"), "{default}");
+
+    let highest = consequence(HoneypotSettingsRow::MAX_POINTS);
+    assert!(highest.contains("the ban stays"), "{highest}");
+    assert!(!highest.contains("unbanned"), "{highest}");
 }

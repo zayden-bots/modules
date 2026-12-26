@@ -1,5 +1,7 @@
 use std::fmt::Display;
 
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use serenity::all::{GuildId, Permissions, UserId};
 use sqlx::PgPool;
 use zayden_app::parents::{ensure_guild, ensure_user};
@@ -38,18 +40,38 @@ impl Display for InfractionKind {
     }
 }
 
-/// Whether this many recent points may be given; the most severe step is a ban.
-pub fn check_may_punish(
-    points: i64,
+/// Points from the last six months.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecentPoints {
+    /// What is left from before a lifted ban.
+    pub kept: i64,
+    pub given: i64,
+}
+
+impl RecentPoints {
+    #[must_use]
+    pub const fn total(self) -> i64 {
+        self.kept.saturating_add(self.given)
+    }
+}
+
+/// The penalty that `points` more lead to, from 1 to `BAN_POINTS`, which is a ban.
+/// A ban needs Ban Members. Without it, one that only comes from kept points is the
+/// longest mute instead.
+pub fn next_step(
+    recent: RecentPoints,
+    points: i32,
     permissions: Option<Permissions>,
-) -> Result<(), ModerationError> {
-    let needed = if points < BAN_POINTS {
-        Permissions::empty()
-    } else {
-        Permissions::BAN_MEMBERS
-    };
-    if missing_permissions(needed, None, permissions).is_empty() {
-        Ok(())
+) -> Result<i64, ModerationError> {
+    let given = recent.given.saturating_add(i64::from(points));
+    let step = recent.kept.saturating_add(given).clamp(1, BAN_POINTS);
+    let may_ban =
+        missing_permissions(Permissions::BAN_MEMBERS, None, permissions).is_empty();
+
+    if step < BAN_POINTS || may_ban {
+        Ok(step)
+    } else if given < BAN_POINTS {
+        Ok(BAN_POINTS - 1)
     } else {
         Err(ModerationError::CannotBan)
     }
@@ -156,14 +178,52 @@ pub async fn recent_points(
     pool: &PgPool,
     guild_id: GuildId,
     user_id: UserId,
-) -> sqlx::Result<i64> {
-    sqlx::query_scalar!(
-        r#"SELECT COALESCE(SUM(points), 0) AS "points!"
-        FROM infractions
-        WHERE user_id = $1 AND guild_id = $2
-            AND created_at > now() - INTERVAL '6 months'"#,
+) -> sqlx::Result<RecentPoints> {
+    points_at(pool, guild_id, user_id, None).await
+}
+
+/// `at` is now when it is `None`. Points kept from before a lifted ban drop by 1 a
+/// day until the next infraction.
+#[expect(
+    trivial_casts,
+    reason = "not a cast: `as T` is sqlx's bind-param type-override syntax, required because TIMESTAMPTZ has no built-in jiff mapping"
+)]
+pub(crate) async fn points_at(
+    pool: &PgPool,
+    guild_id: GuildId,
+    user_id: UserId,
+    at: Option<Timestamp>,
+) -> sqlx::Result<RecentPoints> {
+    sqlx::query_as!(
+        RecentPoints,
+        r#"WITH span AS (
+            SELECT until, until - INTERVAL '6 months' AS since
+            FROM (SELECT COALESCE($3, now()) AS until) AS moment
+        ), lift AS (
+            SELECT lifted_at, points
+            FROM lifted_bans, span
+            WHERE user_id = $1 AND guild_id = $2
+                AND lifted_at > since AND lifted_at <= until
+        ), later AS (
+            SELECT points, created_at
+            FROM infractions, span
+            WHERE user_id = $1 AND guild_id = $2
+                AND created_at > since AND created_at <= until
+                AND created_at > ALL (SELECT lifted_at FROM lift)
+        )
+        SELECT
+            COALESCE((SELECT SUM(points) FROM later), 0) AS "given!",
+            COALESCE((
+                SELECT GREATEST(0, points - FLOOR(EXTRACT(
+                    epoch FROM COALESCE(
+                        (SELECT MIN(created_at) FROM later), until
+                    ) - lifted_at
+                ) / 86400))::bigint
+                FROM lift, span
+            ), 0) AS "kept!""#,
         as_i64(user_id.get()),
         as_i64(guild_id.get()),
+        at.map(ToSqlx::to_sqlx) as Option<jiff_sqlx::Timestamp>,
     )
     .fetch_one(pool)
     .await
