@@ -93,6 +93,7 @@ pub struct GameDetails {
     bet: i64,
     hands: Vec<Vec<EmojiId>>,
     active: usize,
+    doubled: Vec<usize>,
     dealer_card: EmojiId,
     card_shoe: Vec<EmojiId>,
 }
@@ -104,6 +105,7 @@ impl GameDetails {
             bet,
             hands: vec![player_hand],
             active: 0,
+            doubled: Vec::new(),
             dealer_card,
             card_shoe: Vec::new(),
         }
@@ -114,13 +116,32 @@ impl GameDetails {
         self.bet
     }
 
-    #[must_use]
-    pub fn total_bet(&self) -> i64 {
-        self.bet.saturating_mul(i64::try_from(self.hands.len()).unwrap_or(1))
+    fn stake(&self, index: usize) -> i64 {
+        if self.doubled.contains(&index) {
+            self.bet.saturating_mul(2)
+        } else {
+            self.bet
+        }
     }
 
-    pub const fn double_bet(&mut self) {
-        self.bet *= 2;
+    #[must_use]
+    pub fn total_bet(&self) -> i64 {
+        (0..self.hands.len())
+            .fold(0, |total: i64, index| total.saturating_add(self.stake(index)))
+    }
+
+    /// What the hands pay out, each for its own stake.
+    #[must_use]
+    pub fn payout(&self, outcomes: &[HandOutcome]) -> i64 {
+        outcomes.iter().enumerate().fold(0, |total: i64, (index, outcome)| {
+            total.saturating_add(outcome.payout(self.stake(index)))
+        })
+    }
+
+    /// Doubles the stake of the active hand, which gets one more card.
+    pub fn double_down(&mut self) -> Result<()> {
+        self.doubled.push(self.active);
+        self.add_card()
     }
 
     #[must_use]
@@ -282,6 +303,7 @@ impl GameDetails {
         let mut bet = None;
         let mut hands = Vec::new();
         let mut active = 0;
+        let mut doubled = Vec::new();
         let mut dealer_card = None;
 
         for component in components {
@@ -310,8 +332,10 @@ impl GameDetails {
 
             match id {
                 BlackjackCustomId::Hand { index, state } => {
-                    if state == HandState::Active {
-                        active = usize::from(index);
+                    match state {
+                        HandState::Active => active = usize::from(index),
+                        HandState::Doubled => doubled.push(usize::from(index)),
+                        HandState::Waiting | HandState::Done => {},
                     }
 
                     hands.push((index, hand));
@@ -347,6 +371,7 @@ impl GameDetails {
         }
 
         game.active = active.min(game.hands.len() - 1);
+        game.doubled = doubled;
         game.card_shoe = game.card_shoe_init(emojis)?;
 
         Ok(game)
@@ -498,10 +523,19 @@ pub fn in_play_board<'a>(
             Ordering::Greater => {
                 (HandState::Waiting, "Waiting", ButtonStyle::Secondary)
             },
-            Ordering::Less if value > 21 => {
-                (HandState::Done, "Bust", ButtonStyle::Danger)
+            Ordering::Less => {
+                let doubled = game.doubled.contains(&index);
+                let state =
+                    if doubled { HandState::Doubled } else { HandState::Done };
+
+                if value > 21 {
+                    (state, "Bust", ButtonStyle::Danger)
+                } else if doubled {
+                    (state, "Doubled", ButtonStyle::Secondary)
+                } else {
+                    (state, "Stand", ButtonStyle::Secondary)
+                }
             },
-            Ordering::Less => (HandState::Done, "Stand", ButtonStyle::Secondary),
         };
 
         components.push(hand_section(

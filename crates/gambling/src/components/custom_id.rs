@@ -8,6 +8,7 @@ pub enum HandState {
     Active,
     Waiting,
     Done,
+    Doubled,
 }
 
 impl HandState {
@@ -17,6 +18,7 @@ impl HandState {
             Self::Active => "active",
             Self::Waiting => "waiting",
             Self::Done => "done",
+            Self::Doubled => "doubled",
         }
     }
 }
@@ -29,6 +31,7 @@ impl FromStr for HandState {
             "active" => Ok(Self::Active),
             "waiting" => Ok(Self::Waiting),
             "done" => Ok(Self::Done),
+            "doubled" => Ok(Self::Doubled),
             state => Err(GamblingError::internal(format!(
                 "unrecognized blackjack hand state: {state}"
             ))),

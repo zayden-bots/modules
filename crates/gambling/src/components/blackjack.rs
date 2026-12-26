@@ -143,8 +143,11 @@ impl Blackjack {
 
         stake_again(&mut tx, slot, interaction.user().id, game.bet()).await?;
 
-        game.double_bet();
-        game.add_card()?;
+        game.double_down()?;
+
+        if game.advance_hand() {
+            return continue_round(ctx, interaction, &emojis, tx, &game).await;
+        }
 
         let dispatch = Dispatch::new(
             &ctx.http,
@@ -401,7 +404,6 @@ async fn game_end(
 
     let dealer_value = sum_cards(emojis, &dealer_hand)?;
 
-    let bet = game.bet();
     let total_bet = game.total_bet();
 
     let outcomes = hand_values
@@ -409,7 +411,7 @@ async fn game_end(
         .map(|&value| HandOutcome::settle(value, dealer_value))
         .collect::<Vec<_>>();
 
-    let payout = outcomes.iter().map(|outcome| outcome.payout(bet)).sum::<i64>();
+    let payout = game.payout(&outcomes);
 
     let win = match payout.cmp(&total_bet) {
         Ordering::Greater => Some(true),

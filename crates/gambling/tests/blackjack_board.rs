@@ -17,7 +17,7 @@
 //! [section]: https://docs.discord.com/developers/components/reference#section
 
 use gambling::Result;
-use gambling::games::blackjack::{GameDetails, in_play_board};
+use gambling::games::blackjack::{GameDetails, HandOutcome, in_play_board};
 use serenity::all::{ContainerComponent, EmojiId};
 use zayden_core::EmojiCache;
 
@@ -151,6 +151,47 @@ fn split_hands_keep_their_order() {
     };
 
     assert_eq!(original, reparsed);
+}
+
+/// 100 on each hand and 100 more on the doubled one: 300 staked in all.
+#[test]
+fn doubling_one_split_hand_raises_only_its_own_stake() {
+    use HandOutcome::{Bust, Push, Won};
+
+    let emojis = emojis();
+    let mut game = round_trip(
+        &emojis,
+        &GameDetails::new(100, vec![card(ACE), card(ACE)], card(KING)),
+    )
+    .unwrap();
+    game.split().unwrap();
+    let before = game.turn();
+
+    game.double_down().unwrap();
+    assert!(game.advance_hand(), "the second hand is still to play");
+    assert!(game.turn() > before);
+
+    let game = round_trip(&emojis, &game).unwrap();
+
+    assert_eq!(game.active(), 1);
+    assert_eq!(game.bet(), 100);
+    assert_eq!(game.total_bet(), 300);
+    assert_eq!(game.payout(&[Bust, Won]), 200);
+    assert_eq!(game.payout(&[Won, Bust]), 400);
+    assert_eq!(game.payout(&[Won, Won]), 600);
+    assert_eq!(game.payout(&[Push, Push]), 300);
+}
+
+#[test]
+fn doubling_a_single_hand_doubles_the_bet() {
+    let emojis = emojis();
+    let mut game = round_trip(&emojis, &opening_hand(100)).unwrap();
+
+    game.double_down().unwrap();
+
+    assert!(!game.advance_hand());
+    assert_eq!(game.total_bet(), 200);
+    assert_eq!(game.payout(&[HandOutcome::Won]), 400);
 }
 
 /// A board with no sections carries no round. Falling back to a default game

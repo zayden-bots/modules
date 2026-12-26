@@ -158,6 +158,10 @@ fn hand_badge_ids_round_trip() {
             "blackjack_hand_1_done",
         ),
         (
+            BlackjackCustomId::Hand { index: 0, state: HandState::Doubled },
+            "blackjack_hand_0_doubled",
+        ),
+        (
             BlackjackCustomId::Dealer { state: HandState::Waiting },
             "blackjack_dealer_waiting",
         ),
