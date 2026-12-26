@@ -188,7 +188,7 @@ impl Commands {
             return Err(GamblingError::InvalidAmount);
         };
 
-        if recipient == interaction.user() {
+        if recipient.id == interaction.user().id {
             return Err(GamblingError::SelfGift);
         }
         if member.is_none() {

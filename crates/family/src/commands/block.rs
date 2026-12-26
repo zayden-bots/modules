@@ -38,7 +38,7 @@ pub(super) async fn block(
 
     let interaction = cx.interaction;
 
-    if interaction.user() == user {
+    if interaction.user().id == user.id {
         return Err(FamilyError::UserSelfBlock);
     }
 
@@ -62,7 +62,7 @@ pub(super) async fn unblock(
 
     let interaction = cx.interaction;
 
-    if interaction.user() == user {
+    if interaction.user().id == user.id {
         return Err(FamilyError::UserSelfBlock);
     }
 

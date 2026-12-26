@@ -2,7 +2,7 @@ use serenity::all::ComponentInteraction;
 use sqlx::PgPool;
 use zayden_core::message_metadata;
 
-use crate::components::{AcceptAuth, accept_auth};
+use crate::components::{AcceptAuth, accept_auth, is_mentioned};
 use crate::relationships::Relationships;
 use crate::{FamilyError, FamilyRow, FamilySettings, Result};
 
@@ -14,11 +14,7 @@ pub async fn accept(
 
     let partner = interaction.user();
 
-    match accept_auth(
-        author.id,
-        partner.id,
-        interaction.message.mentions.contains(partner),
-    ) {
+    match accept_auth(author.id, partner.id, is_mentioned(interaction, partner.id)) {
         AcceptAuth::Allowed => {},
         AcceptAuth::SelfAccept => return Err(FamilyError::UserSelfMarry),
         AcceptAuth::Unauthorised => return Err(FamilyError::UnauthorisedUser),
@@ -66,7 +62,7 @@ pub async fn accept(
 }
 
 pub fn decline(interaction: &ComponentInteraction) -> Result<()> {
-    if !interaction.message.mentions.contains(interaction.user()) {
+    if !is_mentioned(interaction, interaction.user().id) {
         return Err(FamilyError::UnauthorisedUser);
     }
 
