@@ -18,6 +18,7 @@ pub(crate) enum Call {
     Look(u64),
     Create,
     Move { user: u64, channel: u64 },
+    Disconnect(u64),
     Delete(u64),
     Post(u64),
     Permit { channel: u64, user: u64 },
@@ -46,10 +47,14 @@ impl Call {
             },
             ("POST", ["users", "@me", "channels"]) => Some(Self::OpenDm),
             ("POST", ["guilds", _, "channels"]) => Some(Self::Create),
-            ("PATCH", ["guilds", _, "members", user]) => Some(Self::Move {
-                user: user.parse().ok()?,
-                channel: body.get("channel_id")?.as_str()?.parse().ok()?,
-            }),
+            ("PATCH", ["guilds", _, "members", user]) => {
+                let user = user.parse().ok()?;
+                let channel = body.get("channel_id")?;
+                if channel.is_null() {
+                    return Some(Self::Disconnect(user));
+                }
+                Some(Self::Move { user, channel: channel.as_str()?.parse().ok()? })
+            },
             _ => None,
         }
     }
@@ -131,6 +136,7 @@ impl State {
             Call::Look(_) => "look",
             Call::Create => "create",
             Call::Move { .. } => "move",
+            Call::Disconnect(_) => "disconnect",
             Call::Delete(_) => "delete",
             Call::Post(_) => "post",
             Call::Permit { .. } => "permit",
@@ -146,7 +152,7 @@ impl State {
                 self.created += 1;
                 channel_json(channel)
             },
-            Call::Move { user, .. } => member_json(user),
+            Call::Move { user, .. } | Call::Disconnect(user) => member_json(user),
             Call::Post(channel) => message_json(channel),
             Call::Permit { .. } => return (204, Value::Null),
             Call::OpenDm => json!({

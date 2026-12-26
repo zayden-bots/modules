@@ -1,62 +1,45 @@
 use std::collections::HashMap;
 
 use serenity::all::{
-    ChannelId,
     CommandInteraction,
     EditInteractionResponse,
     GuildId,
     Http,
-    PermissionOverwrite,
-    PermissionOverwriteType,
-    Permissions,
     ResolvedValue,
 };
 use sqlx::PgPool;
+use zayden_app::presence::Presence;
 
-use crate::error::PermissionError;
-use crate::{TempVoiceError, VoiceChannelRow};
+use crate::{TempVoiceError, VoiceChannelRow, actions};
 
 pub(super) async fn block(
     http: &Http,
     interaction: &CommandInteraction,
     pool: &PgPool,
+    presence: &Presence,
     mut options: HashMap<&str, ResolvedValue<'_>>,
     guild_id: GuildId,
-    channel_id: ChannelId,
-    mut row: VoiceChannelRow,
+    row: VoiceChannelRow,
 ) -> Result<(), TempVoiceError> {
     interaction.defer_ephemeral(http).await?;
-
-    if !row.is_trusted(interaction.user().id) {
-        return Err(TempVoiceError::MissingPermissions(PermissionError::NotTrusted));
-    }
 
     let Some(ResolvedValue::User(user, _)) = options.remove("user") else {
         return Err(TempVoiceError::IneligibleChannel);
     };
 
-    row.block(user.id);
-    row.save(pool).await?;
-
-    channel_id
-        .create_permission(
-            http,
-            PermissionOverwrite {
-                allow: Permissions::empty(),
-                deny: Permissions::all(),
-                kind: PermissionOverwriteType::Member(user.id),
-            },
-            Some("User blocked from channel"),
-        )
-        .await?;
-
-    guild_id.disconnect_member(http, user.id).await?;
+    let msg = actions::block(
+        http,
+        pool,
+        presence,
+        guild_id,
+        row,
+        interaction.user().id,
+        user.id,
+    )
+    .await?;
 
     interaction
-        .edit_response(
-            http,
-            EditInteractionResponse::new().content("Set user to blocked."),
-        )
+        .edit_response(http, EditInteractionResponse::new().content(msg))
         .await?;
 
     Ok(())

@@ -216,8 +216,15 @@ impl Components {
         )
         .await?;
 
-        let msg = actions::kick(http, guild_id, &row, interaction.user().id, target)
-            .await?;
+        let msg = actions::kick(
+            http,
+            presence,
+            guild_id,
+            &row,
+            interaction.user().id,
+            target,
+        )
+        .await?;
 
         interaction
             .edit_response(http, EditInteractionResponse::new().content(msg))

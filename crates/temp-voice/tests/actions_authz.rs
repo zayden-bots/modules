@@ -205,7 +205,7 @@ async fn delete_rejects_outsider() -> TestResult {
 }
 
 // ---------------------------------------------------------------------------
-// Trusted-gated actions: kick, privacy, rename, limit, bitrate, region.
+// Trusted-gated actions: kick, block, privacy, rename, limit, bitrate, region.
 //
 // Asserting `NotTrusted` (not merely "some error") is what pins these to
 // `require_trusted`: if one were tightened to `require_owner`, the outsider
@@ -216,7 +216,30 @@ async fn delete_rejects_outsider() -> TestResult {
 async fn kick_rejects_untrusted() -> TestResult {
     let Clients { http, .. } = clients()?;
 
-    assert_not_trusted(&actions::kick(&http, GUILD, &row(), OUTSIDER, TARGET).await);
+    assert_not_trusted(
+        &actions::kick(&http, &Presence::new(), GUILD, &row(), OUTSIDER, TARGET)
+            .await,
+    );
+
+    Ok(())
+}
+
+#[tokio::test]
+async fn block_rejects_untrusted() -> TestResult {
+    let Clients { http, pool } = clients()?;
+
+    assert_not_trusted(
+        &actions::block(
+            &http,
+            &pool,
+            &Presence::new(),
+            GUILD,
+            row(),
+            OUTSIDER,
+            TARGET,
+        )
+        .await,
+    );
 
     Ok(())
 }

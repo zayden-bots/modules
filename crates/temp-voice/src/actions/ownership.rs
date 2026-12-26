@@ -2,8 +2,7 @@ use serenity::all::{ChannelId, GuildId, Http, UserId};
 use sqlx::PgPool;
 use zayden_app::presence::Presence;
 
-use super::require_owner;
-use crate::presence::channel_of;
+use super::{is_in_room, require_owner};
 use crate::{
     Result,
     TempVoiceError,
@@ -25,8 +24,7 @@ pub async fn claim(
         return Err(TempVoiceError::UserIsOwner);
     }
 
-    let owner_present =
-        channel_of(presence, guild_id, row.owner_id()) == Some(row.channel_id());
+    let owner_present = is_in_room(presence, guild_id, &row, row.owner_id());
 
     if !row.is_persistent() && owner_present {
         return Err(TempVoiceError::OwnerInChannel);

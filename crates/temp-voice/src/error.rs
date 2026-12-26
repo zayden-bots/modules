@@ -17,7 +17,10 @@ pub enum PermissionError {
 pub enum TempVoiceError {
     MissingGuildId,
     MemberNotInVoiceChannel,
+    TargetNotInChannel,
+    ClaimerNotInChannel,
     OwnerInChannel,
+    PersistentOwner,
     InvalidPassword,
     UserIsOwner,
     ClaimFailed,
@@ -43,6 +46,15 @@ impl std::fmt::Display for TempVoiceError {
                     f,
                     "You must be in a voice channel or use the `channel` option to specify a channel to use this command."
                 )
+            },
+            Self::TargetNotInChannel => {
+                write!(f, "They aren't in this voice channel.")
+            },
+            Self::ClaimerNotInChannel => {
+                write!(f, "You must be in this voice channel to claim it.")
+            },
+            Self::PersistentOwner => {
+                write!(f, "This channel is persistent, so its owner can't change.")
             },
             Self::OwnerInChannel => {
                 write!(
@@ -94,7 +106,10 @@ impl std::error::Error for TempVoiceError {
             Self::Sqlx(e) => Some(e),
             Self::MissingGuildId
             | Self::MemberNotInVoiceChannel
+            | Self::TargetNotInChannel
+            | Self::ClaimerNotInChannel
             | Self::OwnerInChannel
+            | Self::PersistentOwner
             | Self::InvalidPassword
             | Self::UserIsOwner
             | Self::ClaimFailed
@@ -115,7 +130,10 @@ impl Respond for TempVoiceError {
             Self::Serenity(_) | Self::Sqlx(_) | Self::Internal(_) => None,
             Self::MissingGuildId
             | Self::MemberNotInVoiceChannel
+            | Self::TargetNotInChannel
+            | Self::ClaimerNotInChannel
             | Self::OwnerInChannel
+            | Self::PersistentOwner
             | Self::InvalidPassword
             | Self::UserIsOwner
             | Self::ClaimFailed

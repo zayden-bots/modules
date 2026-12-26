@@ -22,14 +22,18 @@ use zayden_core::{Capabilities, as_i64};
 use crate::app::app;
 use crate::fake::{CATEGORY, Call, Discord, FIRST_CHANNEL, member_json};
 
-const GUILD: GuildId = GuildId::new(1);
+pub(crate) const GUILD: GuildId = GuildId::new(1);
 const MEMBER: UserId = UserId::new(10);
 const OTHER: UserId = UserId::new(11);
 const CREATOR: ChannelId = ChannelId::new(60);
 const ROOM: ChannelId = ChannelId::new(FIRST_CHANNEL);
 const SECOND_ROOM: ChannelId = ChannelId::new(FIRST_CHANNEL + 1);
 
-fn sit(presence: &Presence, user: UserId, channel: Option<ChannelId>) -> VoiceMove {
+pub(crate) fn sit(
+    presence: &Presence,
+    user: UserId,
+    channel: Option<ChannelId>,
+) -> VoiceMove {
     let seat = channel.map(|channel| Seat {
         channel: as_i64(channel.get()),
         deafened: false,

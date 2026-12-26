@@ -165,7 +165,8 @@ impl VoiceCommand {
                     .await?;
             },
             "kick" => {
-                kick(&ctx.http, interaction, options, guild_id, &row).await?;
+                kick(&ctx.http, interaction, presence, options, guild_id, &row)
+                    .await?;
             },
             "region" => {
                 region(&ctx.http, interaction, options, channel_id, &row).await?;
@@ -175,9 +176,9 @@ impl VoiceCommand {
                     &ctx.http,
                     interaction,
                     pool,
+                    presence,
                     options,
                     guild_id,
-                    channel_id,
                     row,
                 )
                 .await?;

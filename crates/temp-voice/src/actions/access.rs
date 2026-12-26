@@ -12,9 +12,10 @@ use serenity::all::{
     UserId,
 };
 use sqlx::PgPool;
+use zayden_app::presence::Presence;
 
-use super::{require_owner, require_trusted};
-use crate::{Result, VoiceChannelRow, owner_perms};
+use super::{is_in_room, require_owner, require_trusted};
+use crate::{Result, TempVoiceError, VoiceChannelRow, owner_perms};
 
 pub async fn trust(
     http: &Http,
@@ -87,6 +88,7 @@ pub async fn invite(
 
 pub async fn kick(
     http: &Http,
+    presence: &Presence,
     guild_id: GuildId,
     row: &VoiceChannelRow,
     user_id: UserId,
@@ -94,9 +96,46 @@ pub async fn kick(
 ) -> Result<String> {
     require_trusted(row, user_id)?;
 
+    if !is_in_room(presence, guild_id, row, target) {
+        return Err(TempVoiceError::TargetNotInChannel);
+    }
+
     guild_id.disconnect_member(http, target).await?;
 
     Ok("User kicked from channel.".to_string())
+}
+
+pub async fn block(
+    http: &Http,
+    pool: &PgPool,
+    presence: &Presence,
+    guild_id: GuildId,
+    mut row: VoiceChannelRow,
+    user_id: UserId,
+    target: UserId,
+) -> Result<String> {
+    require_trusted(&row, user_id)?;
+
+    row.block(target);
+    row.clone().save(pool).await?;
+
+    row.channel_id()
+        .create_permission(
+            http,
+            PermissionOverwrite {
+                allow: Permissions::empty(),
+                deny: Permissions::all(),
+                kind: PermissionOverwriteType::Member(target),
+            },
+            Some("User blocked from channel"),
+        )
+        .await?;
+
+    if is_in_room(presence, guild_id, &row, target) {
+        guild_id.disconnect_member(http, target).await?;
+    }
+
+    Ok("Set user to blocked.".to_string())
 }
 
 pub async fn password(
