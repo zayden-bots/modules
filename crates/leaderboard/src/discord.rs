@@ -335,7 +335,9 @@ impl BoardFragment {
         let pool = &cx.app.db;
         let mut audience = Audience::Everyone;
         if let Some(user) = selection.user {
-            audience = Audience::of(pool, cx.interaction.user().id, user.id).await?;
+            audience =
+                Audience::of(pool, query.place, cx.interaction.user().id, user.id)
+                    .await?;
             query.page = page_with(pool, &*self.provider, &query, user.id)
                 .await?
                 .ok_or_else(|| {
@@ -382,7 +384,7 @@ async fn show_ranks(cx: &InvocationCtx<'_>) -> Result<()> {
     let guild = cx.interaction.guild_id.ok_or(LeaderboardError::GuildOnly)?;
     let user = cx.interaction.user().id;
     // The reply names who asked.
-    match Audience::of(&cx.app.db, user, user).await? {
+    match Audience::of(&cx.app.db, Place::Server(guild), user, user).await? {
         Audience::Everyone => cx.interaction.defer(&cx.ctx.http).await?,
         Audience::Only(_) => cx.interaction.defer_ephemeral(&cx.ctx.http).await?,
     }
@@ -461,7 +463,7 @@ impl BoardComponent {
         };
         if id.nav == LbNav::Me {
             if audience == Audience::Everyone {
-                audience = Audience::of(pool, user, user).await?;
+                audience = Audience::of(pool, query.place, user, user).await?;
             }
             query.page = page_with(pool, &*provider, &query, user)
                 .await?

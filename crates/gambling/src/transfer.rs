@@ -2,12 +2,35 @@ use contracts::eligibility::{eligible_at, is_eligible};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use jiff_sqlx::ToSqlx;
-use serenity::all::UserId;
-use sqlx::PgConnection;
+use serenity::all::{GuildId, UserId};
+use sqlx::{PgConnection, PgExecutor};
 use zayden_app::applications::Slot;
+use zayden_app::restrictions::{self, Action};
 use zayden_core::as_i64;
 
 use crate::{GamblingError, Result, START_AMOUNT, tomorrow};
+
+/// Refuses when a moderator of the server took transfers away from either of them.
+/// Call it wherever coins can pass from one member to another.
+pub async fn check_restrictions(
+    executor: impl PgExecutor<'_>,
+    guild: GuildId,
+    you: UserId,
+    other: Option<UserId>,
+) -> Result<()> {
+    let you = as_i64(you.get());
+    let mut users = vec![you];
+    users.extend(other.map(|other| as_i64(other.get())));
+
+    let restricted =
+        restrictions::among(executor, as_i64(guild.get()), &users, Action::Transfer)
+            .await?;
+    if restricted.is_empty() {
+        Ok(())
+    } else {
+        Err(GamblingError::Restricted { yours: restricted.contains(&you) })
+    }
+}
 
 /// Counts a transfer against both members' daily limits.
 #[expect(
@@ -17,6 +40,7 @@ use crate::{GamblingError, Result, START_AMOUNT, tomorrow};
 pub async fn reserve(
     conn: &mut PgConnection,
     slot: Slot,
+    guild: GuildId,
     sender: UserId,
     recipient: UserId,
     amount: i64,
@@ -28,6 +52,7 @@ pub async fn reserve(
     if amount < 0 {
         return Err(GamblingError::NegativeAmount);
     }
+    check_restrictions(&mut *conn, guild, sender, Some(recipient)).await?;
     for (user, yours) in [(sender, true), (recipient, false)] {
         if !is_eligible(user, now) {
             let at = eligible_at(user).as_second();

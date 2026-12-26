@@ -35,6 +35,7 @@ use sqlx::PgPool;
 use tokio::sync::Barrier;
 use zayden_app::applications::Slot;
 use zayden_app::entitlement::Feature;
+use zayden_app::restrictions::{Action, NewRestriction, restrict};
 use zayden_core::EmojiCache;
 
 const GUILD: i64 = 10;
@@ -662,4 +663,46 @@ fn only_counting_boards_need_the_paid_feature() {
     {
         assert_eq!(paid_feature(&BoardDef { key, ..BASE }), None, "{key}");
     }
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_restricted_member_wins_nothing(pool: PgPool) {
+    register_apps(&pool).await.unwrap();
+    let week = save(&pool, &week_rule()).await.unwrap();
+    let standing = save(&pool, &standing_rule()).await.unwrap();
+    let board = Fake::default();
+    let entries = vec![entry(100, 9), entry(101, 5), entry(102, 4)];
+    board.set(BoardPeriod::Week, Some(LAST_WEEK), entries.clone());
+    board.set(BoardPeriod::All, None, entries);
+    apply(&pool, &standing, &board, WEDNESDAY).await.unwrap();
+    assert_eq!(grants(&pool, &standing).await.unwrap(), [(ROLE, 100)]);
+
+    let mut conn = pool.acquire().await.unwrap();
+    for (guild, user) in [(GUILD, 100), (GUILD + 1, 101)] {
+        restrict(&mut conn, &NewRestriction {
+            guild,
+            user,
+            action: Action::Leaderboard,
+            by: 9,
+            reason: None,
+            until: None,
+        })
+        .await
+        .unwrap();
+    }
+    clear_queue(&pool).await.unwrap();
+    apply(&pool, &week, &board, WEDNESDAY).await.unwrap();
+    apply(&pool, &standing, &board, WEDNESDAY).await.unwrap();
+
+    assert_eq!(results(&pool, &week).await.unwrap(), [
+        (LAST_WEEK, 1, 101, 5),
+        (LAST_WEEK, 2, 102, 4)
+    ]);
+    let posts = announcements(&pool).await.unwrap();
+    assert_eq!(announced_users(&posts[0]), [101, 102]);
+    assert_eq!(
+        grants(&pool, &standing).await.unwrap(),
+        [(ROLE, 101)],
+        "the role moves on"
+    );
 }

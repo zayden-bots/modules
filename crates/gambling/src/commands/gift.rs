@@ -8,6 +8,7 @@ use serenity::all::{
     CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
+    GuildId,
     Mentionable,
     ResolvedOption,
     ResolvedValue,
@@ -58,6 +59,7 @@ impl GiftManager {
     pub async fn claim(
         pool: &PgPool,
         slot: Slot,
+        guild: GuildId,
         sender: UserId,
         recipient: UserId,
         amount: i64,
@@ -65,7 +67,7 @@ impl GiftManager {
         let mut tx = pool.begin().await?;
 
         let now = jiff::Timestamp::now();
-        reserve(&mut tx, slot, sender, recipient, amount, now).await?;
+        reserve(&mut tx, slot, guild, sender, recipient, amount, now).await?;
 
         let claim = sqlx::query!(
             "INSERT INTO gambling (slot, user_id, gift)
@@ -191,9 +193,9 @@ impl Commands {
         if recipient.id == interaction.user().id {
             return Err(GamblingError::SelfGift);
         }
-        if member.is_none() {
+        let Some(guild) = interaction.guild_id.filter(|_| member.is_some()) else {
             return Err(GamblingError::NotInServer);
-        }
+        };
 
         let user_row = GiftManager::sender(pool, slot, interaction.user().id)
             .await?
@@ -212,6 +214,7 @@ impl Commands {
         if !GiftManager::claim(
             pool,
             slot,
+            guild,
             interaction.user().id,
             recipient.id,
             amount,

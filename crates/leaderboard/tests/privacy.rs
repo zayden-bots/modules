@@ -12,6 +12,7 @@ use leaderboard::privacy::{Audience, HIDDEN};
 use serenity::all::{GenericChannelId, GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::privacy::set;
+use zayden_app::restrictions::{Action, NewRestriction, restrict};
 use zayden_core::error::Respond;
 
 const SERVER: Place = Place::Server(GuildId::new(10));
@@ -105,15 +106,16 @@ async fn unreadable_choices_hide_every_member(pool: PgPool) {
     }
     assert_eq!(discord.requests(), []);
 
-    let own = Audience::of(&pool, SHY, SHY).await.unwrap();
+    let own = Audience::of(&pool, SERVER, SHY, SHY).await.unwrap();
     assert_eq!(own, Audience::Only(SHY));
-    let other = Audience::of(&pool, OPEN, SHY).await;
+    let other = Audience::of(&pool, SERVER, OPEN, SHY).await;
     assert!(matches!(other, Err(LeaderboardError::Contract(_))), "{other:?}");
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn others_cannot_look_a_hidden_member_up(pool: PgPool) {
-    let ask = async |viewer, target| Audience::of(&pool, viewer, target).await;
+    let ask =
+        async |viewer, target| Audience::of(&pool, SERVER, viewer, target).await;
     assert_eq!(ask(OPEN, SHY).await.unwrap(), Audience::Everyone);
     assert_eq!(ask(SHY, SHY).await.unwrap(), Audience::Everyone);
 
@@ -123,8 +125,43 @@ async fn others_cannot_look_a_hidden_member_up(pool: PgPool) {
     assert!(matches!(refused, LeaderboardError::Hidden), "{refused:?}");
     assert_eq!(
         refused.user_message().as_deref(),
-        Some("They keep their place on leaderboards private.")
+        Some("Their place on leaderboards is hidden.")
     );
     assert_eq!(ask(SHY, SHY).await.unwrap(), Audience::Only(SHY));
     assert_eq!(ask(SHY, OPEN).await.unwrap(), Audience::Everyone);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_restricted_member_is_hidden_in_that_server(pool: PgPool) {
+    const ELSEWHERE: Place = Place::Server(GuildId::new(11));
+    let mut conn = pool.acquire().await.unwrap();
+    restrict(&mut conn, &NewRestriction {
+        guild: 10,
+        user: 100,
+        action: Action::Leaderboard,
+        by: 9,
+        reason: None,
+        until: None,
+    })
+    .await
+    .unwrap();
+    let discord = Discord::start().await;
+    let names = Names::new();
+
+    for (place, expected) in
+        [(SERVER, HIDDEN), (CHANNEL, HIDDEN), (ELSEWHERE, "<@100>")]
+    {
+        let shown = labels(&names, &discord, &pool, Audience::Everyone, place).await;
+        assert_eq!(shown[..2], [expected.into(), "<@101>".into()], "{place:?}");
+    }
+    let shown =
+        labels(&names, &discord, &pool, Audience::Everyone, Place::Global).await;
+    assert_eq!(&*shown[0], "Name 100");
+
+    let refused = Audience::of(&pool, SERVER, OPEN, SHY).await;
+    assert!(matches!(refused, Err(LeaderboardError::Hidden)), "{refused:?}");
+    let own = Audience::of(&pool, SERVER, SHY, SHY).await.unwrap();
+    assert_eq!(own, Audience::Only(SHY));
+    let elsewhere = Audience::of(&pool, ELSEWHERE, OPEN, SHY).await.unwrap();
+    assert_eq!(elsewhere, Audience::Everyone);
 }

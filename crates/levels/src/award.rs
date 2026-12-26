@@ -4,11 +4,12 @@ use std::sync::Arc;
 use contracts::levels::level_for_total;
 use contracts::{Bump, LevelUp as LevelUpEvent, LevelUpListener};
 use serenity::all::{GuildId, UserId};
-use sqlx::{Connection, PgConnection, PgPool};
+use sqlx::{Connection, PgConnection, PgExecutor, PgPool};
 use tracing::warn;
 use zayden_app::applications::Slot;
 use zayden_app::ledger;
 use zayden_app::parents::{ensure_guild, ensure_user};
+use zayden_app::restrictions::{self, Action};
 use zayden_core::{Capabilities, Scope, as_i64};
 
 use crate::projection::{MESSAGES, XP};
@@ -38,6 +39,14 @@ impl Member {
 
     pub(crate) const fn user_id(&self) -> i64 {
         as_i64(self.user.get())
+    }
+
+    pub(crate) async fn is_restricted(
+        &self,
+        executor: impl PgExecutor<'_>,
+    ) -> sqlx::Result<bool> {
+        let (guild, user) = (self.guild_id(), self.user_id());
+        restrictions::is_restricted(executor, guild, user, Action::Xp).await
     }
 
     /// Serialises grants per (slot, user) so each global crossing is seen once.
@@ -159,7 +168,8 @@ impl LevelUps {
 }
 
 /// Grants one message's XP in `guild` and notifies level-up listeners, all in
-/// one transaction. `None` when the per-guild one-minute gate held the grant.
+/// one transaction. `None` when the per-guild one-minute gate held the grant, or a
+/// moderator took XP away from the member.
 pub async fn award_message(
     pool: &PgPool,
     caps: &Capabilities,
@@ -198,6 +208,10 @@ pub async fn award_message(
         tx.rollback().await?;
         return Ok(None);
     };
+    if member.is_restricted(&mut *tx).await? {
+        tx.rollback().await?;
+        return Ok(None);
+    }
 
     let bump = |stat, amount| Bump { user: member.user_id(), stat, amount };
     ledger::add(&mut tx, slot, Some(member.guild_id()), None, &[

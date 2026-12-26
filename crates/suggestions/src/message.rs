@@ -1,14 +1,17 @@
 use serenity::all::{AutoArchiveDuration, CreateThread, Http, Message, MessageType};
+use sqlx::PgPool;
 use tracing::debug;
 use zayden_app::config::SettingsStore;
 use zayden_app::config::tables::SuggestionsSettingsRow;
 
 use crate::layout::thread_name;
+use crate::manager::may_suggest;
 use crate::{Result, Suggestions, SuggestionsGuildRow};
 
 impl Suggestions {
     pub async fn message(
         http: &Http,
+        pool: &PgPool,
         message: &Message,
         settings: &SettingsStore<SuggestionsSettingsRow>,
     ) -> Result<()> {
@@ -33,6 +36,11 @@ impl Suggestions {
         };
 
         if message.channel_id.get() != configured.get() {
+            return Ok(());
+        }
+
+        if !may_suggest(pool, guild_id, message.author.id).await? {
+            debug!(%guild_id, message_id = %message.id, "author is restricted; no suggestion thread");
             return Ok(());
         }
 

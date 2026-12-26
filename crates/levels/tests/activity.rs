@@ -33,6 +33,7 @@ use seed::{seed_carryover, seed_guild_row};
 use serenity::all::{GenericChannelId, GuildId, UserId};
 use sqlx::{PgConnection, PgPool};
 use zayden_app::applications::Slot;
+use zayden_app::restrictions::{Action, NewRestriction, restrict};
 use zayden_app::state::AppState;
 use zayden_core::{Capabilities, CapabilityBuilder, Module};
 
@@ -474,4 +475,28 @@ async fn one_grant_can_cross_several_levels(pool: PgPool) {
         (None, 2),
         (None, 3),
     ]);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_restricted_member_is_paid_elsewhere_only(pool: PgPool) {
+    let world = World::new(&pool).await;
+    let mut conn = pool.acquire().await.unwrap();
+    restrict(&mut conn, &NewRestriction {
+        guild: GUILD.get().cast_signed(),
+        user: USER.get().cast_signed(),
+        action: Action::Xp,
+        by: 9,
+        reason: None,
+        until: None,
+    })
+    .await
+    .unwrap();
+
+    world.send(&answer("trivia:1")).await.unwrap();
+    assert_eq!(xp_of(&pool, GUILD, USER).await.unwrap(), None);
+    assert_eq!(written(&pool).await.unwrap(), (0, 0, 0));
+
+    let elsewhere = ActivityEvent { guild: OTHER_GUILD, ..answer("trivia:2") };
+    world.send(&elsewhere).await.unwrap();
+    assert_eq!(xp_of(&pool, OTHER_GUILD, USER).await.unwrap(), Some((20, 20)));
 }

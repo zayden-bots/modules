@@ -18,6 +18,7 @@ use zayden_core::{Capabilities, RuntimeState, parse_options};
 
 use super::Commands;
 use crate::components::TicTacToeCustomId;
+use crate::transfer::check_restrictions;
 use crate::{Coins, EffectsManager, GamblingError, GameRow, Result};
 
 impl Commands {
@@ -30,6 +31,10 @@ impl Commands {
         caps: &Capabilities,
     ) -> Result<()> {
         interaction.defer(&ctx.http).await?;
+
+        if let Some(guild) = interaction.guild_id {
+            check_restrictions(pool, guild, interaction.user().id, None).await?;
+        }
 
         let row = GameRow::get(pool, slot, interaction.user().id)
             .await?

@@ -29,7 +29,7 @@ pub enum LeaderboardError {
     NotRanked,
     #[error("{0} isn't on this board yet.")]
     MemberNotRanked(String),
-    #[error("They keep their place on leaderboards private.")]
+    #[error("Their place on leaderboards is hidden.")]
     Hidden,
 }
 

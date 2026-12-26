@@ -1,4 +1,5 @@
 use contracts::eligibility::RewardRules;
+use contracts::privacy::off_boards;
 use contracts::{
     BoardDef,
     BoardPeriod,
@@ -11,7 +12,7 @@ use contracts::{
 };
 use jiff::Timestamp;
 use jiff::civil::Date;
-use serenity::all::{GenericChannelId, GuildId};
+use serenity::all::{GenericChannelId, GuildId, UserId};
 use sqlx::{Connection, PgConnection, PgPool};
 use zayden_app::applications::Slot;
 use zayden_app::claim;
@@ -285,6 +286,13 @@ async fn lock(conn: &mut PgConnection, id: i64) -> sqlx::Result<bool> {
     Ok(found.is_some())
 }
 
+const fn member(entry: &Entry) -> Option<UserId> {
+    match entry.subject {
+        Subject::User(user) => Some(user),
+        Subject::Channel(_) | Subject::Guild(_) => None,
+    }
+}
+
 /// One guild's rules at one moment.
 #[derive(Clone, Copy)]
 pub struct Podium<'a> {
@@ -338,12 +346,14 @@ impl Podium<'_> {
                 page,
             };
             let page = provider.page(self.pool, &query).await?;
+            let users: Vec<_> = page.entries.iter().filter_map(member).collect();
+            let restricted = off_boards(self.pool, guild, &users).await?;
             winners.extend(page.entries.into_iter().filter_map(|entry| {
-                let Subject::User(user) = entry.subject else {
-                    return None;
-                };
-                (entry.value > 0 && self.rewards.accepts_account(user, self.now))
-                    .then(|| (as_i64(user.get()), entry))
+                let user = member(&entry)?;
+                (entry.value > 0
+                    && self.rewards.accepts_account(user, self.now)
+                    && !restricted.contains(&user))
+                .then(|| (as_i64(user.get()), entry))
             }));
             if winners.len() >= places || !page.has_next {
                 break;

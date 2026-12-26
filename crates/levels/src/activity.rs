@@ -60,6 +60,10 @@ impl LevelsActivity {
         ev: &ActivityEvent,
     ) -> Result<bool, ContractError> {
         let pool = &cx.app.db;
+        let member = Member { slot: ev.slot, guild: ev.guild, user: ev.user };
+        if member.is_restricted(pool).await? {
+            return Ok(false);
+        }
         let rules = RewardRules::load(pool, as_i64(ev.guild.get())).await?;
         if !rules.accepts_account(ev.user, ev.at) {
             return Ok(false);

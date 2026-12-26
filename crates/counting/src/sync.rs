@@ -1,3 +1,6 @@
+use std::collections::HashSet;
+
+use contracts::privacy::named_on_boards;
 use serenity::all::{
     ChannelId,
     Colour,
@@ -10,6 +13,7 @@ use serenity::all::{
     Http,
     MessageId,
     Timestamp,
+    UserId,
 };
 use sqlx::PgPool;
 use zayden_app::entitlement::{Feature, Tier};
@@ -152,11 +156,16 @@ fn next_text(row: &ChannelRow) -> String {
         .map_or_else(|| "-".to_owned(), |n| row.system.format(n))
 }
 
-fn board_embed(name: &str, row: &ChannelRow, top: &[Row]) -> CreateEmbed<'static> {
+fn board_embed(
+    name: &str,
+    row: &ChannelRow,
+    top: &[Row],
+    named: &HashSet<UserId>,
+) -> CreateEmbed<'static> {
     let lines = top
         .iter()
         .zip(1_u64..)
-        .map(|(entry, place)| leaderboard::line(Board::Users, place, entry))
+        .map(|(entry, place)| leaderboard::line(Board::Users, place, entry, named))
         .collect::<Vec<_>>()
         .join("\n");
     let description =
@@ -229,8 +238,12 @@ pub(crate) async fn publish_liveboard(
     let scope = Scope { guild_id: guild, channel_id: Some(channel) };
     let top =
         leaderboard::page(pool, Board::Users, scope, Period::All, None, 1).await?;
+    let users: Vec<_> =
+        top.rows.iter().map(|entry| UserId::new(as_u64(entry.id))).collect();
+    let server = GuildId::new(as_u64(guild));
+    let named = named_on_boards(pool, Some(server), &users).await?;
     let name = channel_name(http, channel).await;
-    let embed = board_embed(&name, &row, &top.rows);
+    let embed = board_embed(&name, &row, &top.rows, &named);
     let target = board.target_channel_id;
     let Some(message_id) = board.message_id else {
         return post(http, pool, channel, target, embed).await;

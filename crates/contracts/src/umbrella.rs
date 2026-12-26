@@ -43,7 +43,7 @@ pub static FUN: Umbrella = Umbrella {
 
 pub static MODERATOR: Umbrella = Umbrella {
     name: "moderator",
-    description: "Warnings, logs and rules.",
+    description: "Warnings, restrictions, logs and rules.",
     default_permissions: Some(Permissions::MODERATE_MEMBERS),
     groups: &[],
 };

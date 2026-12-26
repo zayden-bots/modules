@@ -5,8 +5,12 @@ use serenity::all::Permissions;
 use zayden_core::fragment::{assemble, check_limits, fragment_path};
 use zayden_core::{Module, OverlapError, RegistryBuilder, RegistryParts};
 
-const PATHS: [&str; 3] =
-    ["moderator infraction", "moderator logs", "moderator rules"];
+const PATHS: [&str; 4] = [
+    "moderator infraction",
+    "moderator logs",
+    "moderator restrict",
+    "moderator rules",
+];
 
 fn parts() -> Result<RegistryParts, OverlapError> {
     let mut builder = RegistryBuilder::new();
@@ -68,11 +72,17 @@ fn options_are_kept() {
     let parts = parts().unwrap();
     let infraction = definition(&parts, "moderator infraction").unwrap();
     let logs = definition(&parts, "moderator logs").unwrap();
+    let restrict = definition(&parts, "moderator restrict").unwrap();
     let rules = definition(&parts, "moderator rules").unwrap();
 
     assert_eq!(names(&infraction), ["user", "points", "reason"]);
     assert_eq!(infraction["options"][2]["max_length"], REASON_MAX_CHARS);
     assert_eq!(names(&logs), ["user", "filter"]);
+    assert_eq!(restrict["type"], 2);
+    assert_eq!(names(&restrict), ["add", "remove", "list"]);
+    let add = &restrict["options"][0];
+    assert_eq!(names(add), ["user", "action", "days", "reason"]);
+    assert_eq!(add["options"][3]["max_length"], REASON_MAX_CHARS);
     assert_eq!(rules["type"], 2);
     assert_eq!(names(&rules), [
         "config", "add", "edit", "remove", "reorder", "list", "post"

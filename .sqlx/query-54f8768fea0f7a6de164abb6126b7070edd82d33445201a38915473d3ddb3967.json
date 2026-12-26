@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO suggestions_settings\n             (guild_id, suggestions_channel_id, review_channel_id)\n         VALUES ($1, $2, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "54f8768fea0f7a6de164abb6126b7070edd82d33445201a38915473d3ddb3967"
+}

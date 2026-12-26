@@ -1,6 +1,11 @@
+use std::collections::HashSet;
+
+use contracts::privacy::HIDDEN;
 use jiff::civil::Date;
 use jiff_sqlx::ToSqlx;
+use serenity::all::UserId;
 use sqlx::PgPool;
+use zayden_core::as_u64;
 use zayden_core::paginate::{PAGE_SIZE, Window};
 
 use crate::error::Result;
@@ -255,7 +260,12 @@ pub async fn user_rank(
     Ok(rank)
 }
 
-pub(crate) fn line(board: Board, position: u64, row: &Row) -> String {
+pub(crate) fn line(
+    board: Board,
+    position: u64,
+    row: &Row,
+    named: &HashSet<UserId>,
+) -> String {
     let place = match position {
         1 => "🥇".to_owned(),
         2 => "🥈".to_owned(),
@@ -263,7 +273,10 @@ pub(crate) fn line(board: Board, position: u64, row: &Row) -> String {
         n => format!("#{n}"),
     };
     let subject = match board {
-        Board::Users => format!("<@{}>", row.id),
+        Board::Users if named.contains(&UserId::new(as_u64(row.id))) => {
+            format!("<@{}>", row.id)
+        },
+        Board::Users => HIDDEN.to_owned(),
         Board::Current | Board::High | Board::Total => format!("<#{}>", row.id),
     };
     let live = if board == Board::High && row.live { " (live)" } else { "" };

@@ -1,8 +1,9 @@
 use std::collections::HashSet;
 
-use serenity::all::UserId;
+use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::privacy;
+use zayden_app::restrictions::{self, Action};
 use zayden_core::{Capabilities, as_i64, as_u64};
 
 use crate::{ContractError, ProfileSection};
@@ -34,6 +35,9 @@ pub static LEADERBOARDS: PrivacyFeature = PrivacyFeature {
     group: PrivacyGroup::Leaderboards,
     default: true,
 };
+
+/// Shown on boards in place of a member who can't be named.
+pub const HIDDEN: &str = "Hidden member";
 
 pub static DIRECT_MESSAGES: PrivacyFeature = PrivacyFeature {
     key: "direct_messages",
@@ -90,4 +94,31 @@ pub async fn is_allowed(
     user: UserId,
 ) -> Result<bool, ContractError> {
     Ok(allowed(pool, feature, &[user]).await?.contains(&user))
+}
+
+/// Which of `users` a board may name: not those who keep their name to themselves,
+/// and on a server's board not those a moderator there took off it.
+pub async fn named_on_boards(
+    pool: &PgPool,
+    guild: Option<GuildId>,
+    users: &[UserId],
+) -> Result<HashSet<UserId>, ContractError> {
+    let mut named = allowed(pool, &LEADERBOARDS, users).await?;
+    if let Some(guild) = guild {
+        let restricted = off_boards(pool, guild, users).await?;
+        named.retain(|user| !restricted.contains(user));
+    }
+    Ok(named)
+}
+
+/// Whom a moderator took off the boards of the server.
+pub async fn off_boards(
+    pool: &PgPool,
+    guild: GuildId,
+    users: &[UserId],
+) -> sqlx::Result<HashSet<UserId>> {
+    let ids: Vec<_> = users.iter().map(|user| as_i64(user.get())).collect();
+    let guild = as_i64(guild.get());
+    let found = restrictions::among(pool, guild, &ids, Action::Leaderboard).await?;
+    Ok(found.into_iter().map(|user| UserId::new(as_u64(user))).collect())
 }

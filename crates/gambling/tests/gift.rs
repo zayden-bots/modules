@@ -3,12 +3,14 @@ use gambling::GamblingError;
 use gambling::commands::gift::GiftManager;
 use gambling::transfer::reserve;
 use jiff::Timestamp;
-use serenity::all::UserId;
+use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
+use zayden_app::restrictions::{Action, NewRestriction, lift, restrict};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
+const GUILD: GuildId = GuildId::new(50);
 const SENDER: i64 = 1001;
 const RECIPIENT: i64 = 1002;
 
@@ -37,12 +39,26 @@ async fn second_claim_on_the_same_utc_day_fails(pool: PgPool) -> TestResult {
     seed(&pool).await?;
 
     assert!(
-        GiftManager::claim(&pool, Slot::Zayden, id(SENDER)?, id(RECIPIENT)?, 10)
-            .await?
+        GiftManager::claim(
+            &pool,
+            Slot::Zayden,
+            GUILD,
+            id(SENDER)?,
+            id(RECIPIENT)?,
+            10
+        )
+        .await?
     );
     assert!(
-        !GiftManager::claim(&pool, Slot::Zayden, id(SENDER)?, id(RECIPIENT)?, 10)
-            .await?
+        !GiftManager::claim(
+            &pool,
+            Slot::Zayden,
+            GUILD,
+            id(SENDER)?,
+            id(RECIPIENT)?,
+            10
+        )
+        .await?
     );
     Ok(())
 }
@@ -67,6 +83,7 @@ async fn a_refused_gift_can_be_sent_again(pool: PgPool) -> TestResult {
     reserve(
         &mut tx,
         Slot::Zayden,
+        GUILD,
         id(OTHER)?,
         id(RECIPIENT)?,
         9_000,
@@ -76,13 +93,25 @@ async fn a_refused_gift_can_be_sent_again(pool: PgPool) -> TestResult {
     tx.commit().await?;
     let young = newest_eligible(Timestamp::now()) + (60_000 << 22);
 
-    let full =
-        GiftManager::claim(&pool, Slot::Zayden, id(SENDER)?, id(RECIPIENT)?, 2_500)
-            .await;
+    let full = GiftManager::claim(
+        &pool,
+        Slot::Zayden,
+        GUILD,
+        id(SENDER)?,
+        id(RECIPIENT)?,
+        2_500,
+    )
+    .await;
     assert!(matches!(full, Err(GamblingError::ReceiveLimit { left: 1_000, .. })));
-    let too_new =
-        GiftManager::claim(&pool, Slot::Zayden, id(SENDER)?, id(young)?, 2_500)
-            .await;
+    let too_new = GiftManager::claim(
+        &pool,
+        Slot::Zayden,
+        GUILD,
+        id(SENDER)?,
+        id(young)?,
+        2_500,
+    )
+    .await;
     assert!(matches!(
         too_new,
         Err(GamblingError::AccountTooNew { yours: false, .. })
@@ -90,9 +119,51 @@ async fn a_refused_gift_can_be_sent_again(pool: PgPool) -> TestResult {
     assert_eq!(gift_coins(&pool, RECIPIENT).await?, Some(1_000));
 
     assert!(
-        GiftManager::claim(&pool, Slot::Zayden, id(SENDER)?, id(OTHER)?, 2_500)
-            .await?
+        GiftManager::claim(
+            &pool,
+            Slot::Zayden,
+            GUILD,
+            id(SENDER)?,
+            id(OTHER)?,
+            2_500
+        )
+        .await?
     );
     assert_eq!(gift_coins(&pool, OTHER).await?, Some(2_500));
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_restricted_member_keeps_todays_gift(pool: PgPool) -> TestResult {
+    seed(&pool).await?;
+    let mut conn = pool.acquire().await?;
+    let guild = GUILD.get().cast_signed();
+    restrict(&mut conn, &NewRestriction {
+        guild,
+        user: SENDER,
+        action: Action::Transfer,
+        by: 9,
+        reason: None,
+        until: None,
+    })
+    .await?;
+    let gift = async || {
+        GiftManager::claim(
+            &pool,
+            Slot::Zayden,
+            GUILD,
+            id(SENDER)?,
+            id(RECIPIENT)?,
+            10,
+        )
+        .await
+        .map_err(Box::<dyn std::error::Error>::from)
+    };
+
+    assert!(gift().await.is_err());
+    assert_eq!(gift_coins(&pool, RECIPIENT).await?, Some(1_000));
+
+    assert!(lift(&pool, guild, SENDER, Action::Transfer).await?);
+    assert!(gift().await?);
     Ok(())
 }

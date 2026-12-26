@@ -1,16 +1,20 @@
 use contracts::eligibility::{eligible_at, newest_eligible};
 use gambling::commands::send::SendManager;
-use gambling::transfer::reserve;
+use gambling::transfer::{check_restrictions, reserve};
 use gambling::{GamblingError, tomorrow};
 use jiff::Timestamp;
-use serenity::all::UserId;
+use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
+use zayden_app::restrictions::{self, Action, NewRestriction};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const DAY_ONE: &str = "2026-03-04T23:59:59Z";
 const DAY_TWO: &str = "2026-03-05T00:00:00Z";
+
+const GUILD: GuildId = GuildId::new(50);
+const OTHER_GUILD: GuildId = GuildId::new(51);
 
 const fn id(raw: i64) -> UserId {
     UserId::new(raw.unsigned_abs())
@@ -49,7 +53,8 @@ async fn attempt(
     at: Timestamp,
 ) -> gambling::Result<()> {
     let mut tx = pool.begin().await?;
-    reserve(&mut tx, Slot::Zayden, id(sender), id(recipient), amount, at).await?;
+    reserve(&mut tx, Slot::Zayden, GUILD, id(sender), id(recipient), amount, at)
+        .await?;
     tx.commit().await?;
     Ok(())
 }
@@ -60,8 +65,15 @@ async fn send(
     recipient: i64,
     amount: i64,
 ) -> gambling::Result<bool> {
-    SendManager::transfer(pool, Slot::Zayden, id(sender), id(recipient), amount)
-        .await
+    SendManager::transfer(
+        pool,
+        Slot::Zayden,
+        GUILD,
+        id(sender),
+        id(recipient),
+        amount,
+    )
+    .await
 }
 
 /// `(user, sent, received)` of every stored row.
@@ -194,6 +206,14 @@ fn refusals_say_why() {
             "They can receive `0` more coins today. The limit resets <t:5:R>.",
         ),
         (GamblingError::NotInServer, "They aren't in this server."),
+        (
+            GamblingError::Restricted { yours: true },
+            "A moderator has stopped you from moving coins to or from other members in this server.",
+        ),
+        (
+            GamblingError::Restricted { yours: false },
+            "They can't send or receive coins in this server.",
+        ),
     ] {
         assert_eq!(error.to_string(), message);
     }
@@ -279,4 +299,60 @@ async fn first_transfers_at_once_cannot_pass_the_cap(pool: PgPool) -> TestResult
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn later_transfers_at_once_cannot_pass_the_cap(pool: PgPool) -> TestResult {
     race(&pool, 100).await
+}
+
+async fn restrict(pool: &PgPool, guild: GuildId, user: i64) -> sqlx::Result<()> {
+    let mut conn = pool.acquire().await?;
+    restrictions::restrict(&mut conn, &NewRestriction {
+        guild: guild.get().cast_signed(),
+        user,
+        action: Action::Transfer,
+        by: 9,
+        reason: None,
+        until: None,
+    })
+    .await
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_restricted_member_neither_sends_nor_receives(pool: PgPool) -> TestResult {
+    wallet(&pool, 1, 100).await?;
+    wallet(&pool, 2, 100).await?;
+    restrict(&pool, OTHER_GUILD, 1).await?;
+    assert!(send(&pool, 1, 2, 10).await?, "another server's restriction");
+
+    restrict(&pool, GUILD, 1).await?;
+    let sent = send(&pool, 1, 2, 10).await;
+    assert!(matches!(sent, Err(GamblingError::Restricted { yours: true })));
+    let received = send(&pool, 2, 1, 10).await;
+    assert!(matches!(received, Err(GamblingError::Restricted { yours: false })));
+
+    let coins = sqlx::query_scalar!("SELECT coins FROM gambling ORDER BY user_id")
+        .fetch_all(&pool)
+        .await?;
+    assert_eq!(coins, [90, 110]);
+    assert_eq!(counted(&pool).await?, [(1, 10, 0), (2, 0, 10)]);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_restriction_covers_both_sides_of_a_stake(pool: PgPool) -> TestResult {
+    let check = async |you, other: Option<i64>| {
+        check_restrictions(&pool, GUILD, id(you), other.map(id)).await
+    };
+    check(1, Some(2)).await?;
+
+    restrict(&pool, GUILD, 1).await?;
+    for (you, other, whose) in
+        [(1, None, true), (1, Some(2), true), (2, Some(1), false)]
+    {
+        let refused = check(you, other).await;
+        assert!(
+            matches!(refused, Err(GamblingError::Restricted { yours }) if yours == whose),
+            "{you} {other:?}: {refused:?}"
+        );
+    }
+    check(2, None).await?;
+    check(2, Some(3)).await?;
+    Ok(())
 }

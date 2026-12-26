@@ -2,6 +2,7 @@ mod discord;
 pub mod error;
 mod infraction;
 pub mod logs;
+pub mod restrictions;
 
 pub use discord::ModerationModule;
 pub use error::ModerationError;

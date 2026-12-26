@@ -1,7 +1,8 @@
-use serenity::all::{ChannelId, GuildId};
-use sqlx::FromRow;
+use serenity::all::{ChannelId, GuildId, UserId};
+use sqlx::{FromRow, PgPool};
 use zayden_app::config::SettingsStore;
 use zayden_app::config::tables::SuggestionsSettingsRow;
+use zayden_app::restrictions::{self, Action};
 use zayden_core::{as_i64, as_u64};
 
 use crate::ReviewThresholds;
@@ -43,4 +44,15 @@ impl SuggestionsGuildRow {
             demote_threshold: row.demote_threshold,
         }))
     }
+}
+
+pub(crate) async fn may_suggest(
+    pool: &PgPool,
+    guild: GuildId,
+    author: UserId,
+) -> sqlx::Result<bool> {
+    let (guild, author) = (as_i64(guild.get()), as_i64(author.get()));
+    let restricted =
+        restrictions::is_restricted(pool, guild, author, Action::Suggestion).await?;
+    Ok(!restricted)
 }

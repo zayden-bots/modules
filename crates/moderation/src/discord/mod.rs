@@ -4,10 +4,12 @@ use zayden_core::{CommandMetadata, Module, OverlapError, RegistryBuilder};
 
 mod infraction;
 mod logs;
+mod restrict;
 mod rules;
 
 use infraction::Infraction;
 use logs::{Logs, LogsPager};
+use restrict::Restrict;
 use rules::RulesCommand;
 
 fn moderator_metadata() -> CommandMetadata {
@@ -41,6 +43,7 @@ impl Module for ModerationModule {
     fn register(&self, b: &mut RegistryBuilder) -> Result<(), OverlapError> {
         b.add_fragment(Infraction)?
             .add_fragment(Logs)?
+            .add_fragment(Restrict)?
             .add_fragment(RulesCommand)?
             .add_component(LogsPager)?;
         Ok(())

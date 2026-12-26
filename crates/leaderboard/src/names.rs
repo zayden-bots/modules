@@ -72,7 +72,8 @@ impl Names {
         self.label(http, pool, audience, place, &subjects).await
     }
 
-    /// Privacy choices are read every time, so a change shows at once.
+    /// Privacy choices and restrictions are read every time, so a change shows at
+    /// once.
     pub async fn label(
         &self,
         http: &Http,
@@ -88,7 +89,7 @@ impl Names {
                 Subject::Channel(_) | Subject::Guild(_) => None,
             })
             .collect();
-        let named = named(pool, &users).await;
+        let named = named(pool, place, &users).await;
 
         join_all(subjects.iter().map(async |subject| {
             if let Subject::User(user) = subject

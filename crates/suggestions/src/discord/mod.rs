@@ -66,6 +66,7 @@ impl Module for SuggestionsModule {
                 }
                 Suggestions::message(
                     &cx.ctx.http,
+                    &cx.app.db,
                     new_message,
                     &cx.app.settings.suggestions,
                 )
@@ -74,6 +75,7 @@ impl Module for SuggestionsModule {
             FullEvent::ReactionAdd { add_reaction, .. } => {
                 Suggestions::reaction(
                     &cx.ctx.http,
+                    &cx.app.db,
                     add_reaction,
                     &cx.app.settings.suggestions,
                 )
@@ -82,6 +84,7 @@ impl Module for SuggestionsModule {
             FullEvent::ReactionRemove { removed_reaction, .. } => {
                 Suggestions::reaction(
                     &cx.ctx.http,
+                    &cx.app.db,
                     removed_reaction,
                     &cx.app.settings.suggestions,
                 )

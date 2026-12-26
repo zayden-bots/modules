@@ -13,6 +13,7 @@ use seed::{seed_carryover, seed_guild_row};
 use serenity::all::{GuildId, UserId};
 use sqlx::{PgConnection, PgPool};
 use zayden_app::applications::Slot;
+use zayden_app::restrictions::{Action, NewRestriction, lift, restrict};
 use zayden_app::state::AppState;
 use zayden_core::{Capabilities, CapabilityBuilder};
 
@@ -334,4 +335,35 @@ async fn the_global_board_orders_by_total_then_user(pool: PgPool) {
             Some(rank)
         );
     }
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_restricted_member_earns_nothing_in_that_server(pool: PgPool) {
+    let app = app(&pool);
+    let caps = caps(&app, Vec::new());
+    let guild = GUILD.get().cast_signed();
+    let user = USER.get().cast_signed();
+    let mut conn = pool.acquire().await.unwrap();
+    restrict(&mut conn, &NewRestriction {
+        guild,
+        user,
+        action: Action::Xp,
+        by: 9,
+        reason: None,
+        until: None,
+    })
+    .await
+    .unwrap();
+    let award = async |guild| {
+        award_message(&pool, &caps, Slot::Zayden, guild, USER, MessageXp::new(20))
+            .await
+            .unwrap()
+    };
+
+    assert_eq!(award(GUILD).await, None);
+    assert_eq!(guild_total(&pool, Slot::Zayden, GUILD, USER).await.unwrap(), None);
+    assert!(award(OTHER_GUILD).await.is_some());
+
+    assert!(lift(&pool, guild, user, Action::Xp).await.unwrap());
+    assert!(award(GUILD).await.is_some(), "the one-minute gate stayed open");
 }

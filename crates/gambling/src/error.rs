@@ -26,6 +26,10 @@ pub enum GamblingError {
     SelfGift,
     SelfSend,
     NotInServer,
+    /// A moderator took transfers away from one of the two.
+    Restricted {
+        yours: bool,
+    },
     /// `at` is when the account becomes old enough, in Unix seconds.
     AccountTooNew {
         yours: bool,
@@ -96,6 +100,13 @@ impl std::fmt::Display for GamblingError {
             },
             Self::SelfSend => write!(f, "You cannot send funds to yourself"),
             Self::NotInServer => write!(f, "They aren't in this server."),
+            Self::Restricted { yours: true } => write!(
+                f,
+                "A moderator has stopped you from moving coins to or from other members in this server."
+            ),
+            Self::Restricted { yours: false } => {
+                write!(f, "They can't send or receive coins in this server.")
+            },
             Self::AccountTooNew { yours: true, at } => write!(
                 f,
                 "Your account is too new to send coins. Try again <t:{at}:R>."
@@ -167,6 +178,7 @@ impl std::error::Error for GamblingError {
             | Self::SelfGift
             | Self::SelfSend
             | Self::NotInServer
+            | Self::Restricted { .. }
             | Self::AccountTooNew { .. }
             | Self::SendLimit { .. }
             | Self::ReceiveLimit { .. }
@@ -198,6 +210,7 @@ impl Respond for GamblingError {
             | Self::SelfGift
             | Self::SelfSend
             | Self::NotInServer
+            | Self::Restricted { .. }
             | Self::AccountTooNew { .. }
             | Self::SendLimit { .. }
             | Self::ReceiveLimit { .. }
@@ -277,6 +290,7 @@ impl From<GamblingError> for HandlerError {
             | GamblingError::SelfGift
             | GamblingError::SelfSend
             | GamblingError::NotInServer
+            | GamblingError::Restricted { .. }
             | GamblingError::AccountTooNew { .. }
             | GamblingError::SendLimit { .. }
             | GamblingError::ReceiveLimit { .. }

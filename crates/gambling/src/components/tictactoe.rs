@@ -33,6 +33,7 @@ use zayden_core::{
 
 use crate::components::TicTacToeCustomId;
 use crate::games::tiktactoe::{EMOJI_P1, EMOJI_P2};
+use crate::transfer::check_restrictions;
 use crate::turn::{ignore_press, in_time, show_move};
 use crate::{
     Coins,
@@ -160,6 +161,12 @@ async fn accept(
     let mut state = TicTacToe::try_from(interaction)?;
 
     state.players[1] = interaction.user().id;
+
+    // The winner takes the other's stake.
+    if let Some(guild) = interaction.guild_id {
+        let [challenger, you] = state.players;
+        check_restrictions(pool, guild, you, Some(challenger)).await?;
+    }
 
     let p1_row = state.p1_row(pool, slot).await?;
     let p2_row = state.p2_row(pool, slot).await?;

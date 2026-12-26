@@ -17,11 +17,13 @@ use serenity::all::{
     Reaction,
     ReactionType,
 };
+use sqlx::PgPool;
 use tracing::debug;
 use zayden_app::config::SettingsStore;
 use zayden_app::config::tables::SuggestionsSettingsRow;
 
 use crate::layout::{Candidate, candidate, parse_link, thread_name};
+use crate::manager::may_suggest;
 use crate::{Result, Suggestions, SuggestionsGuildRow};
 
 struct Suggestion {
@@ -50,6 +52,7 @@ impl Suggestion {
 impl Suggestions {
     pub async fn reaction(
         http: &Http,
+        pool: &PgPool,
         reaction: &Reaction,
         settings: &SettingsStore<SuggestionsSettingsRow>,
     ) -> Result<()> {
@@ -131,6 +134,11 @@ impl Suggestions {
 
                         return Ok(());
                     }
+                }
+
+                if !may_suggest(pool, guild_id, message.author.id).await? {
+                    debug!(%guild_id, message_id = %message.id, "author is restricted; not sent to review");
+                    return Ok(());
                 }
 
                 review_channel_id

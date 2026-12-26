@@ -7,6 +7,7 @@ use serenity::all::{
     CreateCommandOption,
     CreateEmbed,
     EditInteractionResponse,
+    GuildId,
     Mentionable,
     ResolvedOption,
     ResolvedValue,
@@ -138,13 +139,15 @@ impl SendManager {
     pub async fn transfer(
         pool: &PgPool,
         slot: Slot,
+        guild: GuildId,
         sender: UserId,
         recipient: UserId,
         amount: i64,
     ) -> Result<bool> {
         let mut tx = pool.begin().await?;
 
-        reserve(&mut tx, slot, sender, recipient, amount, Timestamp::now()).await?;
+        reserve(&mut tx, slot, guild, sender, recipient, amount, Timestamp::now())
+            .await?;
 
         let debit = sqlx::query!(
             "UPDATE gambling
@@ -199,9 +202,9 @@ impl Commands {
         if recipient.id == interaction.user().id {
             return Err(GamblingError::SelfSend);
         }
-        if member.is_none() {
+        let Some(guild) = interaction.guild_id.filter(|_| member.is_some()) else {
             return Err(GamblingError::NotInServer);
-        }
+        };
 
         let Some(ResolvedValue::Integer(amount)) = options.remove("amount") else {
             return Err(GamblingError::InvalidAmount);
@@ -238,6 +241,7 @@ impl Commands {
         if !SendManager::transfer(
             pool,
             slot,
+            guild,
             interaction.user().id,
             recipient.id,
             amount,

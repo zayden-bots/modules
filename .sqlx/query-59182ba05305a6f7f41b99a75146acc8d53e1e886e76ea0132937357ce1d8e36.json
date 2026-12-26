@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT \n                vc.id, \n                vc.owner_id, \n                COALESCE(\n                    (SELECT array_agg(user_id) FROM voice_channel_trusted_users WHERE channel_id = vc.id), \n                    ARRAY[]::int[]\n                ) AS \"trusted_ids!\", \n                COALESCE(\n                    (SELECT array_agg(user_id) FROM voice_channel_invites WHERE channel_id = vc.id), \n                    ARRAY[]::int[]\n                ) AS \"invites!\", \n                vc.password, \n                vc.persistent, \n                vc.mode AS \"mode: TempVoiceMode\" \n            FROM voice_channels vc\n            WHERE vc.id = $1;",
+  "query": "SELECT\n                vc.id,\n                vc.owner_id,\n                COALESCE(\n                    (SELECT array_agg(user_id) FROM voice_channel_trusted_users WHERE channel_id = vc.id),\n                    ARRAY[]::int[]\n                ) AS \"trusted_ids!\",\n                COALESCE(\n                    (SELECT array_agg(user_id) FROM voice_channel_invites WHERE channel_id = vc.id),\n                    ARRAY[]::int[]\n                ) AS \"invites!\",\n                vc.password,\n                vc.persistent,\n                vc.mode AS \"mode: TempVoiceMode\"\n            FROM voice_channels vc\n            WHERE vc.id = $1;",
   "describe": {
     "columns": [
       {
@@ -98,5 +98,5 @@
       false
     ]
   },
-  "hash": "3d5a9647d1f3ab05e6c51ef16775abd4bf4350089ab26af9bb997c80bc0e8073"
+  "hash": "59182ba05305a6f7f41b99a75146acc8d53e1e886e76ea0132937357ce1d8e36"
 }
