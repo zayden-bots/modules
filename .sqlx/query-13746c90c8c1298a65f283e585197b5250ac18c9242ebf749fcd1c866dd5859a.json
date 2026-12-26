@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gambling_effects (slot, user_id, item_id, expiry)\n        VALUES ('zayden', $1, $2, now() + $3::text::interval)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "13746c90c8c1298a65f283e585197b5250ac18c9242ebf749fcd1c866dd5859a"
+}

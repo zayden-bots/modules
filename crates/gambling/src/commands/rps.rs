@@ -89,8 +89,9 @@ impl Commands {
             winner == Some(true),
         ));
 
+        let mut tx = pool.begin().await?;
         let payout_result = EffectsManager::payout(
-            pool,
+            &mut tx,
             slot,
             interaction.user().id,
             "rps",
@@ -109,7 +110,12 @@ impl Commands {
             caps,
             interaction.guild_id,
         )
-        .settle(interaction.channel_id, &GameDelta::coins(payout - bet), &event)
+        .settle_tx(
+            tx,
+            interaction.channel_id,
+            &GameDelta::coins(payout - bet),
+            &event,
+        )
         .await?;
 
         let title = if winner == Some(true) {

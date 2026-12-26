@@ -6,7 +6,7 @@ use serenity::all::{
     HttpError,
     JsonErrorCode,
 };
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, Transaction};
 use tracing::error;
 use zayden_app::applications::Slot;
 use zayden_core::{Capabilities, EmojiCache};
@@ -78,9 +78,21 @@ impl<'a> Dispatch<'a> {
         delta: &GameDelta,
         event: &Event,
     ) -> Result<i64> {
-        let stored = GameRow::commit(self.pool, self.slot, event.user_id(), delta)
+        self.settle_tx(self.pool.begin().await?, channel, delta, event).await
+    }
+
+    /// `settle` that ends a transaction the game already began.
+    pub async fn settle_tx(
+        &self,
+        mut tx: Transaction<'_, Postgres>,
+        channel: GenericChannelId,
+        delta: &GameDelta,
+        event: &Event,
+    ) -> Result<i64> {
+        let stored = GameRow::commit_tx(&mut tx, self.slot, event.user_id(), delta)
             .await?
             .ok_or(GamblingError::TransactionConflict)?;
+        tx.commit().await?;
         Ok(stored.coins + self.fire_or_log(channel, event).await.coins)
     }
 

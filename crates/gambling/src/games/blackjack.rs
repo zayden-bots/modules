@@ -128,6 +128,12 @@ impl GameDetails {
         &self.hands
     }
 
+    /// Grows with every move, so it names one position of this game.
+    #[must_use]
+    pub fn turn(&self) -> usize {
+        self.hands.iter().map(Vec::len).sum::<usize>() + self.active
+    }
+
     #[must_use]
     pub const fn active(&self) -> usize {
         self.active
@@ -690,8 +696,9 @@ async fn game_end_common(
         win == Some(true),
     ));
 
+    let mut tx = dispatch.pool.begin().await?;
     let PayoutResult { payout, effects } = EffectsManager::payout(
-        dispatch.pool,
+        &mut tx,
         dispatch.slot,
         player.user_id,
         "blackjack",
@@ -702,7 +709,7 @@ async fn game_end_common(
     .await;
 
     let coins = dispatch
-        .settle(player.channel_id, &GameDelta::coins(payout), &event)
+        .settle_tx(tx, player.channel_id, &GameDelta::coins(payout), &event)
         .await?;
 
     Ok((payout, coins, effects))

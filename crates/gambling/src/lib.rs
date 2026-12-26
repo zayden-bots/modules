@@ -22,6 +22,7 @@ pub mod models;
 pub mod section;
 pub mod stamina;
 pub mod transfer;
+pub mod turn;
 pub mod utils;
 mod wallet;
 mod worker;
@@ -81,6 +82,7 @@ pub use models::{
 };
 pub use section::GamblingSection;
 pub use stamina::{StaminaCron, StaminaManager};
+pub use turn::Turn;
 pub use wallet::GamblingWallet;
 pub use worker::GamblingWorker;
 

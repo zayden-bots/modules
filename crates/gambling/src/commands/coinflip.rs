@@ -87,8 +87,9 @@ impl Commands {
             winner,
         ));
 
+        let mut tx = pool.begin().await?;
         let payout_result = EffectsManager::payout(
-            pool,
+            &mut tx,
             slot,
             interaction.user().id,
             "coinflip",
@@ -107,7 +108,12 @@ impl Commands {
             caps,
             interaction.guild_id,
         )
-        .settle(interaction.channel_id, &GameDelta::coins(payout - bet), &event)
+        .settle_tx(
+            tx,
+            interaction.channel_id,
+            &GameDelta::coins(payout - bet),
+            &event,
+        )
         .await?;
 
         let (coin, title) = if edge {

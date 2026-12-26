@@ -2049,7 +2049,6 @@ dependencies = [
  "async-trait",
  "bigdecimal",
  "contracts",
- "futures",
  "jiff 1.1.1",
  "jiff-sqlx",
  "rand 0.10.5",

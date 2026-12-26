@@ -15,8 +15,9 @@ use serenity::all::{
     CreateInteractionResponseMessage,
     EmojiId,
     MessageFlags,
+    UserId,
 };
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
 use zayden_core::{Capabilities, EmojiCache, FormatNum, RuntimeState};
@@ -36,6 +37,7 @@ use crate::games::blackjack::{
     sum_cards,
     surrender_button,
 };
+use crate::turn::{ignore_press, show_move};
 use crate::utils::effects_summary;
 use crate::{
     EffectsManager,
@@ -44,6 +46,7 @@ use crate::{
     GameDelta,
     Result,
     ShopCurrency,
+    Turn,
 };
 
 pub struct Blackjack;
@@ -64,6 +67,10 @@ impl Blackjack {
 
         let mut game = GameDetails::from_components(&emojis, board(interaction))?;
 
+        let Some(tx) = play(interaction, pool, slot, &game).await? else {
+            return ignore_press(&ctx.http, interaction).await;
+        };
+
         game.add_card()?;
 
         if game.player_value(&emojis)? > 21 && !game.advance_hand() {
@@ -75,12 +82,10 @@ impl Blackjack {
                 caps,
                 interaction.guild_id,
             );
-            game_end(ctx, interaction, &dispatch, game).await?;
-
-            return Ok(());
+            return game_end(ctx, interaction, &dispatch, tx, game).await;
         }
 
-        continue_round(ctx, interaction, &emojis, &game).await
+        continue_round(ctx, interaction, &emojis, tx, &game).await
     }
 
     pub async fn stand(
@@ -98,8 +103,12 @@ impl Blackjack {
 
         let mut game = GameDetails::from_components(&emojis, board(interaction))?;
 
+        let Some(tx) = play(interaction, pool, slot, &game).await? else {
+            return ignore_press(&ctx.http, interaction).await;
+        };
+
         if game.advance_hand() {
-            return continue_round(ctx, interaction, &emojis, &game).await;
+            return continue_round(ctx, interaction, &emojis, tx, &game).await;
         }
 
         let dispatch = Dispatch::new(
@@ -110,9 +119,7 @@ impl Blackjack {
             caps,
             interaction.guild_id,
         );
-        game_end(ctx, interaction, &dispatch, game).await?;
-
-        Ok(())
+        game_end(ctx, interaction, &dispatch, tx, game).await
     }
 
     pub async fn double(
@@ -130,14 +137,11 @@ impl Blackjack {
 
         let mut game = GameDetails::from_components(&emojis, board(interaction))?;
 
-        if !GamblingManager::bet(pool, slot, interaction.user().id, game.bet())
-            .await?
-        {
-            return Err(GamblingError::InsufficientFunds {
-                required: game.bet(),
-                currency: ShopCurrency::Coins,
-            });
-        }
+        let Some(mut tx) = play(interaction, pool, slot, &game).await? else {
+            return ignore_press(&ctx.http, interaction).await;
+        };
+
+        stake_again(&mut tx, slot, interaction.user().id, game.bet()).await?;
 
         game.double_bet();
         game.add_card()?;
@@ -150,9 +154,7 @@ impl Blackjack {
             caps,
             interaction.guild_id,
         );
-        game_end(ctx, interaction, &dispatch, game).await?;
-
-        Ok(())
+        game_end(ctx, interaction, &dispatch, tx, game).await
     }
 
     pub async fn split(
@@ -175,18 +177,15 @@ impl Blackjack {
             ));
         }
 
-        if !GamblingManager::bet(pool, slot, interaction.user().id, game.bet())
-            .await?
-        {
-            return Err(GamblingError::InsufficientFunds {
-                required: game.bet(),
-                currency: ShopCurrency::Coins,
-            });
-        }
+        let Some(mut tx) = play(interaction, pool, slot, &game).await? else {
+            return ignore_press(&ctx.http, interaction).await;
+        };
+
+        stake_again(&mut tx, slot, interaction.user().id, game.bet()).await?;
 
         game.split()?;
 
-        continue_round(ctx, interaction, &emojis, &game).await
+        continue_round(ctx, interaction, &emojis, tx, &game).await
     }
 
     pub async fn surrender(
@@ -216,8 +215,12 @@ impl Blackjack {
             false,
         ));
 
+        let Some(mut tx) = play(interaction, pool, slot, &game).await? else {
+            return ignore_press(&ctx.http, interaction).await;
+        };
+
         let payout_result = EffectsManager::payout(
-            pool,
+            &mut tx,
             slot,
             interaction.user().id,
             "blackjack",
@@ -237,7 +240,7 @@ impl Blackjack {
             caps,
             interaction.guild_id,
         )
-        .settle(interaction.channel_id, &GameDelta::coins(payout), &event)
+        .settle_tx(tx, interaction.channel_id, &GameDelta::coins(payout), &event)
         .await?;
 
         let coin = emojis.emoji("heads").map_err(|n| {
@@ -266,6 +269,31 @@ impl Blackjack {
         );
 
         update(ctx, interaction, board, Colour::RED).await
+    }
+}
+
+async fn play(
+    interaction: &ComponentInteraction,
+    pool: &PgPool,
+    slot: Slot,
+    game: &GameDetails,
+) -> Result<Option<Transaction<'static, Postgres>>> {
+    Ok(Turn::of(interaction, game.turn())?.play(pool, slot).await?)
+}
+
+async fn stake_again(
+    conn: &mut PgConnection,
+    slot: Slot,
+    user: UserId,
+    bet: i64,
+) -> Result<()> {
+    if GamblingManager::take_coins(conn, slot, user, bet).await? {
+        Ok(())
+    } else {
+        Err(GamblingError::InsufficientFunds {
+            required: bet,
+            currency: ShopCurrency::Coins,
+        })
     }
 }
 
@@ -319,6 +347,7 @@ async fn continue_round(
     ctx: &Context,
     interaction: &ComponentInteraction,
     emojis: &EmojiCache,
+    tx: Transaction<'_, Postgres>,
     game: &GameDetails,
 ) -> Result<()> {
     let first_action = game.player_hand().len() == 2;
@@ -339,24 +368,18 @@ async fn continue_round(
         CreateContainer::new(components).accent_colour(Colour::TEAL),
     );
 
-    interaction
-        .create_response(
-            &ctx.http,
-            CreateInteractionResponse::UpdateMessage(
-                CreateInteractionResponseMessage::new()
-                    .flags(MessageFlags::IS_COMPONENTS_V2)
-                    .components(vec![container]),
-            ),
-        )
-        .await?;
+    let position = CreateInteractionResponseMessage::new()
+        .flags(MessageFlags::IS_COMPONENTS_V2)
+        .components(vec![container]);
 
-    Ok(())
+    show_move(&ctx.http, interaction, tx, position).await
 }
 
 async fn game_end(
     ctx: &Context,
     interaction: &ComponentInteraction,
     dispatch: &Dispatch<'_>,
+    mut tx: Transaction<'_, Postgres>,
     mut game: GameDetails,
 ) -> Result<()> {
     let emojis = dispatch.emojis;
@@ -403,7 +426,7 @@ async fn game_end(
     ));
 
     let payout_result = EffectsManager::payout(
-        dispatch.pool,
+        &mut tx,
         dispatch.slot,
         interaction.user().id,
         "blackjack",
@@ -416,7 +439,7 @@ async fn game_end(
 
     // The bets were taken when they were placed.
     let coins = dispatch
-        .settle(interaction.channel_id, &GameDelta::coins(payout), &event)
+        .settle_tx(tx, interaction.channel_id, &GameDelta::coins(payout), &event)
         .await?;
 
     let coin = emojis

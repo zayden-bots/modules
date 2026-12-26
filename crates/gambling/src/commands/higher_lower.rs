@@ -95,7 +95,7 @@ impl Commands {
             GamblingError::Internal("emoji not in card_to_num map".to_string())
         })?;
 
-        let embed = create_embed(&format!("<:{num}:{emoji}>"), 0, bet, 0, true);
+        let embed = create_embed(&format!("<:{num}:{emoji}>"), 0, bet, 0);
 
         let higher_btn = CreateButton::new(HigherLowerCustomId::Higher.as_str())
             .emoji('☝')

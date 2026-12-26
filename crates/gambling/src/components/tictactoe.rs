@@ -33,7 +33,19 @@ use zayden_core::{
 
 use crate::components::TicTacToeCustomId;
 use crate::games::tiktactoe::{EMOJI_P1, EMOJI_P2};
-use crate::{Coins, EffectsManager, GamblingError, GameDelta, GameRow, Result};
+use crate::turn::{ignore_press, in_time, show_move};
+use crate::{
+    Coins,
+    EffectsManager,
+    GamblingError,
+    GameDelta,
+    GameRow,
+    Result,
+    Turn,
+};
+
+/// The turn that answers the challenge; every mark on the board is a later one.
+const INVITE: usize = 0;
 
 type Board = Vec<Vec<Option<ReactionType>>>;
 
@@ -66,7 +78,7 @@ impl TicTacToe {
                     return Err(GamblingError::NotYourGame);
                 }
 
-                cancel(&ctx.http, interaction).await?;
+                cancel(&ctx.http, interaction, pool, slot).await?;
             },
             TicTacToeCustomId::Accept => {
                 accept(&ctx.http, interaction, pool, slot, caps, &emojis).await?;
@@ -123,17 +135,22 @@ impl TryFrom<&ComponentInteraction> for TicTacToe {
     }
 }
 
-async fn cancel(http: &Http, interaction: &ComponentInteraction) -> Result<()> {
+async fn cancel(
+    http: &Http,
+    interaction: &ComponentInteraction,
+    pool: &PgPool,
+    slot: Slot,
+) -> Result<()> {
+    let Some(tx) = Turn::of(interaction, INVITE)?.play(pool, slot).await? else {
+        return ignore_press(http, interaction).await;
+    };
+
     let embed = CreateEmbed::new().title("TicTacToe").description("Game cancelled");
 
     let msg =
         CreateInteractionResponseMessage::new().embed(embed).components(Vec::new());
 
-    interaction
-        .create_response(http, CreateInteractionResponse::UpdateMessage(msg))
-        .await?;
-
-    Ok(())
+    show_move(http, interaction, tx, msg).await
 }
 
 async fn accept(
@@ -182,15 +199,15 @@ async fn accept(
     stakes.sort_unstable_by_key(|&(_, user_id)| user_id);
 
     let stake = GameDelta::coins(-state.bet);
-    let mut tx = pool.begin().await?;
+    let Some(mut tx) = Turn::of(interaction, INVITE)?.play(pool, slot).await? else {
+        return Ok(());
+    };
 
     for (player, _) in stakes {
         GameRow::commit_tx(&mut tx, slot, player, &stake)
             .await?
             .ok_or(GamblingError::TransactionConflict)?;
     }
-
-    tx.commit().await?;
 
     let blank = emojis
         .emoji("blank")
@@ -220,12 +237,14 @@ async fn accept(
         })
         .collect::<Vec<_>>();
 
-    interaction
-        .edit_response(
-            http,
-            EditInteractionResponse::new().embed(embed).components(components),
-        )
-        .await?;
+    in_time(interaction.edit_response(
+        http,
+        EditInteractionResponse::new().embed(embed).components(components),
+    ))
+    .await?;
+
+    // Only now, so nobody pays for a board Discord didn't show.
+    tx.commit().await?;
 
     Ok(())
 }
@@ -284,14 +303,20 @@ async fn make_move(
     let board =
         build_board(&interaction.message.components, size, i, j, &player_emoji);
 
+    let turn = INVITE + marks(&board);
+    let Some(mut tx) = Turn::of(interaction, turn)?.play(pool, slot).await? else {
+        return ignore_press(http, interaction).await;
+    };
+
     let won = check_win(&board, &player_emoji);
     let draw = !won && check_draw(&board);
 
     if won {
         let winner = current_turn;
-        GameRow::commit(pool, slot, winner, &GameDelta::coins(2 * bet))
+        GameRow::commit_tx(&mut tx, slot, winner, &GameDelta::coins(2 * bet))
             .await?
             .ok_or(GamblingError::TransactionConflict)?;
+        tx.commit().await?;
 
         let embed = CreateEmbed::new()
             .title("TicTacToe")
@@ -308,11 +333,14 @@ async fn make_move(
             )
             .await?;
     } else if draw {
-        for &player in &players {
-            GameRow::commit(pool, slot, player, &GameDelta::coins(bet))
+        let mut refunds = players;
+        refunds.sort_unstable();
+        for player in refunds {
+            GameRow::commit_tx(&mut tx, slot, player, &GameDelta::coins(bet))
                 .await?
                 .ok_or(GamblingError::TransactionConflict)?;
         }
+        tx.commit().await?;
 
         let embed =
             CreateEmbed::new().title("TicTacToe").description("It's a draw!");
@@ -339,16 +367,11 @@ async fn make_move(
                 players[0], players[1], bet
             )));
 
-        interaction
-            .create_response(
-                http,
-                CreateInteractionResponse::UpdateMessage(
-                    CreateInteractionResponseMessage::new()
-                        .embed(embed)
-                        .components(board_to_components(&board, false)),
-                ),
-            )
-            .await?;
+        let position = CreateInteractionResponseMessage::new()
+            .embed(embed)
+            .components(board_to_components(&board, false));
+
+        show_move(http, interaction, tx, position).await?;
     }
 
     Ok(())
@@ -477,11 +500,18 @@ fn check_win(board: &Board, target: &ReactionType) -> bool {
 }
 
 fn check_draw(board: &Board) -> bool {
+    marks(board) == board.iter().flatten().count()
+}
+
+/// How many cells the players have taken.
+fn marks(board: &Board) -> usize {
     let x_emoji = ReactionType::from(EMOJI_P1);
     let o_emoji = ReactionType::from(EMOJI_P2);
 
     board
         .iter()
         .flatten()
-        .all(|cell| cell.as_ref().is_some_and(|e| e == &x_emoji || e == &o_emoji))
+        .flatten()
+        .filter(|&mark| mark == &x_emoji || mark == &o_emoji)
+        .count()
 }

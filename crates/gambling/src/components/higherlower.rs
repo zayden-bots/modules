@@ -12,7 +12,7 @@ use serenity::all::{
     EmojiId,
     parse_emoji,
 };
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, Transaction};
 use tokio::sync::RwLock;
 use zayden_app::applications::Slot;
 use zayden_app::stats::{self, Bump};
@@ -21,6 +21,7 @@ use zayden_core::{Capabilities, EmojiCache, FormatNum, RuntimeState, as_i64};
 use crate::components::HigherLowerCustomId;
 use crate::events::{Dispatch, Event, GameEvent};
 use crate::games::higherlower::create_embed;
+use crate::turn::{ignore_press, show_move};
 use crate::{
     CARD_DECK,
     GamblingError,
@@ -29,6 +30,7 @@ use crate::{
     GameRow,
     HIGHERLOWER,
     Result,
+    Turn,
     card_deck,
     card_to_num,
 };
@@ -74,14 +76,17 @@ impl HigherLower {
         };
 
         let mut details = Self::try_from(interaction)?;
+        let turn = Turn::of(interaction, details.seq.len())?;
+        let Some(mut tx) = turn.play(pool, slot).await? else {
+            return ignore_press(&ctx.http, interaction).await;
+        };
+
         let prev = details.prev()?;
         let next = if let Some(next) = details.next(&emojis)? {
             next
         } else {
-            let mut tx = pool.begin().await?;
             GamblingManager::add_gems(&mut tx, slot, interaction.user().id, 1)
                 .await?;
-            tx.commit().await?;
 
             details.new_deck(&emojis)?;
             details.next(&emojis)?.ok_or_else(|| {
@@ -98,124 +103,38 @@ impl HigherLower {
             interaction.guild_id,
         );
 
-        match guess {
-            HigherLowerCustomId::Higher => {
-                Self::higher(&dispatch, interaction, details, Draw { prev, next })
-                    .await?;
-            },
-            HigherLowerCustomId::Lower => {
-                Self::lower(&dispatch, interaction, details, Draw { prev, next })
-                    .await?;
-            },
-        }
-
-        Ok(())
+        details.guess(&dispatch, interaction, tx, guess, Draw { prev, next }).await
     }
 
-    async fn higher(
+    async fn guess(
+        mut self,
         dispatch: &Dispatch<'_>,
         interaction: &ComponentInteraction,
-        mut details: Self,
+        tx: Transaction<'_, Postgres>,
+        guess: HigherLowerCustomId,
         draw: Draw,
     ) -> Result<()> {
         let Draw { prev, next } = draw;
-        let winner = next.1 >= prev;
-
-        if winner {
-            details.win_guess();
-        }
-
-        details.seq.push('☝'.into());
-
-        if !winner {
-            details.seq.push('❌'.into());
-        }
-
-        details.seq.push(format!("<:{}:{}>", next.1, next.0));
-
-        if !winner {
-            details.game_end(dispatch, interaction).await?;
-
-            return Ok(());
-        }
-
-        let embed = create_embed(
-            &details.seq.join(" "),
-            details.payout,
-            details.bet,
-            details.score,
-            winner,
-        );
-
-        let msg = if winner {
-            CreateInteractionResponseMessage::new().embed(embed)
-        } else {
-            CreateInteractionResponseMessage::new()
-                .embed(embed)
-                .components(Vec::new())
+        let (arrow, right) = match guess {
+            HigherLowerCustomId::Higher => ('☝', next.1 >= prev),
+            HigherLowerCustomId::Lower => ('👇', next.1 <= prev),
         };
+        let card = format!("<:{}:{}>", next.1, next.0);
 
-        interaction
-            .create_response(
-                dispatch.http,
-                CreateInteractionResponse::UpdateMessage(msg),
-            )
-            .await?;
-
-        Ok(())
-    }
-
-    async fn lower(
-        dispatch: &Dispatch<'_>,
-        interaction: &ComponentInteraction,
-        mut details: Self,
-        draw: Draw,
-    ) -> Result<()> {
-        let Draw { prev, next } = draw;
-        let winner = next.1 <= prev;
-
-        if winner {
-            details.win_guess();
+        self.seq.push(arrow.into());
+        if !right {
+            self.seq.extend(['❌'.into(), card]);
+            return self.game_end(dispatch, interaction, tx).await;
         }
 
-        details.seq.push('👇'.into());
+        self.win_guess();
+        self.seq.push(card);
 
-        if !winner {
-            details.seq.push('❌'.into());
-        }
+        let embed =
+            create_embed(&self.seq.join(" "), self.payout, self.bet, self.score);
+        let position = CreateInteractionResponseMessage::new().embed(embed);
 
-        details.seq.push(format!("<:{}:{}>", next.1, next.0));
-
-        if !winner {
-            details.game_end(dispatch, interaction).await?;
-
-            return Ok(());
-        }
-
-        let embed = create_embed(
-            &details.seq.join(" "),
-            details.payout,
-            details.bet,
-            details.score,
-            winner,
-        );
-
-        let msg = if winner {
-            CreateInteractionResponseMessage::new().embed(embed)
-        } else {
-            CreateInteractionResponseMessage::new()
-                .embed(embed)
-                .components(Vec::new())
-        };
-
-        interaction
-            .create_response(
-                dispatch.http,
-                CreateInteractionResponse::UpdateMessage(msg),
-            )
-            .await?;
-
-        Ok(())
+        show_move(dispatch.http, interaction, tx, position).await
     }
 
     fn next(&mut self, emojis: &EmojiCache) -> Result<Option<(EmojiId, u8)>> {
@@ -269,6 +188,7 @@ impl HigherLower {
         self,
         dispatch: &Dispatch<'_>,
         interaction: &ComponentInteraction,
+        mut tx: Transaction<'_, Postgres>,
     ) -> Result<()> {
         let user = interaction.user().id;
 
@@ -276,7 +196,6 @@ impl HigherLower {
             if self.payout > self.bet { Colour::DARK_GREEN } else { Colour::RED };
 
         // The bet was taken when the game began.
-        let mut tx = dispatch.pool.begin().await?;
         let stored = GameRow::commit_tx(
             &mut tx,
             dispatch.slot,

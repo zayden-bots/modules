@@ -1,11 +1,8 @@
-use std::collections::HashMap;
-
-use futures::TryStreamExt;
-use jiff_sqlx::Timestamp;
+use jiff::Timestamp;
 use serenity::all::UserId;
 use sqlx::postgres::PgQueryResult;
 use sqlx::postgres::types::PgInterval;
-use sqlx::{PgConnection, PgPool};
+use sqlx::{Connection, PgConnection, PgPool};
 use zayden_app::applications::Slot;
 use zayden_core::{Capabilities, as_i64};
 
@@ -21,16 +18,14 @@ impl EffectsManager {
         conn: &mut PgConnection,
         slot: Slot,
         user_id: UserId,
-    ) -> sqlx::Result<HashMap<String, i32>> {
+    ) -> sqlx::Result<Vec<EffectsRow>> {
         sqlx::query_as!(
             EffectsRow,
             r#"SELECT DISTINCT ON (item_id) id, item_id, expiry as "expiry: jiff_sqlx::Timestamp" FROM gambling_effects WHERE slot = $1 AND user_id = $2"#,
             slot.as_str(),
             as_i64(user_id.get()),
         )
-        .fetch(conn)
-        .map_ok(|row| (row.item_id, row.id))
-        .try_collect()
+        .fetch_all(conn)
         .await
     }
 
@@ -142,7 +137,7 @@ impl EffectsManager {
                 && Self::get_effect(&mut conn, slot, user_id, ALL_INS.id)
                     .await?
                     .and_then(|row| row.expiry)
-                    .is_some_and(|expiry| expiry.to_jiff() > jiff::Timestamp::now());
+                    .is_some_and(|expiry| expiry.to_jiff() > Timestamp::now());
 
             if !all_ins_active {
                 return Err(GamblingError::MaximumBetAmount(max));
@@ -152,8 +147,26 @@ impl EffectsManager {
         Ok(())
     }
 
+    async fn lock_wallet(
+        conn: &mut PgConnection,
+        slot: Slot,
+        user_id: UserId,
+    ) -> sqlx::Result<()> {
+        sqlx::query_scalar!(
+            "SELECT user_id FROM gambling WHERE slot = $1 AND user_id = $2 FOR NO KEY UPDATE",
+            slot.as_str(),
+            as_i64(user_id.get()),
+        )
+        .fetch_optional(conn)
+        .await?;
+
+        Ok(())
+    }
+
+    /// Applies and uses up the player's effects. Pay the result in the same
+    /// transaction, so an effect is never spent on a payout that failed.
     pub async fn payout(
-        pool: &PgPool,
+        conn: &mut PgConnection,
         slot: Slot,
         user_id: UserId,
         game: &str,
@@ -168,18 +181,28 @@ impl EffectsManager {
         };
 
         let result: sqlx::Result<PayoutResult> = (async {
-            let mut tx = pool.begin().await?;
+            // Inside a transaction this is a savepoint: an error here must not
+            // stop the caller from paying the base payout.
+            let mut tx = conn.begin().await?;
+            // Two games at once must not both use a one-time effect.
+            Self::lock_wallet(&mut tx, slot, user_id).await?;
             let effects = Self::get_effects(&mut tx, slot, user_id).await?;
+            let now = Timestamp::now();
 
             let mut contribution: i64 = 0;
             let mut applied: Vec<AppliedEffect> = Vec::new();
 
-            for (item_id, id) in effects {
-                Self::remove_effect(&mut tx, id).await?;
+            for row in effects {
+                Self::remove_effect(&mut tx, row.id).await?;
 
-                let Some(effect) = get_effect(&item_id) else {
+                if row.expiry.is_some_and(|expiry| expiry.to_jiff() <= now) {
+                    continue;
+                }
+
+                let Some(effect) = get_effect(&row.item_id) else {
                     tracing::warn!(
-                        "effect item_id '{item_id}' not found in registry, skipping"
+                        "effect item_id '{}' not found in registry, skipping",
+                        row.item_id
                     );
                     continue;
                 };
@@ -243,5 +266,5 @@ impl PayoutResult {
 pub struct EffectsRow {
     pub id: i32,
     pub item_id: String,
-    pub expiry: Option<Timestamp>,
+    pub expiry: Option<jiff_sqlx::Timestamp>,
 }

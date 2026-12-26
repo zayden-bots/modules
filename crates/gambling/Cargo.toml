@@ -19,7 +19,6 @@ async-trait = { workspace = true }
 bigdecimal = { workspace = true }
 jiff = { workspace = true, features = ["std"] }
 jiff-sqlx = { workspace = true }
-futures = { workspace = true }
 rand = { workspace = true }
 rand_distr = { workspace = true }
 regex = { workspace = true, features = ["unicode-perl"] }
@@ -31,11 +30,11 @@ serenity = { workspace = true, features = [
   "collector",
 ] }
 sqlx = { workspace = true, features = ["bigdecimal", "json", "migrate"] }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
 tracing = { workspace = true }
 
 [dev-dependencies]
 schema = { workspace = true }
 secrecy = { workspace = true }
 serde_json = { workspace = true }
-tokio = { workspace = true, features = ["macros", "time"] }
+tokio = { workspace = true, features = ["macros"] }
