@@ -477,10 +477,12 @@ impl Commands {
         ctx: &Context,
         interaction: &ComponentInteraction,
     ) -> Result<()> {
-        if interaction.user().id != interaction.message.author.id {
+        let metadata = message_metadata(&interaction.message)?;
+
+        if interaction.user().id != metadata.user.id {
             debug!(
                 user_id = %interaction.user().id,
-                owner_id = %interaction.message.author.id,
+                owner_id = %metadata.user.id,
                 "user does not own this prestige message; ignoring cancel"
             );
             return Ok(());
