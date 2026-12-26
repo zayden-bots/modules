@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use contracts::Room;
 use serenity::all::{ChannelId, CommandInteraction, GuildId, Http, UserId};
-use songbird::Songbird;
+use songbird::{Call, Songbird};
+use tokio::sync::Mutex;
 use zayden_app::config::MusicSettingsRow;
 use zayden_app::state::AppState;
 use zayden_core::{Capabilities, Identity};
@@ -64,8 +65,7 @@ impl<'a> MusicCtx<'a> {
         Ok(self.app.settings.music.get(guild_id).await?)
     }
 
-    #[must_use]
-    pub fn session_request(&self, settings: &MusicSettingsRow) -> SessionRequest {
+    fn session_request(&self, settings: &MusicSettingsRow) -> SessionRequest {
         SessionRequest {
             guild_id: self.guild_id,
             user_id: self.interaction.user().id,
@@ -104,6 +104,32 @@ impl<'a> MusicCtx<'a> {
             permissions::current_room(&self.app, &self.caps, self.me, self.guild_id)
                 .await;
         self.check(settings, room.as_ref())
+    }
+
+    /// Joins the user's channel. Someone elsewhere can't take the bot away from
+    /// people listening in a room they don't run.
+    pub async fn ensure_session(
+        &self,
+        settings: &MusicSettingsRow,
+    ) -> Result<(ChannelId, Arc<Mutex<Call>>)> {
+        let left = permissions::room_left_by(
+            &self.app,
+            &self.caps,
+            self.me,
+            self.guild_id,
+            self.interaction.user().id,
+        )
+        .await;
+        if left.is_some() && self.check(settings, left.as_ref()).is_err() {
+            return Err(MusicError::InSomeonesRoom);
+        }
+
+        voice::ensure_session(
+            &self.songbird,
+            &self.music,
+            self.session_request(settings),
+        )
+        .await
     }
 
     fn check(&self, settings: &MusicSettingsRow, room: Option<&Room>) -> Result<()> {

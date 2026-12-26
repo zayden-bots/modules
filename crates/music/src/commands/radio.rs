@@ -80,8 +80,7 @@ async fn play(
         .ok_or_else(|| MusicError::NoStationsForGenre(genre.label().to_string()))?;
     let station = Arc::clone(&session.station);
 
-    let request = ctx.session_request(&settings);
-    voice::ensure_session(&ctx.songbird, &ctx.music, request).await?;
+    ctx.ensure_session(&settings).await?;
 
     let track = station_track(&station, ctx.interaction.user().id);
 

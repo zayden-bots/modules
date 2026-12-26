@@ -86,6 +86,24 @@ pub async fn current_room(
     })
 }
 
+/// The member-owned channel the bot would leave, with people still in it, when this
+/// person plays something from another channel.
+pub async fn room_left_by(
+    app: &AppState,
+    caps: &Capabilities,
+    me: Identity,
+    guild_id: GuildId,
+    user: UserId,
+) -> Option<Room> {
+    let from = voice::channel_of(&app.presence, guild_id, me.user_id)?;
+    let to = voice::channel_of(&app.presence, guild_id, user)?;
+    if from == to || voice::humans(&app.presence, guild_id, from).is_empty() {
+        return None;
+    }
+
+    current_room(app, caps, me, guild_id).await
+}
+
 #[must_use]
 pub const fn can_manage_track(
     privileged: bool,

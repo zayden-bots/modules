@@ -25,6 +25,10 @@ pub enum MusicError {
     )]
     NotRoomHost,
     #[error(
+        "I'm playing in someone's own voice channel. Only its owner, the people they trust and DJs can move me."
+    )]
+    InSomeonesRoom,
+    #[error(
         "That playlist has too many tracks (max {max}); the first {max} were queued."
     )]
     PlaylistTruncated { max: usize },
@@ -79,6 +83,7 @@ impl Respond for MusicError {
             | Self::QueuePositionOutOfRange(_)
             | Self::NotPrivileged
             | Self::NotRoomHost
+            | Self::InSomeonesRoom
             | Self::PlaylistTruncated { .. }
             | Self::NoResults
             | Self::UnsupportedSource

@@ -58,8 +58,7 @@ pub(super) async fn resolve_head(
     let user_id = ctx.interaction.user().id;
 
     let settings = ctx.settings().await?;
-    let request = ctx.session_request(&settings);
-    voice::ensure_session(&ctx.songbird, &ctx.music, request).await?;
+    ctx.ensure_session(&settings).await?;
 
     let source_query = SourceQuery::new(query);
     let mut resolution = ctx.resolver.resolve(&source_query, user_id).await?;
