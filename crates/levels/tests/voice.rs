@@ -94,8 +94,8 @@ async fn minutes_reach_the_ledger_and_pay_xp(pool: PgPool) {
     let since = Timestamp::now();
     talk(&app, GUILD, since);
 
-    voice::collect(&app, &caps, ME, since + TICK).await;
-    voice::collect(&app, &caps, ME, since + TICK).await;
+    voice::collect(&app, &caps, ME, since, since + TICK).await;
+    voice::collect(&app, &caps, ME, since, since + TICK).await;
     deliver_queued(&pool, &app, &caps).await.unwrap();
 
     assert_eq!(ledger(&pool).await.unwrap(), [(GUILD, 1, 10), (GUILD, 2, 10)]);
@@ -120,7 +120,7 @@ async fn minutes_are_dropped_where_levels_is_off(pool: PgPool) {
     talk(&app, GUILD, since);
     talk(&app, OTHER_GUILD, since);
 
-    voice::collect(&app, &caps, ME, since + TICK).await;
+    voice::collect(&app, &caps, ME, since, since + TICK).await;
 
     assert_eq!(ledger(&pool).await.unwrap(), [(GUILD, 1, 10), (GUILD, 2, 10)]);
     assert_eq!(app.presence.take_minutes(since + TICK), []);
@@ -151,10 +151,40 @@ async fn minutes_are_left_to_the_bot_that_serves_the_server(pool: PgPool) {
     talk(&app, GUILD, since);
     talk(&app, OTHER_GUILD, since);
 
-    voice::collect(&app, &caps(&app, None), ME, since + TICK).await;
+    voice::collect(&app, &caps(&app, None), ME, since, since + TICK).await;
 
     let served = [(OTHER_GUILD, 1, 10), (OTHER_GUILD, 2, 10)];
     assert_eq!(ledger(&pool).await.unwrap(), served);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_change_of_bot_pays_the_shared_minutes_once(pool: PgPool) {
+    register_app(&pool).await.unwrap();
+    let app = app(&pool);
+    let caps = caps(&app, None);
+    let guild = GuildId::new(GUILD.cast_unsigned());
+    let since = Timestamp::now();
+    talk(&app, GUILD, since);
+    talk(&app, OTHER_GUILD, since);
+
+    let by_the_old_bot = since + SignedDuration::from_mins(4);
+    let four = VoiceMinutes { minutes: 4, ..ten(1) };
+    voice::record(&pool, &caps, Slot::Zayden, guild, &[four], by_the_old_bot)
+        .await
+        .unwrap();
+    voice::collect(&app, &caps, ME, since, since + TICK).await;
+    let other = [(OTHER_GUILD, 1, 10), (OTHER_GUILD, 2, 10)];
+    let paid_once = [(GUILD, 1, 4), other[0], other[1]];
+    assert_eq!(ledger(&pool).await.unwrap(), paid_once);
+
+    let later = since + TICK;
+    voice::collect(&app, &caps, ME, later, later + TICK).await;
+    assert_eq!(ledger(&pool).await.unwrap(), [
+        (GUILD, 1, 14),
+        (GUILD, 2, 10),
+        (OTHER_GUILD, 1, 20),
+        (OTHER_GUILD, 2, 20),
+    ]);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
@@ -165,7 +195,7 @@ async fn minutes_wait_while_the_switches_are_unreadable(pool: PgPool) {
     talk(&app, GUILD, since);
     pool.close().await;
 
-    voice::collect(&app, &caps, ME, since + TICK).await;
+    voice::collect(&app, &caps, ME, since, since + TICK).await;
 
     assert_eq!(app.presence.take_minutes(since + TICK), [ten(1), ten(2)]);
 }
@@ -184,7 +214,7 @@ async fn a_failed_save_leaves_nothing_and_is_retried(pool: PgPool) {
         voice::record(&pool, &broken, Slot::Zayden, guild, &both, since + TICK)
             .await;
     assert!(saved.is_err());
-    voice::collect(&app, &broken, ME, since + TICK).await;
+    voice::collect(&app, &broken, ME, since, since + TICK).await;
     assert_eq!(ledger(&pool).await.unwrap(), []);
     let queued =
         sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM scheduled_tasks"#)
@@ -193,7 +223,7 @@ async fn a_failed_save_leaves_nothing_and_is_retried(pool: PgPool) {
             .unwrap();
     assert_eq!(queued, 0);
 
-    voice::collect(&app, &caps(&app, None), ME, since + TICK).await;
+    voice::collect(&app, &caps(&app, None), ME, since, since + TICK).await;
     assert_eq!(ledger(&pool).await.unwrap(), [(GUILD, 1, 10), (GUILD, 2, 10)]);
 }
 
@@ -205,7 +235,8 @@ async fn very_long_talks_saturate_the_activity_only(pool: PgPool) {
     app.presence.put_back(&[VoiceMinutes { guild: GUILD, user: 1, minutes }]);
 
     let caps = caps(&app, None);
-    voice::collect(&app, &caps, ME, Timestamp::now()).await;
+    let now = Timestamp::now();
+    voice::collect(&app, &caps, ME, now, now).await;
     deliver_queued(&pool, &app, &caps).await.unwrap();
 
     assert_eq!(ledger(&pool).await.unwrap(), [(GUILD, 1, minutes)]);
@@ -290,7 +321,7 @@ async fn a_member_of_two_servers_is_paid_in_both(pool: PgPool) {
     let since = Timestamp::now();
     talk(&app, GUILD, since);
     talk(&app, OTHER_GUILD, since);
-    voice::collect(&app, &caps, ME, since + TICK).await;
+    voice::collect(&app, &caps, ME, since, since + TICK).await;
 
     let events = queued(&pool).await.unwrap();
     assert_eq!(events.len(), 4);
