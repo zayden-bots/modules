@@ -1,14 +1,19 @@
 use std::fmt::Display;
 
-use serenity::all::{GuildId, UserId};
+use serenity::all::{GuildId, Permissions, UserId};
 use sqlx::PgPool;
 use zayden_app::parents::{ensure_guild, ensure_user};
 use zayden_core::as_i64;
+use zayden_core::fragment::missing_permissions;
 use zayden_core::paginate::Window;
+
+use crate::ModerationError;
 
 pub const NO_REASON: &str = "No reason provided.";
 /// The width of `infractions.reason`, in characters.
 pub const REASON_MAX_CHARS: u16 = 255;
+/// Recent points that end in a ban.
+pub const BAN_POINTS: i64 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(type_name = "infraction_kind")]
@@ -30,6 +35,23 @@ impl Display for InfractionKind {
             Self::Ban => "Ban",
         };
         f.write_str(s)
+    }
+}
+
+/// Whether this many recent points may be given; the most severe step is a ban.
+pub fn check_may_punish(
+    points: i64,
+    permissions: Option<Permissions>,
+) -> Result<(), ModerationError> {
+    let needed = if points < BAN_POINTS {
+        Permissions::empty()
+    } else {
+        Permissions::BAN_MEMBERS
+    };
+    if missing_permissions(needed, None, permissions).is_empty() {
+        Ok(())
+    } else {
+        Err(ModerationError::CannotBan)
     }
 }
 

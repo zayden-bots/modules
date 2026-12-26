@@ -1,11 +1,13 @@
 use moderation::{
+    BAN_POINTS,
     InfractionKind,
     InfractionRow,
     NewInfraction,
     REASON_MAX_CHARS,
+    check_may_punish,
     recent_points,
 };
-use serenity::all::{GuildId, UserId};
+use serenity::all::{GuildId, Permissions, UserId};
 use sqlx::PgPool;
 use zayden_core::paginate::{PAGE_SIZE, Window};
 
@@ -118,4 +120,15 @@ async fn the_longest_reason_is_recorded(pool: PgPool) {
 
     let too_long = format!("{longest}é");
     assert!(record(&pool, HOME, 1, &too_long).await.is_err());
+}
+
+#[test]
+fn only_a_ban_needs_the_ban_permission() {
+    let moderator = Some(Permissions::MODERATE_MEMBERS);
+    assert!(check_may_punish(BAN_POINTS - 1, moderator).is_ok());
+    assert!(check_may_punish(BAN_POINTS, moderator).is_err());
+    assert!(check_may_punish(BAN_POINTS, None).is_err());
+    for held in [Permissions::BAN_MEMBERS, Permissions::ADMINISTRATOR] {
+        assert!(check_may_punish(BAN_POINTS, Some(held)).is_ok());
+    }
 }
