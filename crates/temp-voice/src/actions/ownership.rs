@@ -85,8 +85,26 @@ pub async fn transfer(
     Ok("Transferred channel.".to_string())
 }
 
-pub async fn persist(
+async fn has_persistent_channel(
+    http: &Http,
     pool: &PgPool,
+    guild_id: GuildId,
+    owner_id: UserId,
+) -> Result<bool> {
+    let owned = VoiceChannelRow::persistent_channels(pool, owner_id).await?;
+    if owned.is_empty() {
+        return Ok(false);
+    }
+
+    let channels = guild_id.channels(http).await?;
+
+    Ok(owned.iter().any(|id| channels.contains_key(id)))
+}
+
+pub async fn persist(
+    http: &Http,
+    pool: &PgPool,
+    guild_id: GuildId,
     mut row: VoiceChannelRow,
     user_id: UserId,
     access: PersistAccess,
@@ -97,8 +115,7 @@ pub async fn persist(
             require_owner(&row, user_id)?;
 
             if !row.is_persistent()
-                && VoiceChannelRow::count_persistent_channels(pool, user_id).await?
-                    > 0
+                && has_persistent_channel(http, pool, guild_id, user_id).await?
             {
                 return Err(TempVoiceError::MaxChannels);
             }

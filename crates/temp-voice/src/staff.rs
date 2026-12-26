@@ -31,7 +31,7 @@ pub async fn is_staff(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PersistAccess {
     Any,
-    /// One channel of their own at a time.
+    /// One channel of their own per server.
     Own,
     None,
 }

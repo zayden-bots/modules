@@ -22,7 +22,15 @@ pub(super) async fn persist(
         PersistAccess::by_role(&member.roles, &settings.persistent_role_ids)
     };
 
-    let msg = actions::persist(&app.db, row, interaction.user().id, access).await?;
+    let msg = actions::persist(
+        http,
+        &app.db,
+        guild_id,
+        row,
+        interaction.user().id,
+        access,
+    )
+    .await?;
 
     interaction
         .edit_response(http, EditInteractionResponse::new().content(msg))

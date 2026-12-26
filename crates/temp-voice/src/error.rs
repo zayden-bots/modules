@@ -71,10 +71,9 @@ impl std::fmt::Display for TempVoiceError {
                 f,
                 "This channel was just claimed by someone else. Please try again."
             ),
-            Self::MaxChannels => write!(
-                f,
-                "You have reached the maximum number of persistent channels."
-            ),
+            Self::MaxChannels => {
+                write!(f, "You already have a persistent channel in this server.")
+            },
             Self::InvalidNumber => write!(f, "Please enter a valid number."),
             Self::MissingPermissions(PermissionError::NotOwner) => {
                 write!(f, "Only the channel owner can use this command.")

@@ -20,6 +20,7 @@ pub(crate) enum Call {
     Move { user: u64, channel: u64 },
     Disconnect(u64),
     Roles,
+    Channels,
     Delete(u64),
     Post(u64),
     Permit { channel: u64, user: u64 },
@@ -56,6 +57,7 @@ impl Call {
             ("POST", ["users", "@me", "channels"]) => Some(Self::OpenDm),
             ("POST", ["guilds", _, "channels"]) => Some(Self::Create),
             ("GET", ["guilds", _, "roles"]) => Some(Self::Roles),
+            ("GET", ["guilds", _, "channels"]) => Some(Self::Channels),
             ("PATCH", ["guilds", _, "members", user]) => {
                 let user = user.parse().ok()?;
                 let channel = body.get("channel_id")?;
@@ -77,6 +79,7 @@ struct State {
     calls: Vec<Call>,
     created: u64,
     roles: Vec<Value>,
+    channels: Vec<u64>,
     watcher: Option<Watcher>,
 }
 
@@ -169,6 +172,7 @@ impl State {
             Call::Move { .. } => "move",
             Call::Disconnect(_) => "disconnect",
             Call::Roles => "roles",
+            Call::Channels => "channels",
             Call::Delete(_) => "delete",
             Call::Post(_) => "post",
             Call::Permit { .. } => "permit",
@@ -187,6 +191,9 @@ impl State {
             },
             Call::Move { user, .. } | Call::Disconnect(user) => member_json(user),
             Call::Roles => json!(self.roles),
+            Call::Channels => {
+                self.channels.iter().copied().map(channel_json).collect()
+            },
             Call::Post(channel) => message_json(channel),
             Call::Permit { .. } | Call::Revoke { .. } => {
                 return (204, Value::Null);
@@ -279,6 +286,11 @@ impl Discord {
 
     pub(crate) fn fail(&self, route: &'static str, status: u16, code: u32) {
         lock(&self.state).failing.insert(route, (status, code));
+    }
+
+    /// A channel the server lists.
+    pub(crate) fn add_channel(&self, id: u64) {
+        lock(&self.state).channels.push(id);
     }
 
     pub(crate) fn add_role(&self, id: u64, permissions: Permissions) {

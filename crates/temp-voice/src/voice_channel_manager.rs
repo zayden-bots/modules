@@ -125,20 +125,20 @@ impl VoiceChannelRow {
     pub async fn get(pool: &PgPool, id: ChannelId) -> sqlx::Result<Option<Self>> {
         let row = sqlx::query_as!(
             VoiceChannelRow,
-            r#"SELECT 
-                vc.id, 
-                vc.owner_id, 
+            r#"SELECT
+                vc.id,
+                vc.owner_id,
                 COALESCE(
-                    (SELECT array_agg(user_id) FROM voice_channel_trusted_users WHERE channel_id = vc.id), 
+                    (SELECT array_agg(user_id) FROM voice_channel_trusted_users WHERE channel_id = vc.id),
                     ARRAY[]::int[]
-                ) AS "trusted_ids!", 
+                ) AS "trusted_ids!",
                 COALESCE(
-                    (SELECT array_agg(user_id) FROM voice_channel_invites WHERE channel_id = vc.id), 
+                    (SELECT array_agg(user_id) FROM voice_channel_invites WHERE channel_id = vc.id),
                     ARRAY[]::int[]
-                ) AS "invites!", 
-                vc.password, 
-                vc.persistent, 
-                vc.mode AS "mode: TempVoiceMode" 
+                ) AS "invites!",
+                vc.password,
+                vc.persistent,
+                vc.mode AS "mode: TempVoiceMode"
             FROM voice_channels vc
             WHERE vc.id = $1;"#,
             as_i64(id.get())
@@ -149,18 +149,18 @@ impl VoiceChannelRow {
         Ok(row)
     }
 
-    pub async fn count_persistent_channels(
+    pub async fn persistent_channels(
         pool: &PgPool,
-        user_id: UserId,
-    ) -> sqlx::Result<i64> {
-        let count = sqlx::query_scalar!(
-            r#"SELECT COUNT(*) FROM voice_channels WHERE owner_id = $1 AND persistent = true"#,
-            as_i64(user_id.get())
+        owner_id: UserId,
+    ) -> sqlx::Result<Vec<ChannelId>> {
+        let ids = sqlx::query_scalar!(
+            "SELECT id FROM voice_channels WHERE owner_id = $1 AND persistent",
+            as_i64(owner_id.get())
         )
-        .fetch_one(pool)
+        .fetch_all(pool)
         .await?;
 
-        count.ok_or(sqlx::Error::RowNotFound)
+        Ok(ids.into_iter().map(|id| ChannelId::new(as_u64(id))).collect())
     }
 
     pub async fn claim(
