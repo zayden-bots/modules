@@ -20,9 +20,9 @@ use zayden_core::{
     as_i64,
 };
 
+use crate::policy::HONEYPOT_POINTS;
 use crate::{BAN_REASON, Honeypot, HoneypotHit, HoneypotOutcome, message_create};
 
-const HONEYPOT_POINTS: i32 = 0;
 const HONEYPOT_MODERATOR: &str = "Zayden (Honeypot)";
 
 pub struct HoneypotModule;
@@ -66,7 +66,8 @@ impl Module for HoneypotModule {
 
         let settings = cx.app.settings.honeypot.get(as_i64(guild_id.get())).await?;
 
-        if let Some(hit) = message_create(cx.ctx, msg, &settings).await? {
+        if let Some(hit) = message_create(cx.ctx, msg, &settings, &cx.app.db).await?
+        {
             record_hit(&cx.app, cx.me.user_id, &hit).await?;
             return Ok(Screen::Consumed);
         }

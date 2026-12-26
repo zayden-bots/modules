@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use moderation::BAN_POINTS;
 use serenity::all::{
     CommandOptionType,
     CreateCommandOption,
@@ -19,6 +20,7 @@ use zayden_core::{
 };
 
 use crate::error::{HoneypotError, Result};
+use crate::policy::HONEYPOT_POINTS;
 use crate::settings::HoneypotSettings;
 
 pub struct Honeypot;
@@ -104,7 +106,9 @@ async fn set(
             EditInteractionResponse::new().content(format!(
                 "Honeypot armed on <#{channel_id}>. Anyone who posts there is \
                  banned (which purges their recent messages server-wide) and \
-                 then immediately unbanned, so a recovered account can rejoin.\n\n\
+                 then immediately unbanned, so a recovered account can rejoin. \
+                 Each time also gives {HONEYPOT_POINTS} infraction points, and at \
+                 {BAN_POINTS} points within six months the ban stays.\n\n\
                  Leave the channel postable by @everyone — the trap only catches \
                  spam bots that can actually reach it."
             )),

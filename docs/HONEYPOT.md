@@ -144,6 +144,9 @@ Note: `bulk_ban` has no unban counterpart, so N unbans remain — which is an ar
 changing the action model entirely (Decision 1).
 
 #### B5 — Soft-ban is not a lockout; repeats are invisible ✅
+**Done:** a hit gives 2 points, and at 5 points within six months in the same server the
+ban stays. What follows describes the state before that.
+
 **Counter: persistent repeat detection + non-zero escalation.**
 
 Three separate defects compound here:
@@ -495,6 +498,8 @@ then `AlreadyTripped`; cooldown re-arms; window rollover resets; per-guild isola
 ---
 
 ### PR 7 — In-guild repeat detection (B5)
+
+**Done**, by points instead of a count of earlier hits; see B5.
 
 Blocked on PR 1 (per **F1** the table is empty for exactly this population). Count prior
 honeypot rows in *this guild* over 30 days, matched on `reason = INFRACTION_REASON` and served

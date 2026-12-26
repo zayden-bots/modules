@@ -1,7 +1,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use moderation::recent_points;
 use serenity::all::{ChannelId, Context, GuildId, Message, RoleId, UserId};
+use sqlx::PgPool;
 use tracing::{debug, error, info};
 use zayden_app::config::HoneypotSettingsRow;
 use zayden_core::as_u64;
@@ -66,6 +68,7 @@ pub async fn message_create(
     ctx: &Context,
     msg: &Message,
     settings: &Arc<HoneypotSettingsRow>,
+    pool: &PgPool,
 ) -> Result<Option<HoneypotHit>> {
     let Some(guild_id) = msg.guild_id else {
         return Ok(None);
@@ -113,6 +116,28 @@ pub async fn message_create(
         return Err(e.into());
     }
 
+    let hit = |outcome| HoneypotHit {
+        user_id: author_id,
+        username: msg.author.name.to_string(),
+        guild_id,
+        outcome,
+    };
+
+    let recent = recent_points(pool, guild_id, author_id).await.unwrap_or_else(|e| {
+        error!(%guild_id, %author_id, error = %e, "honeypot can't read earlier points");
+        0
+    });
+    if policy::stays_banned(recent) {
+        info!(
+            %guild_id,
+            %author_id,
+            username = %msg.author.name,
+            %channel_id,
+            "honeypot banned a member with earlier infractions",
+        );
+        return Ok(Some(hit(HoneypotOutcome::BanStanding)));
+    }
+
     let unban = retry_transient(UNBAN_RETRY, || {
         guild_id.unban(&ctx.http, author_id, Some(BAN_REASON))
     })
@@ -138,10 +163,5 @@ pub async fn message_create(
         ),
     }
 
-    Ok(Some(HoneypotHit {
-        user_id: author_id,
-        username: msg.author.name.to_string(),
-        guild_id,
-        outcome,
-    }))
+    Ok(Some(hit(outcome)))
 }

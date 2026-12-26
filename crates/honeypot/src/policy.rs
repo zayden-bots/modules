@@ -1,8 +1,18 @@
 use std::collections::HashMap;
 
+use moderation::BAN_POINTS;
 use serenity::all::{Permissions, RoleId, UserId};
 use zayden_app::config::HoneypotSettingsRow;
 use zayden_core::{StaffLevel, as_u64, is_staff};
+
+/// Added to the member's infractions for every hit.
+pub const HONEYPOT_POINTS: i32 = 2;
+
+/// Whether this hit reaches the points of a ban, so the member isn't let back in.
+#[must_use]
+pub fn stays_banned(recent_points: i64) -> bool {
+    recent_points.saturating_add(i64::from(HONEYPOT_POINTS)) >= BAN_POINTS
+}
 
 #[derive(Debug, Clone)]
 pub struct GuildFacts {

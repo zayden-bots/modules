@@ -19,7 +19,7 @@ use std::collections::HashMap;
 
 use honeypot::HoneypotOutcome;
 use honeypot::message_create::{Action, decide, is_decoy_hit, outcome_of};
-use honeypot::policy::{ExemptionPolicy, GuildFacts};
+use honeypot::policy::{ExemptionPolicy, GuildFacts, HONEYPOT_POINTS, stays_banned};
 use serenity::all::{ChannelId, Permissions, RoleId, UserId};
 use zayden_core::as_i64;
 
@@ -116,4 +116,13 @@ fn a_failed_unban_is_recorded_as_a_standing_ban() {
     let unban: Result<(), ()> = Err(());
 
     assert_eq!(outcome_of(&unban), HoneypotOutcome::BanStanding);
+}
+
+#[test]
+fn the_third_hit_is_a_standing_ban() {
+    let points = i64::from(HONEYPOT_POINTS);
+
+    assert!(!stays_banned(0));
+    assert!(!stays_banned(points));
+    assert!(stays_banned(2 * points));
 }
