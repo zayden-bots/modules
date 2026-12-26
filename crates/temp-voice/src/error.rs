@@ -11,6 +11,7 @@ pub type Result<T> = std::result::Result<T, TempVoiceError>;
 pub enum PermissionError {
     NotOwner,
     NotTrusted,
+    NotStaff,
 }
 
 #[derive(Debug)]
@@ -81,6 +82,10 @@ impl std::fmt::Display for TempVoiceError {
             Self::MissingPermissions(PermissionError::NotTrusted) => {
                 write!(f, "You must be trusted to use this command.")
             },
+            Self::MissingPermissions(PermissionError::NotStaff) => write!(
+                f,
+                "You need Manage Channels in the whole server, or a role staff have allowed, to use this command."
+            ),
             Self::ChannelNotFound(id) => write!(
                 f,
                 "Channel not found: {}\nTry using `/voice claim` to claim the channel.",

@@ -44,15 +44,15 @@ use serenity::all::{
     GenericInteractionChannel,
     Permissions,
 };
-use sqlx::PgPool;
 use transfer::transfer;
 use trust::trust;
 use unblock::unblock;
 use untrust::untrust;
 use zayden_app::parents::ensure_user;
-use zayden_app::presence::Presence;
+use zayden_app::state::AppState;
 use zayden_core::{as_i64, optional_option, parse_options, parse_subcommand};
 
+use crate::staff::is_staff;
 use crate::{Result, TempVoiceError, VoiceChannelRow};
 
 #[must_use]
@@ -66,9 +66,10 @@ impl VoiceCommand {
     pub async fn run(
         ctx: &Context,
         interaction: &CommandInteraction,
-        pool: &PgPool,
-        presence: &Presence,
+        app: &AppState,
     ) -> Result<()> {
+        let pool = &app.db;
+        let presence = &app.presence;
         let guild_id = interaction.guild_id.ok_or(TempVoiceError::MissingGuildId)?;
 
         let (sub_name, sub_options) = parse_subcommand(interaction.data.options())?;
@@ -83,7 +84,7 @@ impl VoiceCommand {
                 return Ok(());
             },
             "panel" => {
-                panel(&ctx.http, interaction, options).await?;
+                panel(&ctx.http, interaction, guild_id, options).await?;
 
                 return Ok(());
             },
@@ -105,19 +106,24 @@ impl VoiceCommand {
         let row = match VoiceChannelRow::get(pool, channel_id).await {
             Ok(Some(row)) => row,
             Ok(None) => {
-                let permissions = interaction.member().and_then(|m| m.permissions);
+                let member =
+                    interaction.member().ok_or(TempVoiceError::MissingGuildId)?;
 
-                if !has_manage_channels(permissions) {
+                if !is_staff(&ctx.http, guild_id, member).await? {
                     return Err(TempVoiceError::IneligibleChannel);
                 }
 
                 let user = interaction.user();
                 ensure_user(pool, as_i64(user.id.get()), &user.name).await?;
-                let row = VoiceChannelRow::new_persistent(channel_id, user.id);
 
-                row.clone().save(pool).await?;
-
-                row
+                if sub_name == "persist" {
+                    // `persist` flips this and saves it.
+                    VoiceChannelRow::new(channel_id, user.id)
+                } else {
+                    let row = VoiceChannelRow::new_persistent(channel_id, user.id);
+                    row.clone().save(pool).await?;
+                    row
+                }
             },
             Err(e) => return Err(TempVoiceError::Sqlx(e)),
         };
@@ -132,7 +138,7 @@ impl VoiceCommand {
                     .await?;
             },
             "persist" => {
-                persist(&ctx.http, interaction, pool, row).await?;
+                persist(&ctx.http, interaction, app, guild_id, row).await?;
             },
             "name" => {
                 name(&ctx.http, interaction, options, channel_id, &row).await?;

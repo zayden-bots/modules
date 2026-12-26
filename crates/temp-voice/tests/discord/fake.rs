@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde_json::{Value, json};
-use serenity::all::{Http, HttpBuilder, Token};
+use serenity::all::{Http, HttpBuilder, Permissions, Token};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -19,9 +19,11 @@ pub(crate) enum Call {
     Create,
     Move { user: u64, channel: u64 },
     Disconnect(u64),
+    Roles,
     Delete(u64),
     Post(u64),
     Permit { channel: u64, user: u64 },
+    Revoke { channel: u64, user: u64 },
     OpenDm,
 }
 
@@ -45,8 +47,15 @@ impl Call {
                     user: user.parse().ok()?,
                 })
             },
+            ("DELETE", ["channels", channel, "permissions", user]) => {
+                Some(Self::Revoke {
+                    channel: channel.parse().ok()?,
+                    user: user.parse().ok()?,
+                })
+            },
             ("POST", ["users", "@me", "channels"]) => Some(Self::OpenDm),
             ("POST", ["guilds", _, "channels"]) => Some(Self::Create),
+            ("GET", ["guilds", _, "roles"]) => Some(Self::Roles),
             ("PATCH", ["guilds", _, "members", user]) => {
                 let user = user.parse().ok()?;
                 let channel = body.get("channel_id")?;
@@ -67,6 +76,7 @@ struct State {
     failing: HashMap<&'static str, (u16, u32)>,
     calls: Vec<Call>,
     created: u64,
+    roles: Vec<Value>,
     watcher: Option<Watcher>,
 }
 
@@ -99,6 +109,27 @@ pub(crate) fn member_json(user: u64) -> Value {
         "joined_at": "2026-01-01T00:00:00Z",
         "deaf": false,
         "mute": false,
+        "flags": 0
+    })
+}
+
+fn role_json(id: u64, permissions: Permissions) -> Value {
+    json!({
+        "id": id.to_string(),
+        "name": format!("role{id}"),
+        "color": 0,
+        "colors": {
+            "primary_color": 0,
+            "secondary_color": null,
+            "tertiary_color": null
+        },
+        "hoist": false,
+        "managed": false,
+        "mentionable": false,
+        "permissions": permissions.bits().to_string(),
+        "position": 1,
+        "icon": null,
+        "unicode_emoji": null,
         "flags": 0
     })
 }
@@ -137,9 +168,11 @@ impl State {
             Call::Create => "create",
             Call::Move { .. } => "move",
             Call::Disconnect(_) => "disconnect",
+            Call::Roles => "roles",
             Call::Delete(_) => "delete",
             Call::Post(_) => "post",
             Call::Permit { .. } => "permit",
+            Call::Revoke { .. } => "revoke",
             Call::OpenDm => "dm",
         };
         if let Some((status, code)) = self.failing.get(name) {
@@ -153,8 +186,11 @@ impl State {
                 channel_json(channel)
             },
             Call::Move { user, .. } | Call::Disconnect(user) => member_json(user),
+            Call::Roles => json!(self.roles),
             Call::Post(channel) => message_json(channel),
-            Call::Permit { .. } => return (204, Value::Null),
+            Call::Permit { .. } | Call::Revoke { .. } => {
+                return (204, Value::Null);
+            },
             Call::OpenDm => json!({
                 "id": DM_CHANNEL.to_string(),
                 "type": 1,
@@ -243,6 +279,10 @@ impl Discord {
 
     pub(crate) fn fail(&self, route: &'static str, status: u16, code: u32) {
         lock(&self.state).failing.insert(route, (status, code));
+    }
+
+    pub(crate) fn add_role(&self, id: u64, permissions: Permissions) {
+        lock(&self.state).roles.push(role_json(id, permissions));
     }
 
     pub(crate) fn calls(&self) -> Vec<Call> {

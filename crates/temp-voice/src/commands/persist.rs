@@ -1,44 +1,31 @@
-use serenity::all::{CommandInteraction, EditInteractionResponse, Http};
-use sqlx::PgPool;
+use serenity::all::{CommandInteraction, EditInteractionResponse, GuildId, Http};
+use zayden_app::state::AppState;
+use zayden_core::as_i64;
 
-use crate::error::PermissionError;
-use crate::{Result, TempVoiceError, VoiceChannelRow};
+use crate::staff::{PersistAccess, is_staff};
+use crate::{Result, TempVoiceError, VoiceChannelRow, actions};
 
 pub(super) async fn persist(
     http: &Http,
     interaction: &CommandInteraction,
-    pool: &PgPool,
-    mut row: VoiceChannelRow,
+    app: &AppState,
+    guild_id: GuildId,
+    row: VoiceChannelRow,
 ) -> Result<()> {
     interaction.defer_ephemeral(http).await?;
 
     let member = interaction.member().ok_or(TempVoiceError::MissingGuildId)?;
-    let is_moderator =
-        member.permissions.ok_or(TempVoiceError::MissingGuildId)?.manage_channels();
+    let access = if is_staff(http, guild_id, member).await? {
+        PersistAccess::Any
+    } else {
+        let settings = app.settings.temp_voice.get(as_i64(guild_id.get())).await?;
+        PersistAccess::by_role(&member.roles, &settings.persistent_role_ids)
+    };
 
-    if row.is_owner(interaction.user().id) && !is_moderator {
-        return Err(TempVoiceError::MissingPermissions(PermissionError::NotOwner));
-    }
-
-    let persistent_count =
-        VoiceChannelRow::count_persistent_channels(pool, interaction.user().id)
-            .await?;
-
-    if persistent_count == 1 && !is_moderator {
-        return Err(TempVoiceError::MaxChannels);
-    }
-
-    row.toggle_persist();
-    let state = if row.is_persistent() { "enabled" } else { "disabled" };
-
-    row.save(pool).await?;
+    let msg = actions::persist(&app.db, row, interaction.user().id, access).await?;
 
     interaction
-        .edit_response(
-            http,
-            EditInteractionResponse::new()
-                .content(format!("Channel persistence is now {state}.")),
-        )
+        .edit_response(http, EditInteractionResponse::new().content(msg))
         .await?;
 
     Ok(())

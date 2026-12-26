@@ -328,8 +328,7 @@ async fn region_rejects_untrusted() -> TestResult {
 // ---------------------------------------------------------------------------
 // `claim` is the eleventh mutation and deliberately uses neither guard — it is
 // how a non-owner takes over an abandoned channel. Only its own first-statement
-// invariant is reachable offline; the `OwnerInChannel` and `ClaimFailed` arms
-// need a populated `Presence` and a live pool respectively.
+// invariant is pinned here; the rest of its rules are in `discord/claims.rs`.
 // ---------------------------------------------------------------------------
 
 #[tokio::test]

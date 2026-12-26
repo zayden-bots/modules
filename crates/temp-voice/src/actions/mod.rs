@@ -4,7 +4,7 @@ mod privacy;
 mod settings;
 
 pub use access::{block, invite, kick, password, trust};
-pub use ownership::{claim, delete, transfer};
+pub use ownership::{claim, delete, persist, transfer};
 pub use privacy::privacy;
 use serenity::all::{GuildId, UserId};
 pub use settings::{bitrate, limit, region, rename};

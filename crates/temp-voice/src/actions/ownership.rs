@@ -3,6 +3,8 @@ use sqlx::PgPool;
 use zayden_app::presence::Presence;
 
 use super::{is_in_room, require_owner};
+use crate::error::PermissionError;
+use crate::staff::PersistAccess;
 use crate::{
     Result,
     TempVoiceError,
@@ -24,9 +26,15 @@ pub async fn claim(
         return Err(TempVoiceError::UserIsOwner);
     }
 
-    let owner_present = is_in_room(presence, guild_id, &row, row.owner_id());
+    if row.is_persistent() {
+        return Err(TempVoiceError::PersistentOwner);
+    }
 
-    if !row.is_persistent() && owner_present {
+    if !is_in_room(presence, guild_id, &row, user_id) {
+        return Err(TempVoiceError::ClaimerNotInChannel);
+    }
+
+    if is_in_room(presence, guild_id, &row, row.owner_id()) {
         return Err(TempVoiceError::OwnerInChannel);
     }
 
@@ -57,6 +65,10 @@ pub async fn transfer(
 ) -> Result<String> {
     require_owner(&row, user_id)?;
 
+    if row.is_persistent() {
+        return Err(TempVoiceError::PersistentOwner);
+    }
+
     let previous_owner = row.owner_id();
 
     row.set_owner(target);
@@ -71,6 +83,39 @@ pub async fn transfer(
     }
 
     Ok("Transferred channel.".to_string())
+}
+
+pub async fn persist(
+    pool: &PgPool,
+    mut row: VoiceChannelRow,
+    user_id: UserId,
+    access: PersistAccess,
+) -> Result<String> {
+    match access {
+        PersistAccess::Any => {},
+        PersistAccess::Own => {
+            require_owner(&row, user_id)?;
+
+            if !row.is_persistent()
+                && VoiceChannelRow::count_persistent_channels(pool, user_id).await?
+                    > 0
+            {
+                return Err(TempVoiceError::MaxChannels);
+            }
+        },
+        PersistAccess::None => {
+            return Err(TempVoiceError::MissingPermissions(
+                PermissionError::NotStaff,
+            ));
+        },
+    }
+
+    row.toggle_persist();
+    let state = if row.is_persistent() { "enabled" } else { "disabled" };
+
+    row.save(pool).await?;
+
+    Ok(format!("Channel persistence is now {state}."))
 }
 
 pub async fn delete(

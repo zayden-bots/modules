@@ -7,6 +7,7 @@ pub mod events;
 pub mod guild_manager;
 pub mod presence;
 pub mod rooms;
+pub mod staff;
 pub mod voice_channel_manager;
 
 use std::time::Duration;

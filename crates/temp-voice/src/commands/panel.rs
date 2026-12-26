@@ -5,27 +5,26 @@ use serenity::all::{
     CreateComponent,
     CreateMessage,
     EditInteractionResponse,
+    GuildId,
     Http,
-    Permissions,
     ResolvedValue,
 };
 
 use crate::components::build_panel;
+use crate::staff::is_staff;
 use crate::{Result, TempVoiceError};
 
 pub(super) async fn panel(
     http: &Http,
     interaction: &CommandInteraction,
+    guild_id: GuildId,
     mut options: HashMap<&str, ResolvedValue<'_>>,
 ) -> Result<()> {
     interaction.defer_ephemeral(http).await?;
 
-    let can_manage = interaction
-        .member()
-        .and_then(|m| m.permissions)
-        .is_some_and(Permissions::manage_channels);
+    let member = interaction.member().ok_or(TempVoiceError::MissingGuildId)?;
 
-    if !can_manage {
+    if !is_staff(http, guild_id, member).await? {
         return Err(TempVoiceError::AdministratorRequired);
     }
 

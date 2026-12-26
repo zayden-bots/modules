@@ -20,8 +20,7 @@ impl ModuleCommand for Voice {
     }
 
     async fn run(&self, cx: &InvocationCtx<'_>) -> Result<(), HandlerError> {
-        VoiceCommand::run(cx.ctx, cx.interaction, &cx.app.db, &cx.app.presence)
-            .await?;
+        VoiceCommand::run(cx.ctx, cx.interaction, &cx.app).await?;
         Ok(())
     }
 }
