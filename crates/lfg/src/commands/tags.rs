@@ -15,7 +15,7 @@ use serenity::all::{
 use sqlx::PgPool;
 
 use super::Command;
-use crate::{LfgError, PostRow, Result};
+use crate::{PostRow, Result};
 
 impl Command {
     pub async fn tags(
@@ -26,11 +26,8 @@ impl Command {
     ) -> Result<()> {
         interaction.defer_ephemeral(http).await?;
 
-        let post_owner = PostRow::fetch_owner(pool, interaction.channel_id).await?;
-
-        if post_owner != interaction.user().id {
-            return Err(LfgError::PermissionDenied(post_owner));
-        }
+        PostRow::require_owner(pool, interaction.channel_id, interaction.user().id)
+            .await?;
 
         let thread_channel = interaction
             .channel_id

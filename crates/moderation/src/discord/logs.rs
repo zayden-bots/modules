@@ -7,11 +7,8 @@ use serenity::all::{
     CreateCommandOption,
     EditInteractionResponse,
     GuildId,
-    Message,
-    MessageInteractionMetadata,
     ResolvedValue,
     User,
-    UserId,
 };
 use sqlx::PgPool;
 use zayden_core::error::CoreError;
@@ -20,11 +17,13 @@ use zayden_core::{
     CommandFragment,
     CommandMetadata,
     ComponentCtx,
+    Guard,
     HandlerError,
     IdMatch,
     InvocationCtx,
     ModuleComponent,
     Umbrella,
+    invoker,
     parse_options,
     required_option,
     update,
@@ -135,21 +134,16 @@ async fn load(
     InfractionRow::page(pool, guild_id, id.user, id.filter.is_recent(), window).await
 }
 
-fn ran_by(message: &Message) -> Option<UserId> {
-    let MessageInteractionMetadata::Command(command) =
-        message.interaction_metadata.as_deref()?
-    else {
-        return None;
-    };
-    Some(command.user.id)
-}
-
 pub(super) struct LogsPager;
 
 #[async_trait]
 impl ModuleComponent for LogsPager {
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed(PREFIX))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
     }
 
     fn module(&self) -> Option<&'static str> {
@@ -163,7 +157,7 @@ impl ModuleComponent for LogsPager {
         if !may_turn_page(
             interaction.user().id,
             permissions,
-            ran_by(&interaction.message),
+            invoker(&interaction.message),
         ) {
             return Err(ModerationError::NotModerator.into());
         }

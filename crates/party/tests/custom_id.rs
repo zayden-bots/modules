@@ -1,4 +1,5 @@
 use party::custom_id::{PartyId, TodPick};
+use zayden_core::{Guard, StaffLevel};
 
 fn all(round: u64) -> Vec<PartyId> {
     vec![
@@ -118,5 +119,28 @@ fn rejects_malformed() {
 fn old_leaderboard_buttons_are_gone() {
     for input in ["party:triviaboard:week:2", "party:triviaboard:all:0"] {
         assert!(input.parse::<PartyId>().is_err(), "{input}");
+    }
+}
+
+#[test]
+fn only_staff_mark_answers_and_add_questions() {
+    let manager = Guard::Staff(StaffLevel::Manager);
+    let round = 1;
+
+    for correct in [true, false] {
+        let mark = PartyId::TriviaMark { round, user: 2, correct };
+        assert_eq!(mark.guard(), manager);
+    }
+    assert_eq!(PartyId::TriviaAddModal.guard(), manager);
+}
+
+#[test]
+fn hosts_are_checked_by_the_handler() {
+    for id in [
+        PartyId::MostLikelyStart { round: 1 },
+        PartyId::TriviaReveal { round: 1 },
+        PartyId::TriviaNext { round: 1 },
+    ] {
+        assert_eq!(id.guard(), Guard::InHandler, "{id}");
     }
 }

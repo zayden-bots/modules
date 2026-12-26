@@ -19,11 +19,8 @@ impl Components {
         interaction: &ComponentInteraction,
         pool: &PgPool,
     ) -> Result<()> {
-        let owner = PostRow::fetch_owner(pool, interaction.channel_id).await?;
-
-        if interaction.user().id != owner {
-            return Err(LfgError::PermissionDenied(owner));
-        }
+        PostRow::require_owner(pool, interaction.channel_id, interaction.user().id)
+            .await?;
 
         let select_menu =
             CreateSelectMenu::new("lfg_kick_menu", CreateSelectMenuKind::User {
@@ -54,6 +51,9 @@ impl KickComponent {
         interaction: &ComponentInteraction,
         pool: &PgPool,
     ) -> Result<()> {
+        PostRow::require_owner(pool, interaction.channel_id, interaction.user().id)
+            .await?;
+
         interaction.defer(http).await?;
 
         let kicked_user = match &interaction.data.kind {

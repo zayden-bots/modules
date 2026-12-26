@@ -42,6 +42,7 @@ use zayden_core::{
     ComponentCtx,
     CronJob,
     CronResult,
+    Guard,
     HandlerError,
     IdMatch,
     Identity,
@@ -474,6 +475,10 @@ impl BoardComponent {
 impl ModuleComponent for BoardComponent {
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed(custom_id::PREFIX))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {

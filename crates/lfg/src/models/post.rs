@@ -227,6 +227,15 @@ impl PostRow {
         .map(|id| UserId::new(as_u64(id)))
     }
 
+    pub async fn require_owner(
+        pool: &PgPool,
+        id: GenericChannelId,
+        user: UserId,
+    ) -> Result<()> {
+        let owner = Self::fetch_owner(pool, id).await?;
+        if user == owner { Ok(()) } else { Err(LfgError::PermissionDenied(owner)) }
+    }
+
     pub async fn get(pool: &PgPool, id: GenericChannelId) -> sqlx::Result<Self> {
         sqlx::query_file_as!(
             PostRow,

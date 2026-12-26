@@ -64,8 +64,6 @@ impl TicTacToe {
         slot: Slot,
         caps: &Capabilities,
     ) -> Result<()> {
-        let metadata = message_metadata(&interaction.message)?;
-
         let emojis = {
             let data_lock = ctx.data::<RwLock<RuntimeState>>();
             let data = data_lock.read().await;
@@ -74,10 +72,6 @@ impl TicTacToe {
 
         match interaction.data.custom_id.parse::<TicTacToeCustomId>()? {
             TicTacToeCustomId::Cancel => {
-                if metadata.user.id != interaction.user().id {
-                    return Err(GamblingError::NotYourGame);
-                }
-
                 cancel(&ctx.http, interaction, pool, slot).await?;
             },
             TicTacToeCustomId::Accept => {

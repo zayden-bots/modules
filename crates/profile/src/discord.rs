@@ -23,6 +23,7 @@ use zayden_core::{
     CommandFragment,
     ComponentCtx,
     CoreError,
+    Guard,
     HandlerError,
     IdMatch,
     InvocationCtx,
@@ -244,6 +245,10 @@ impl ModuleComponent for PrivacyMenu {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(privacy::MENU_ID))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {

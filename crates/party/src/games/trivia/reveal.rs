@@ -16,14 +16,12 @@ use zayden_app::tasks::Task;
 use zayden_core::{
     Capabilities,
     ComponentCtx,
-    StaffLevel,
     TaskCtx,
     after_now,
     answer,
     as_i64,
     as_u64,
     edit_if_present,
-    is_staff,
     server_tier,
     update,
 };
@@ -353,13 +351,6 @@ pub(crate) async fn mark(
     user: i64,
     correct: bool,
 ) -> Result<()> {
-    if !is_staff(
-        cx.interaction.member().and_then(|m| m.permissions),
-        StaffLevel::Manager,
-    ) {
-        return Err(PartyError::NotStaff);
-    }
-
     let pool = &cx.app.db;
     let round = reload(pool, round_id).await?;
     ensure_bound(&round, cx.interaction.guild_id, cx.me.application_i64())?;

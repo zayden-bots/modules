@@ -1,6 +1,8 @@
 use std::fmt;
 use std::str::FromStr;
 
+use zayden_core::Guard;
+
 use crate::GamblingError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -169,6 +171,17 @@ pub enum TicTacToeCustomId {
     Accept,
     Cancel,
     Cell { row: usize, col: usize },
+}
+
+impl TicTacToeCustomId {
+    #[must_use]
+    pub const fn guard(self) -> Guard {
+        match self {
+            Self::Accept => Guard::Anyone,
+            Self::Cancel => Guard::Invoker,
+            Self::Cell { .. } => Guard::InHandler,
+        }
+    }
 }
 
 impl fmt::Display for TicTacToeCustomId {

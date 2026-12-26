@@ -181,12 +181,6 @@ pub(crate) async fn add_modal_submit(
     cx: &ModalCtx<'_>,
 ) -> Result<()> {
     let guild = guild_id(cx.interaction.guild_id)?;
-    if !is_staff(
-        cx.interaction.member().and_then(|m| m.permissions),
-        StaffLevel::Manager,
-    ) {
-        return Err(PartyError::NotManager);
-    }
 
     let mut inputs =
         parse_modal_components(cx.interaction.data.components.as_slice());

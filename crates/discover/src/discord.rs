@@ -11,6 +11,7 @@ use zayden_core::{
     CommandMetadata,
     ComponentCtx,
     CronResult,
+    Guard,
     HandlerError,
     IdMatch,
     Identity,
@@ -153,6 +154,10 @@ impl ModuleComponent for DiscoverComponent {
         IdMatch::Prefix(Cow::Borrowed(custom_id::PREFIX))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
+    }
+
     fn module(&self) -> Option<&'static str> {
         Some("discover")
     }
@@ -170,6 +175,10 @@ struct DiscoverModal {
 impl ModuleModal for DiscoverModal {
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed(custom_id::PREFIX))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     fn module(&self) -> Option<&'static str> {

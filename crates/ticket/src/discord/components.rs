@@ -10,6 +10,7 @@ use serenity::all::{
     CreateSelectMenuOption,
     InputTextStyle,
 };
+use zayden_core::Guard;
 use zayden_core::ctx::{ComponentCtx, ModalCtx};
 use zayden_core::error::HandlerError;
 use zayden_core::module::{ModuleComponent, ModuleModal};
@@ -52,6 +53,10 @@ impl ModuleComponent for TicketCreate {
         IdMatch::Exact(Cow::Borrowed("ticket_create"))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
+    }
+
     fn module(&self) -> Option<&'static str> {
         Some("ticket")
     }
@@ -73,6 +78,10 @@ pub(super) struct SupportTicket;
 impl ModuleComponent for SupportTicket {
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("support_ticket"))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     fn module(&self) -> Option<&'static str> {
@@ -98,6 +107,10 @@ impl ModuleComponent for SupportClose {
         IdMatch::Exact(Cow::Borrowed("support_close"))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
+    }
+
     fn module(&self) -> Option<&'static str> {
         Some("ticket")
     }
@@ -115,6 +128,10 @@ pub(super) struct SupportSolved;
 impl ModuleComponent for SupportSolved {
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("support_solved"))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
     }
 
     fn module(&self) -> Option<&'static str> {
@@ -141,6 +158,10 @@ impl ModuleComponent for SupportStillOpen {
         IdMatch::Exact(Cow::Borrowed("support_still_open"))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
+    }
+
     fn module(&self) -> Option<&'static str> {
         Some("ticket")
     }
@@ -160,6 +181,10 @@ impl ModuleComponent for SupportFaq {
         IdMatch::Exact(Cow::Borrowed("support_faq"))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
+    }
+
     fn module(&self) -> Option<&'static str> {
         Some("ticket")
     }
@@ -176,6 +201,10 @@ pub(super) struct CreateTicketModal;
 impl ModuleModal for CreateTicketModal {
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("create_ticket"))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     fn module(&self) -> Option<&'static str> {

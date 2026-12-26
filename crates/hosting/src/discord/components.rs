@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 
 use async_trait::async_trait;
+use zayden_core::Guard;
 use zayden_core::ctx::{ComponentCtx, ModalCtx};
 use zayden_core::error::HandlerError;
 use zayden_core::module::{ModuleComponent, ModuleModal};
@@ -69,6 +70,10 @@ impl ModuleModal for HostingSpec {
         IdMatch::Prefix(Cow::Borrowed(MODAL_PREFIX))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
+    }
+
     async fn run(&self, cx: &ModalCtx<'_>) -> Result<(), HandlerError> {
         submit(cx, &self.runtime).await
     }
@@ -86,6 +91,10 @@ impl ModuleComponent for HostingOrder {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed(ORDER_PREFIX))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
@@ -107,6 +116,10 @@ impl ModuleComponent for HostingConfirm {
         IdMatch::Prefix(Cow::Borrowed(CONFIRM_PREFIX))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         confirm(cx, &self.runtime).await
     }
@@ -122,6 +135,10 @@ impl ModuleComponent for HostingCancel {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed(CANCEL_PREFIX))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {

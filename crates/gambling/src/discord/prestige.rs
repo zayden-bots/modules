@@ -6,6 +6,7 @@ use serenity::all::CreateCommandOption;
 use zayden_core::{
     CommandFragment,
     ComponentCtx,
+    Guard,
     HandlerError,
     IdMatch,
     InvocationCtx,
@@ -46,6 +47,10 @@ impl ModuleComponent for Prestige {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed("prestige"))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Invoker
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {

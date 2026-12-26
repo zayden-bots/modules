@@ -15,9 +15,8 @@ use serenity::all::{
 };
 use sqlx::postgres::PgQueryResult;
 use sqlx::{FromRow, PgPool};
-use tracing::debug;
 use zayden_app::applications::Slot;
-use zayden_core::{as_i64, message_metadata};
+use zayden_core::as_i64;
 
 use crate::commands::inventory::InventoryManager;
 use crate::common::shop::LOTTO_TICKET;
@@ -405,17 +404,6 @@ impl Commands {
         slot: Slot,
         zayden_id: u64,
     ) -> Result<()> {
-        let metadata = message_metadata(&interaction.message)?;
-
-        if interaction.user().id != metadata.user.id {
-            debug!(
-                user_id = %interaction.user().id,
-                owner_id = %metadata.user.id,
-                "user does not own this prestige confirmation; ignoring"
-            );
-            return Ok(());
-        }
-
         let Some(mut prestige_row) =
             PrestigeManager::row(pool, slot, interaction.user().id).await?
         else {
@@ -477,17 +465,6 @@ impl Commands {
         ctx: &Context,
         interaction: &ComponentInteraction,
     ) -> Result<()> {
-        let metadata = message_metadata(&interaction.message)?;
-
-        if interaction.user().id != metadata.user.id {
-            debug!(
-                user_id = %interaction.user().id,
-                owner_id = %metadata.user.id,
-                "user does not own this prestige message; ignoring cancel"
-            );
-            return Ok(());
-        }
-
         interaction.message.delete(&ctx.http).await?;
 
         Ok(())

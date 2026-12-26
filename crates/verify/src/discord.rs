@@ -18,6 +18,7 @@ use zayden_core::{
     ComponentCtx,
     CoreError,
     Give,
+    Guard,
     HandlerError,
     IdMatch,
     InvocationCtx,
@@ -108,6 +109,10 @@ impl ModuleComponent for PanelCmd {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("verify"))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {

@@ -19,6 +19,7 @@ use zayden_core::{
     ComponentCtx,
     EventCtx,
     EventKind,
+    Guard,
     HandlerError,
     IdMatch,
     InvocationCtx,
@@ -34,6 +35,7 @@ use zayden_core::{
 
 use crate::board::{ARCADE_BOARDS, ARCADE_STATS};
 use crate::commands::{self, Command, cold_embed};
+use crate::custom_id::ArcadeId;
 use crate::error::Result;
 use crate::section::ArcadeSection;
 use crate::state::ArcadeState;
@@ -192,6 +194,10 @@ struct ArcadeComponent {
 impl ModuleComponent for ArcadeComponent {
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed(custom_id::PREFIX))
+    }
+
+    fn guard(&self, custom_id: &str) -> Guard {
+        custom_id.parse::<ArcadeId>().map_or(Guard::InHandler, ArcadeId::guard)
     }
 
     fn module(&self) -> Option<&'static str> {

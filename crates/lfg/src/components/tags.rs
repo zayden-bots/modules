@@ -8,14 +8,22 @@ use serenity::all::{
     ForumTagId,
     Http,
 };
+use sqlx::PgPool;
 use tracing::error;
 
-use crate::{LfgError, Result};
+use crate::{LfgError, PostRow, Result};
 
 pub struct TagsComponent;
 
 impl TagsComponent {
-    pub async fn add(http: &Http, interaction: &ComponentInteraction) -> Result<()> {
+    pub async fn add(
+        http: &Http,
+        interaction: &ComponentInteraction,
+        pool: &PgPool,
+    ) -> Result<()> {
+        PostRow::require_owner(pool, interaction.channel_id, interaction.user().id)
+            .await?;
+
         let mut tag_ids = match &interaction.data.kind {
             ComponentInteractionDataKind::StringSelect { values } => values
                 .iter()
@@ -60,7 +68,11 @@ impl TagsComponent {
     pub async fn remove(
         http: &Http,
         interaction: &ComponentInteraction,
+        pool: &PgPool,
     ) -> Result<()> {
+        PostRow::require_owner(pool, interaction.channel_id, interaction.user().id)
+            .await?;
+
         let selected_ids = match &interaction.data.kind {
             ComponentInteractionDataKind::StringSelect { values } => values
                 .iter()

@@ -1,6 +1,8 @@
 use std::fmt;
 use std::str::FromStr;
 
+use zayden_core::{Guard, StaffLevel};
+
 use crate::error::PartyError;
 
 pub const PREFIX: &str = "party:";
@@ -50,6 +52,35 @@ pub enum PartyId {
     SpinAgain,
     PressF { round: u64 },
     EmoteReport,
+}
+
+impl PartyId {
+    #[must_use]
+    pub const fn guard(self) -> Guard {
+        match self {
+            Self::TriviaMark { .. } | Self::TriviaAddModal => {
+                Guard::Staff(StaffLevel::Manager)
+            },
+            Self::MostLikelyStart { .. }
+            | Self::TriviaReveal { .. }
+            | Self::TriviaNext { .. } => Guard::InHandler,
+            Self::Tod(_)
+            | Self::TodRandom
+            | Self::TodSkip(_)
+            | Self::Nhie { .. }
+            | Self::NhieNext
+            | Self::Wyr { .. }
+            | Self::WyrNext
+            | Self::MostLikelyJoin { .. }
+            | Self::MostLikelyVote { .. }
+            | Self::TriviaAnswer { .. }
+            | Self::TriviaOpen { .. }
+            | Self::TriviaAnswerModal { .. }
+            | Self::SpinAgain
+            | Self::PressF { .. }
+            | Self::EmoteReport => Guard::Anyone,
+        }
+    }
 }
 
 impl fmt::Display for PartyId {

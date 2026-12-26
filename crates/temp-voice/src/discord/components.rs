@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 
 use async_trait::async_trait;
+use zayden_core::Guard;
 use zayden_core::ctx::{ComponentCtx, ModalCtx};
 use zayden_core::error::HandlerError;
 use zayden_core::module::{ModuleComponent, ModuleModal};
@@ -19,6 +20,10 @@ impl ModuleComponent for VoiceClaim {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::CLAIM))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
@@ -46,6 +51,10 @@ impl ModuleComponent for VoiceDelete {
         IdMatch::Exact(Cow::Borrowed(components::DELETE))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         Components::delete(
             &cx.ctx.http,
@@ -69,6 +78,10 @@ impl ModuleComponent for VoiceRename {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::RENAME))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
@@ -96,6 +109,10 @@ impl ModuleComponent for VoiceLimit {
         IdMatch::Exact(Cow::Borrowed(components::LIMIT))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         Components::limit(
             &cx.ctx.http,
@@ -119,6 +136,10 @@ impl ModuleComponent for VoiceBitrate {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::BITRATE))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
@@ -146,6 +167,10 @@ impl ModuleComponent for VoicePassword {
         IdMatch::Exact(Cow::Borrowed(components::PASSWORD))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         Components::password(
             &cx.ctx.http,
@@ -169,6 +194,10 @@ impl ModuleComponent for VoicePrivacy {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::PRIVACY))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
@@ -196,6 +225,10 @@ impl ModuleComponent for VoiceRegion {
         IdMatch::Exact(Cow::Borrowed(components::REGION))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         Components::region(
             &cx.ctx.http,
@@ -219,6 +252,10 @@ impl ModuleComponent for VoiceTransfer {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::TRANSFER))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
@@ -246,6 +283,10 @@ impl ModuleComponent for VoiceTrust {
         IdMatch::Exact(Cow::Borrowed(components::TRUST))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         Components::trust(
             &cx.ctx.http,
@@ -271,6 +312,10 @@ impl ModuleComponent for VoiceKick {
         IdMatch::Exact(Cow::Borrowed(components::KICK))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         Components::kick(&cx.ctx.http, cx.interaction, &cx.app.db, &cx.app.presence)
             .await?;
@@ -289,6 +334,10 @@ impl ModuleComponent for VoicePrivacyMenu {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::PRIVACY_MENU))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
@@ -316,6 +365,10 @@ impl ModuleComponent for VoiceRegionMenu {
         IdMatch::Exact(Cow::Borrowed(components::REGION_MENU))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         Components::region_menu(
             &cx.ctx.http,
@@ -339,6 +392,10 @@ impl ModuleComponent for VoiceTransferMenu {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::TRANSFER_MENU))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
@@ -366,6 +423,10 @@ impl ModuleComponent for VoiceTrustMenu {
         IdMatch::Exact(Cow::Borrowed(components::TRUST_MENU))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         Components::trust_menu(
             &cx.ctx.http,
@@ -389,6 +450,10 @@ impl ModuleComponent for VoiceKickMenu {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::KICK_MENU))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
@@ -416,6 +481,10 @@ impl ModuleModal for VoiceRenameModal {
         IdMatch::Exact(Cow::Borrowed(components::RENAME))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
+    }
+
     async fn run(&self, cx: &ModalCtx<'_>) -> Result<(), HandlerError> {
         Components::rename_submit(
             &cx.ctx.http,
@@ -439,6 +508,10 @@ impl ModuleModal for VoiceLimitModal {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::LIMIT))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
     }
 
     async fn run(&self, cx: &ModalCtx<'_>) -> Result<(), HandlerError> {
@@ -466,6 +539,10 @@ impl ModuleModal for VoiceBitrateModal {
         IdMatch::Exact(Cow::Borrowed(components::BITRATE))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
+    }
+
     async fn run(&self, cx: &ModalCtx<'_>) -> Result<(), HandlerError> {
         Components::bitrate_submit(
             &cx.ctx.http,
@@ -489,6 +566,10 @@ impl ModuleModal for VoicePasswordModal {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::PASSWORD))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
     }
 
     async fn run(&self, cx: &ModalCtx<'_>) -> Result<(), HandlerError> {

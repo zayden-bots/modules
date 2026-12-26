@@ -61,13 +61,17 @@ impl Edit {
 
         let str_time = start_time.strftime("%d %b %H:%M %Z");
 
-        let post =
-            PostBuilder::from(PostRow::get(pool, interaction.channel_id).await?)
-                .activity(activity.to_string())
-                .fireteam_size(fireteam_size)
-                .description(description)
-                .start(start_time)
-                .build();
+        let row = PostRow::get(pool, interaction.channel_id).await?;
+        if interaction.user().id != row.owner() {
+            return Err(LfgError::PermissionDenied(row.owner()));
+        }
+
+        let post = PostBuilder::from(row)
+            .activity(activity.to_string())
+            .fireteam_size(fireteam_size)
+            .description(description)
+            .start(start_time)
+            .build();
 
         PostRow::edit(pool, &post).await?;
 

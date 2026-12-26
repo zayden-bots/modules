@@ -8,12 +8,12 @@ use zayden_core::{
     CommandFragment,
     CommandMetadata,
     ComponentCtx,
+    Guard,
     HandlerError,
     IdMatch,
     InvocationCtx,
     ModuleComponent,
     Umbrella,
-    message_metadata,
 };
 
 use super::GAME_COOLDOWN;
@@ -72,18 +72,11 @@ impl ModuleComponent for Blackjack {
         IdMatch::Prefix(Cow::Borrowed("blackjack"))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Invoker
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
-        let metadata = message_metadata(&cx.interaction.message)?;
-
-        if cx.interaction.user().id != metadata.user.id {
-            debug!(
-                user_id = %cx.interaction.user().id,
-                owner_id = %metadata.user.id,
-                "user does not own this blackjack message; ignoring"
-            );
-            return Ok(());
-        }
-
         match cx.interaction.data.custom_id.parse::<BlackjackCustomId>()? {
             BlackjackCustomId::Hit => {
                 crate::components::Blackjack::hit(

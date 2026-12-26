@@ -3,17 +3,16 @@ use std::borrow::Cow;
 use async_trait::async_trait;
 use contracts::umbrella::PLAY;
 use serenity::all::CreateCommandOption;
-use tracing::debug;
 use zayden_core::{
     CommandFragment,
     CommandMetadata,
     ComponentCtx,
+    Guard,
     HandlerError,
     IdMatch,
     InvocationCtx,
     ModuleComponent,
     Umbrella,
-    message_metadata,
 };
 
 use super::GAME_COOLDOWN;
@@ -71,18 +70,11 @@ impl ModuleComponent for HigherLower {
         IdMatch::Prefix(Cow::Borrowed("hol"))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Invoker
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
-        let metadata = message_metadata(&cx.interaction.message)?;
-
-        if cx.interaction.user().id != metadata.user.id {
-            debug!(
-                user_id = %cx.interaction.user().id,
-                owner_id = %metadata.user.id,
-                "user does not own this higher/lower message; ignoring"
-            );
-            return Ok(());
-        }
-
         crate::components::HigherLower::run_components(
             cx.ctx,
             cx.interaction,

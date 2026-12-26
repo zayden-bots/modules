@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use songbird::Songbird;
+use zayden_core::Guard;
 use zayden_core::ctx::ComponentCtx;
 use zayden_core::error::HandlerError;
 use zayden_core::module::ModuleComponent;
@@ -32,6 +33,10 @@ impl ModuleComponent for ControlPanel {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed(CONTROL_PANEL_PREFIX))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
@@ -75,6 +80,10 @@ impl ModuleComponent for QueuePager {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed(QUEUE_PAGER_PREFIX))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {

@@ -2,7 +2,7 @@ use serenity::all::{ComponentInteraction, CreateInteractionResponse, Http};
 use sqlx::PgPool;
 
 use super::Components;
-use crate::{LfgError, PostRow, Result, actions};
+use crate::{PostRow, Result, actions};
 
 impl Components {
     pub async fn delete(
@@ -10,11 +10,8 @@ impl Components {
         interaction: &ComponentInteraction,
         pool: &PgPool,
     ) -> Result<()> {
-        let owner = PostRow::fetch_owner(pool, interaction.channel_id).await?;
-
-        if interaction.user().id != owner {
-            return Err(LfgError::PermissionDenied(owner));
-        }
+        PostRow::require_owner(pool, interaction.channel_id, interaction.user().id)
+            .await?;
 
         actions::delete(http, interaction.channel_id, pool).await?;
 

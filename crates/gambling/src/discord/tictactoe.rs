@@ -7,6 +7,7 @@ use zayden_core::{
     CommandFragment,
     CommandMetadata,
     ComponentCtx,
+    Guard,
     HandlerError,
     IdMatch,
     InvocationCtx,
@@ -16,6 +17,7 @@ use zayden_core::{
 
 use super::GAME_COOLDOWN;
 use crate::Commands;
+use crate::components::TicTacToeCustomId;
 
 pub(super) struct TicTacToe;
 
@@ -67,6 +69,12 @@ impl ModuleComponent for TicTacToe {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed("ttt"))
+    }
+
+    fn guard(&self, custom_id: &str) -> Guard {
+        custom_id
+            .parse::<TicTacToeCustomId>()
+            .map_or(Guard::InHandler, TicTacToeCustomId::guard)
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {

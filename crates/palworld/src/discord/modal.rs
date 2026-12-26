@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use zayden_core::Guard;
 use zayden_core::ctx::ModalCtx;
 use zayden_core::error::HandlerError;
 use zayden_core::module::ModuleModal;
@@ -18,6 +19,10 @@ pub(super) struct PalworldUploadModal {
 impl ModuleModal for PalworldUploadModal {
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("palworld_save_upload"))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     fn module(&self) -> Option<&'static str> {

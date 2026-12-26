@@ -18,6 +18,7 @@ use zayden_core::{
     CapabilityBuilder,
     EventCtx,
     EventKind,
+    Guard,
     Module,
     OverlapError,
     RegistryBuilder,
@@ -52,6 +53,10 @@ impl ModuleComponent for PartyJoin {
         IdMatch::Prefix(Cow::Borrowed(PARTY_JOIN_PREFIX))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         let runtime = self.runtime.get()?;
         let suffix = suffix(cx, PARTY_JOIN_PREFIX);
@@ -73,6 +78,10 @@ impl ModuleComponent for PartyLeave {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed(PARTY_LEAVE_PREFIX))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
@@ -98,6 +107,10 @@ impl ModuleComponent for PartyCancel {
         IdMatch::Prefix(Cow::Borrowed(PARTY_CANCEL_PREFIX))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         let runtime = self.runtime.get()?;
         let suffix = suffix(cx, PARTY_CANCEL_PREFIX);
@@ -119,6 +132,10 @@ impl ModuleComponent for GuessOpen {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed(GUESS_OPEN_PREFIX))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
@@ -145,6 +162,10 @@ impl ModuleModal for GuessSubmit {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed(GUESS_MODAL_PREFIX))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     async fn run(&self, cx: &ModalCtx<'_>) -> Result<(), HandlerError> {

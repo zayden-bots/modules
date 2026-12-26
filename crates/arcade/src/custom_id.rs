@@ -1,6 +1,8 @@
 use std::fmt;
 use std::str::FromStr;
 
+use zayden_core::Guard;
+
 use crate::error::ArcadeError;
 use crate::hangman::ALL_LETTERS;
 use crate::pie::PieKind;
@@ -35,6 +37,16 @@ pub struct HangmanGame {
 pub enum ArcadeId {
     Pie { kind: PieKind, spawned: i64 },
     Hangman { game: HangmanGame, action: HangmanAction },
+}
+
+impl ArcadeId {
+    #[must_use]
+    pub const fn guard(self) -> Guard {
+        match self {
+            Self::Pie { .. } => Guard::Anyone,
+            Self::Hangman { .. } => Guard::InHandler,
+        }
+    }
 }
 
 impl fmt::Display for ArcadeId {

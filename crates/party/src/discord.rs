@@ -12,6 +12,7 @@ use zayden_core::{
     CommandMetadata,
     ComponentCtx,
     CronResult,
+    Guard,
     HandlerError,
     IdMatch,
     Identity,
@@ -29,6 +30,7 @@ use zayden_core::{
 };
 
 use crate::board::{PARTY_BOARDS, PARTY_STATS};
+use crate::custom_id::PartyId;
 use crate::games::{self, Fragment, most_likely, trivia};
 use crate::rating::Rating;
 use crate::section::TriviaSection;
@@ -194,6 +196,10 @@ impl ModuleComponent for PartyComponent {
         IdMatch::Prefix(Cow::Borrowed(custom_id::PREFIX))
     }
 
+    fn guard(&self, custom_id: &str) -> Guard {
+        custom_id.parse::<PartyId>().map_or(Guard::InHandler, PartyId::guard)
+    }
+
     fn module(&self) -> Option<&'static str> {
         Some("party")
     }
@@ -215,6 +221,10 @@ impl ModuleModal for PartyModal {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed(custom_id::PREFIX))
+    }
+
+    fn guard(&self, custom_id: &str) -> Guard {
+        custom_id.parse::<PartyId>().map_or(Guard::InHandler, PartyId::guard)
     }
 
     async fn run(&self, cx: &ModalCtx<'_>) -> Result<(), HandlerError> {

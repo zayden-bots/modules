@@ -2,6 +2,7 @@ use std::borrow::Cow;
 
 use async_trait::async_trait;
 use serenity::all::{CreateInteractionResponse, CreateInteractionResponseMessage};
+use zayden_core::Guard;
 use zayden_core::ctx::ComponentCtx;
 use zayden_core::error::HandlerError;
 use zayden_core::module::ModuleComponent;
@@ -35,6 +36,10 @@ impl ModuleComponent for MarryAccept {
         IdMatch::Exact(Cow::Borrowed(components::MARRY_ACCEPT))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
+    }
+
     fn module(&self) -> Option<&'static str> {
         Some("family")
     }
@@ -52,6 +57,10 @@ pub(super) struct MarryDecline;
 impl ModuleComponent for MarryDecline {
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::MARRY_DECLINE))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
     }
 
     fn module(&self) -> Option<&'static str> {
@@ -73,6 +82,10 @@ impl ModuleComponent for AdoptAccept {
         IdMatch::Exact(Cow::Borrowed(components::ADOPT_ACCEPT))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
+    }
+
     fn module(&self) -> Option<&'static str> {
         Some("family")
     }
@@ -90,6 +103,10 @@ pub(super) struct AdoptDecline;
 impl ModuleComponent for AdoptDecline {
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed(components::ADOPT_DECLINE))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
     }
 
     fn module(&self) -> Option<&'static str> {

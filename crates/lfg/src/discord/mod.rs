@@ -10,7 +10,14 @@ use zayden_core::ctx::{ComponentCtx, ModalCtx, TaskCtx};
 use zayden_core::error::HandlerError;
 use zayden_core::module::{ModuleComponent, ModuleModal};
 use zayden_core::scope::IdMatch;
-use zayden_core::{EventCtx, EventKind, Module, OverlapError, RegistryBuilder};
+use zayden_core::{
+    EventCtx,
+    EventKind,
+    Guard,
+    Module,
+    OverlapError,
+    RegistryBuilder,
+};
 
 use crate::modals::Create;
 use crate::{Components, KickComponent, TagsComponent, events, tasks};
@@ -27,6 +34,10 @@ impl ModuleComponent for LfgJoin {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("lfg_join"))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
@@ -47,6 +58,10 @@ impl ModuleComponent for LfgLeave {
         IdMatch::Exact(Cow::Borrowed("lfg_leave"))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         Components::leave(&cx.ctx.http, cx.interaction, &cx.app.db).await?;
         Ok(())
@@ -63,6 +78,10 @@ impl ModuleComponent for LfgAlternative {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("lfg_alternative"))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
@@ -83,6 +102,10 @@ impl ModuleComponent for LfgSettings {
         IdMatch::Exact(Cow::Borrowed("lfg_settings"))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         Components::settings(&cx.ctx.http, cx.interaction, &cx.app.db).await?;
         Ok(())
@@ -99,6 +122,10 @@ impl ModuleComponent for LfgEditComponent {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("lfg_edit"))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
@@ -119,6 +146,10 @@ impl ModuleComponent for LfgCopy {
         IdMatch::Exact(Cow::Borrowed("lfg_copy"))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         Components::copy(&cx.ctx.http, cx.interaction, &cx.app.db).await?;
         Ok(())
@@ -135,6 +166,10 @@ impl ModuleComponent for LfgKick {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("lfg_kick"))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
@@ -155,6 +190,10 @@ impl ModuleComponent for LfgKickMenu {
         IdMatch::Exact(Cow::Borrowed("lfg_kick_menu"))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         KickComponent::run(&cx.ctx.http, cx.interaction, &cx.app.db).await?;
         Ok(())
@@ -171,6 +210,10 @@ impl ModuleComponent for LfgDelete {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Exact(Cow::Borrowed("lfg_delete"))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
@@ -191,8 +234,12 @@ impl ModuleComponent for LfgTagsAdd {
         IdMatch::Exact(Cow::Borrowed("lfg_tags_add"))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
-        TagsComponent::add(&cx.ctx.http, cx.interaction).await?;
+        TagsComponent::add(&cx.ctx.http, cx.interaction, &cx.app.db).await?;
         Ok(())
     }
 }
@@ -209,8 +256,12 @@ impl ModuleComponent for LfgTagsRemove {
         IdMatch::Exact(Cow::Borrowed("lfg_tags_remove"))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
+    }
+
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
-        TagsComponent::remove(&cx.ctx.http, cx.interaction).await?;
+        TagsComponent::remove(&cx.ctx.http, cx.interaction, &cx.app.db).await?;
         Ok(())
     }
 }
@@ -231,6 +282,10 @@ impl ModuleModal for LfgEditModal {
         IdMatch::Exact(Cow::Borrowed("lfg_edit"))
     }
 
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
+    }
+
     async fn run(&self, cx: &ModalCtx<'_>) -> Result<(), HandlerError> {
         crate::modals::Edit::run(cx.ctx, cx.interaction, &cx.app.db, cx.me).await?;
         Ok(())
@@ -247,6 +302,10 @@ impl ModuleModal for LfgCreateModal {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed("lfg_create"))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::Anyone
     }
 
     async fn run(&self, cx: &ModalCtx<'_>) -> Result<(), HandlerError> {

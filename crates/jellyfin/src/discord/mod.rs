@@ -16,7 +16,7 @@ use zayden_core::ctx::ComponentCtx;
 use zayden_core::error::HandlerError;
 use zayden_core::module::ModuleComponent;
 use zayden_core::scope::IdMatch;
-use zayden_core::{CapabilityBuilder, Module, OverlapError, RegistryBuilder};
+use zayden_core::{CapabilityBuilder, Guard, Module, OverlapError, RegistryBuilder};
 
 use crate::board::JELLYFIN_STATS;
 use crate::components::link_cancel;
@@ -68,6 +68,10 @@ impl ModuleComponent for LinkCancel {
 
     fn id_match(&self) -> IdMatch {
         IdMatch::Prefix(Cow::Borrowed(CANCEL_PREFIX))
+    }
+
+    fn guard(&self, _custom_id: &str) -> Guard {
+        Guard::InHandler
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
