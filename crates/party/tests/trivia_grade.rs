@@ -1,6 +1,12 @@
 use jiff::Timestamp;
 use party::Trivia;
-use party::trivia::grade::{LiveVerdict, VerdictMemory, auto_grade, live_verdict};
+use party::trivia::grade::{
+    LiveVerdict,
+    VerdictMemory,
+    auto_grade,
+    is_accepted,
+    live_verdict,
+};
 use party::trivia::judge::{JudgeReply, JudgeVerdict, parse_verdicts};
 use party::trivia::{
     Answer,
@@ -129,6 +135,36 @@ fn live_verdict_follows_remembered_verdicts() {
     );
     assert_eq!(known, LiveVerdict::Correct);
     assert_eq!(rejected, LiveVerdict::Incorrect);
+}
+
+#[test]
+fn accepted_answers_never_go_to_review() {
+    let memory = VerdictMemory::new();
+    memory.remember(KEY, answer::key("The Beatles"), false);
+    for value in ["The Beatles", "the beatles", "Beatles?"] {
+        assert!(is_accepted(&open_question(), value), "{value}");
+        let response = Response::Text(value.to_owned());
+        for memory in [&memory, &VerdictMemory::new()] {
+            assert_eq!(
+                live_verdict(&open_question(), &KEY, &response, memory),
+                LiveVerdict::Correct,
+                "{value}"
+            );
+        }
+    }
+}
+
+#[test]
+fn only_the_accepted_list_makes_an_answer_accepted() {
+    let memory = VerdictMemory::new();
+    memory.remember(KEY, answer::key("Fab Four"), true);
+    let response = Response::Text("Fab Four".to_owned());
+    assert_eq!(
+        live_verdict(&open_question(), &KEY, &response, &memory),
+        LiveVerdict::Correct
+    );
+    assert!(!is_accepted(&open_question(), "Fab Four"));
+    assert!(!is_accepted(&choice_question(), "b"));
 }
 
 #[test]

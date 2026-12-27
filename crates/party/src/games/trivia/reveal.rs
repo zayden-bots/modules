@@ -106,7 +106,7 @@ async fn grade_revealed(
     http: &Http,
     app: &AppState,
     round: &Round,
-) -> Result<()> {
+) -> Result<Vec<(i64, bool)>> {
     let pool = &app.db;
     let answers = store::answers(pool, round.id).await?;
     let graded =
@@ -127,38 +127,40 @@ async fn grade_revealed(
     let mut graded_now = graded.decided;
     graded_now.extend(correct);
     graded_now.extend(incorrect);
-    review::mark_posts_auto(http, pool, round, &graded_now).await;
-    Ok(())
+    Ok(graded_now)
 }
 
-/// `false` when the round was already revealed.
 async fn reveal_round(
     state: &PartyState,
     http: &Http,
     app: &AppState,
     caps: &Capabilities,
     round: &Round,
-) -> Result<bool> {
+) -> Result<Option<Vec<(i64, bool)>>> {
     let pool = &app.db;
     if !store::claim_reveal(pool, round.id).await? {
-        return Ok(false);
+        return Ok(None);
     }
 
-    if let Err(error) = grade_revealed(state, http, app, round).await {
-        tracing::error!(?error, round_id = round.id, "trivia grading failed");
-        if let Err(error) = store::fail_pending(pool, round.id).await {
-            tracing::error!(
-                ?error,
-                round_id = round.id,
-                "trivia fallback grading failed"
-            );
-        }
-    }
+    let graded = match grade_revealed(state, http, app, round).await {
+        Ok(graded) => graded,
+        Err(error) => {
+            tracing::error!(?error, round_id = round.id, "trivia grading failed");
+            if let Err(error) = store::fail_pending(pool, round.id).await {
+                tracing::error!(
+                    ?error,
+                    round_id = round.id,
+                    "trivia fallback grading failed"
+                );
+            }
+            Vec::new()
+        },
+    };
 
     let answers = store::answers(pool, round.id).await?;
     count(pool, caps, round.id).await;
     review::announce_winners(state, http, round, &answers).await;
-    Ok(true)
+    Ok(Some(graded))
 }
 
 async fn reload(pool: &PgPool, round_id: i64) -> Result<Round> {
@@ -181,9 +183,13 @@ pub(crate) async fn reveal_button(
         .create_response(&cx.ctx.http, CreateInteractionResponse::Acknowledge)
         .await?;
 
-    let revealed =
+    let graded =
         reveal_round(state, &cx.ctx.http, &cx.app, &cx.caps, &round).await?;
-    show_revealed(state, cx, &round, revealed).await
+    let shown = show_revealed(state, cx, &round, graded.is_some()).await;
+    if let Some(graded) = graded {
+        review::mark_posts_auto(&cx.ctx.http, pool, &round, &graded).await;
+    }
+    shown
 }
 
 async fn show_revealed(
@@ -246,9 +252,16 @@ pub(crate) async fn run_task(
         .await;
     }
 
-    reveal_round(state, &cx.ctx.http, &cx.app, &cx.caps, &round).await?;
-    let round = reload(pool, round.id).await?;
-    edit_round(state, &cx.ctx.http, pool, &round).await
+    let http = &cx.ctx.http;
+    let graded = reveal_round(state, http, &cx.app, &cx.caps, &round).await?;
+    let shown = match reload(pool, round.id).await {
+        Ok(round) => edit_round(state, http, pool, &round).await,
+        Err(error) => Err(error),
+    };
+    if let Some(graded) = graded {
+        review::mark_posts_auto(http, pool, &round, &graded).await;
+    }
+    shown
 }
 
 pub(crate) async fn next(

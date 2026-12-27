@@ -27,7 +27,8 @@ use super::render::{
 use crate::error::Result;
 use crate::prompt::Trivia;
 use crate::state::PartyState;
-use crate::trivia::grade::{LiveVerdict, PendingGroup, live_verdict};
+use crate::trivia::grade::{LiveVerdict, PendingGroup, is_accepted, live_verdict};
+use crate::trivia::store::ReviewPost;
 use crate::trivia::{Answer, Response, Round, Verdict, store};
 
 fn response_text(round: &Round, response: &Response) -> String {
@@ -207,7 +208,7 @@ async fn edit_posts(
     pool: &PgPool,
     round: &Round,
     graded: &[(i64, bool)],
-    skip: Option<i64>,
+    skip: impl Fn(&ReviewPost) -> bool,
     render: impl Fn(&str, bool) -> Rendered,
 ) {
     let users: Vec<i64> = graded.iter().map(|(user, _)| *user).collect();
@@ -222,7 +223,7 @@ async fn edit_posts(
 
     let mut seen = HashSet::new();
     for post in posts {
-        if Some(post.message_id) == skip || !seen.insert(post.message_id) {
+        if skip(&post) || !seen.insert(post.message_id) {
             continue;
         }
         let correct = verdicts.get(&post.user_id).copied().unwrap_or_default();
@@ -246,9 +247,14 @@ pub(crate) async fn mark_posts_auto(
     round: &Round,
     graded: &[(i64, bool)],
 ) {
-    edit_posts(http, pool, round, graded, None, |text, correct| {
-        render_review_auto(round, text, correct)
-    })
+    edit_posts(
+        http,
+        pool,
+        round,
+        graded,
+        |post| is_accepted(&round.question, &post.text),
+        |text, correct| render_review_auto(round, text, correct),
+    )
     .await;
 }
 
@@ -265,7 +271,7 @@ pub(crate) async fn mark_posts_staff(
         pool,
         round,
         graded,
-        Some(as_i64(skip.get())),
+        |post| post.message_id == as_i64(skip.get()),
         |text, correct| render_review_done(round, text, correct, staff, false),
     )
     .await;

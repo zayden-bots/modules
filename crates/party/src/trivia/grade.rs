@@ -65,6 +65,16 @@ pub enum LiveVerdict {
 }
 
 #[must_use]
+pub fn is_accepted(question: &Question, text: &str) -> bool {
+    match &question.format {
+        Trivia::Open { accepted } => {
+            accepted.iter().any(|right| answer::matches(right, text))
+        },
+        Trivia::Choice { .. } => false,
+    }
+}
+
+#[must_use]
 pub fn live_verdict(
     question: &Question,
     key: &QuestionKey,
@@ -99,9 +109,9 @@ pub fn auto_grade(
             (Trivia::Choice { answer: correct, .. }, Response::Choice(i)) => {
                 decided.push((answer.user_id, i == correct));
             },
-            (Trivia::Open { accepted }, Response::Text(text)) => {
+            (Trivia::Open { .. }, Response::Text(text)) => {
                 let answer_key = answer::key(text);
-                if accepted.iter().any(|right| answer::matches(right, text)) {
+                if is_accepted(question, text) {
                     decided.push((answer.user_id, true));
                 } else if let Some(known) = memory.get(key, &answer_key) {
                     decided.push((answer.user_id, known));
