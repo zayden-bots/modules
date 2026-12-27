@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO market_media (listing_id, hash)\n         SELECT $1, hash FROM unnest($2::bytea[]) AS hash\n         ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "ByteaArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9a971f4ea54c6b575448d8fa031fb7b2531921411af30989d782865bd27bb22f"
+}

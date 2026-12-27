@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE market_listings\n         SET status = 'open', thread_id = $2, screened_to = $2\n         WHERE id = $1 AND status = 'posting'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b0eb444106366223cd39c3984bf5334605384b9c5eb96289250c2286ce627d67"
+}

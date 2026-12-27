@@ -34,7 +34,8 @@ pub async fn interest(
         return Ok(Interest::Restricted);
     }
     let result = sqlx::query!(
-        "INSERT INTO market_interest (listing_id, user_id) VALUES ($1, $2)
+        "INSERT INTO market_interest (listing_id, user_id, price)
+         SELECT id, $2, price FROM market_listings WHERE id = $1
          ON CONFLICT DO NOTHING",
         listing.id,
         user

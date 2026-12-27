@@ -17,6 +17,7 @@ pub const MANAGE: &str = "market_manage";
 pub const EDIT: &str = "market_edit:";
 pub const SOLD: &str = "market_sold:";
 pub const CLOSE: &str = "market_close:";
+pub const RENEW: &str = "market_renew:";
 pub const CONFIRM: &str = "market_confirm:";
 pub const NOT_ME: &str = "market_not_me:";
 

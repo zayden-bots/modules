@@ -1,15 +1,16 @@
 use std::time::Duration;
 
+use jiff::Timestamp;
 use serenity::all::{
     CreateAllowedMentions,
     CreateMessage,
     GuildId,
     GuildThread,
+    Http,
     Message,
     MessageId,
 };
 use tracing::warn;
-use zayden_app::state::AppState;
 use zayden_core::retry::{RetryBudget, retry};
 use zayden_core::{
     EventCtx,
@@ -21,33 +22,65 @@ use zayden_core::{
     is_staff,
 };
 
+use crate::access::is_on;
+use crate::bot::Bot;
 use crate::contact::redact;
 use crate::flags::{self, Flag};
 use crate::log::{self, Entry, thread_link};
 use crate::state::MarketState;
-use crate::{ID, forum};
+use crate::{forum, store};
 
 /// The event about a thread can come before its first message can be read.
 const FIRST_MESSAGE: RetryBudget = RetryBudget::new(3, Duration::from_millis(500));
 
-pub(crate) async fn screen(
+pub async fn screen(
     state: &MarketState,
-    cx: &EventCtx<'_>,
+    bot: Bot<'_>,
     message: &Message,
 ) -> Result<Screen, HandlerError> {
     let Some(guild) = message.guild_id else {
         return Ok(Screen::Pass);
     };
     let (guild_id, thread) = (as_i64(guild.get()), as_i64(message.channel_id.get()));
-    if !state.owns(&cx.app.db, guild_id, cx.me.slot, thread).await? {
+    if !state.owns(&bot.app.db, guild_id, bot.slot, thread).await? {
         return Ok(Screen::Pass);
     }
-    if !message.author.bot()
-        && let Err(error) = check(state, cx, guild, message).await
-    {
-        warn!(?error, message = %message.id, "market reply not checked");
+    if !message.author.bot() {
+        let flagged =
+            check(state, bot, guild, message).await.unwrap_or_else(|error| {
+                warn!(?error, message = %message.id, "market reply not checked");
+                false
+            });
+        if let Err(error) = note(state, bot, guild_id, message, flagged).await {
+            warn!(?error, message = %message.id, "market reply not noted");
+        }
     }
     Ok(Screen::Consumed)
+}
+
+async fn note(
+    state: &MarketState,
+    bot: Bot<'_>,
+    guild: i64,
+    message: &Message,
+    flagged: bool,
+) -> sqlx::Result<()> {
+    let pool = &bot.app.db;
+    let thread = as_i64(message.channel_id.get());
+    let author = as_i64(message.author.id.get());
+    let due = state.begin_note(thread, author);
+    if let Some(lease) = due
+        && let Err(error) =
+            store::wrote(pool, thread, author, Timestamp::now()).await
+    {
+        state.end_note(thread, author, lease);
+        return Err(error);
+    }
+    // Otherwise replies from while the bot was away would be skipped.
+    if (due.is_some() || flagged) && state.has_read(guild, thread) {
+        store::screened(pool, thread, as_i64(message.id.get())).await?;
+    }
+    Ok(())
 }
 
 pub(crate) async fn edited(
@@ -63,31 +96,31 @@ pub(crate) async fn edited(
     }
     let (guild_id, thread) = (as_i64(guild.get()), as_i64(message.channel_id.get()));
     if state.owns(&cx.app.db, guild_id, cx.me.slot, thread).await? {
-        check(state, cx, guild, message).await?;
+        check(state, cx.into(), guild, message).await?;
     }
     Ok(())
 }
 
-async fn check(
+pub(crate) async fn check(
     state: &MarketState,
-    cx: &EventCtx<'_>,
+    bot: Bot<'_>,
     guild: GuildId,
     message: &Message,
-) -> Result<(), HandlerError> {
+) -> Result<bool, HandlerError> {
     let found = flags::scan(&message.content);
     let version = message.edited_timestamp.map_or(0, |at| at.unix_timestamp());
     if found.is_empty() || !state.is_new_flag(message.id.get(), version) {
-        return Ok(());
+        return Ok(false);
     }
     let guild_id = as_i64(guild.get());
-    let trial = cx.app.settings.market.get(guild_id).await?.trial_mode;
+    let trial = bot.app.settings.market.get(guild_id).await?.trial_mode;
     let remove = found.iter().any(|flag| flag.removes());
 
     let title = if !remove {
         "Reply flagged"
     } else if trial {
         "Reply would be removed (trial mode)"
-    } else if delete(cx, message).await {
+    } else if delete(bot.http, message).await {
         "Reply removed"
     } else {
         "Reply to remove, but I couldn't"
@@ -100,13 +133,12 @@ async fn check(
         .line("Found", labels.join(", "))
         .quote(&redact(&message.content));
     let key = format!("flag:{}:{version}", message.id);
-    let mut conn = cx.app.db.acquire().await?;
-    log::write(&mut conn, guild_id, cx.me.slot, &key, &entry).await?;
-    Ok(())
+    let mut conn = bot.app.db.acquire().await?;
+    log::write(&mut conn, guild_id, bot.slot, &key, &entry).await?;
+    Ok(true)
 }
 
-async fn delete(cx: &EventCtx<'_>, message: &Message) -> bool {
-    let http = &cx.ctx.http;
+async fn delete(http: &Http, message: &Message) -> bool {
     if let Err(error) = message.channel_id.delete_message(http, message.id).await
         && !forum::is_gone(&error)
     {
@@ -123,16 +155,6 @@ async fn delete(cx: &EventCtx<'_>, message: &Message) -> bool {
         warn!(?error, message = %message.id, "author of a removed reply not told");
     }
     true
-}
-
-async fn module_on(app: &AppState, cx: &EventCtx<'_>, guild: i64) -> bool {
-    match app.modules.states(guild, cx.me.slot).await {
-        Ok(states) => states.get(ID) != Some(&false),
-        Err(error) => {
-            warn!(?error, guild, "module state not read, market forum left alone");
-            false
-        },
-    }
 }
 
 async fn is_moderator(
@@ -159,7 +181,7 @@ pub(crate) async fn thread_created(
         return Ok(());
     };
     if settings.forum_id != Some(as_i64(thread.parent_id.get()))
-        || !module_on(&cx.app, cx, guild).await
+        || !is_on(&cx.app, guild, cx.me.slot).await
         || is_moderator(cx, thread).await?
     {
         return Ok(());

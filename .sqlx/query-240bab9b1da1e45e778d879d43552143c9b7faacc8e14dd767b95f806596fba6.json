@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO privacy_choices (user_id, feature, allowed)\n         VALUES ($1, 'direct_messages', FALSE)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "240bab9b1da1e45e778d879d43552143c9b7faacc8e14dd767b95f806596fba6"
+}

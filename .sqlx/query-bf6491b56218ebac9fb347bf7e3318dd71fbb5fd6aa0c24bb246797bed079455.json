@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE market_listings SET status = 'open', asked_at = NULL\n                 WHERE id = $1 AND status = 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bf6491b56218ebac9fb347bf7e3318dd71fbb5fd6aa0c24bb246797bed079455"
+}

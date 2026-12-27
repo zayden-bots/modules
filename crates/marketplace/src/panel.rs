@@ -74,6 +74,7 @@ pub fn message() -> Post<'static> {
          **Sell** and **Trade** need a video of the item. **Buy** says what you are looking for.\n\
          **Get access** lets you reply once you have been in the server long enough.\n\
          **My posts** shows your open posts, and trades that wait for your answer.\n\n\
+         A post closes after 30 days without a message or an edit from its owner. I ask first.\n\n\
          **Rules**\n{rules}\n\n\
          **Trade history**\n\
          A trade counts once the other person confirms it, so press **I'm interested** on a post before you make a deal."

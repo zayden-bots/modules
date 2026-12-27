@@ -6,11 +6,12 @@ use zayden_app::parents::ensure_guild;
 use zayden_app::reputation::Member;
 use zayden_app::restrictions::{self, Action};
 
-use super::stored;
+use super::prices::tell_at;
+use super::{renew, stored};
 use crate::countries::{self, Country};
 use crate::error::Problem;
 use crate::fields::{Checked, Details, Kind, Payer, Terms};
-use crate::tasks::queue_sync;
+use crate::tasks::{queue_price, queue_sync};
 
 /// How long a buyer can open a payment dispute.
 const KEEP: SignedDuration = SignedDuration::from_hours(180 * 24);
@@ -58,6 +59,7 @@ pub enum CloseReason {
     /// The owner left the server.
     Left,
     Deleted,
+    Expired,
 }
 
 impl CloseReason {
@@ -69,6 +71,7 @@ impl CloseReason {
             Self::Moderator => "moderator",
             Self::Left => "left",
             Self::Deleted => "deleted",
+            Self::Expired => "expired",
         }
     }
 }
@@ -391,7 +394,9 @@ pub async fn opened(
     thread: i64,
 ) -> sqlx::Result<bool> {
     let result = sqlx::query!(
-        "UPDATE market_listings SET status = 'open', thread_id = $2
+        // A forum post has the id of its first message.
+        "UPDATE market_listings
+         SET status = 'open', thread_id = $2, screened_to = $2
          WHERE id = $1 AND status = 'posting'",
         id,
         thread
@@ -499,6 +504,11 @@ pub async fn edit(
         terms,
         ..old.clone()
     };
+    renew(&mut *conn, id).await?;
+    if now.kind == Kind::Sell && now.price != old.price {
+        let at = tell_at(&mut *conn, id).await?;
+        queue_price(&mut *conn, &now, at).await?;
+    }
     queue_sync(conn, &now).await?;
     Ok(Edited::Done(Box::new((old, now))))
 }

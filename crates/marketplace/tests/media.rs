@@ -1,5 +1,7 @@
 use marketplace::Problem;
 use marketplace::fields::{MAX_BYTES, Media, Upload, check_media};
+use marketplace::media::Print;
+use sha2::{Digest, Sha256};
 
 const fn file<'a>(name: &'a str, kind: &'a str, size: u64) -> Upload<'a> {
     Upload { name, content_type: Some(kind), size }
@@ -110,4 +112,70 @@ fn drives_need_a_file_besides_the_video() {
     assert_eq!(check_media(&[], LINK, true), Err(Problem::NoDriveFile));
     assert!(check_media(&[VIDEO, PHOTO], "", true).is_ok());
     assert!(check_media(&[PHOTO], LINK, true).is_ok());
+}
+
+#[test]
+fn every_way_to_share_a_video_has_the_same_hash() {
+    let hash = |link| Print::of_link(link).unwrap().hash;
+
+    for link in [
+        "https://www.youtube.com/watch?v=abc",
+        "https://m.youtube.com/watch?v=abc&t=10s",
+        "https://youtube.com/shorts/abc?si=x",
+        "https://youtu.be/abc?si=zzz",
+    ] {
+        assert_eq!(hash(link), hash(LINK), "{link}");
+    }
+}
+
+#[test]
+fn different_videos_have_different_hashes() {
+    let hash = |link| Print::of_link(link).unwrap().hash;
+
+    for link in [
+        "https://youtu.be/abd",
+        "https://youtu.be/ABC",
+        "https://youtube.com/watch?v=abd",
+    ] {
+        assert_ne!(hash(link), hash(LINK), "{link}");
+    }
+}
+
+#[test]
+fn only_what_leads_to_another_page_changes_the_hash_of_a_link() {
+    let hash = |link| Print::of_link(link).unwrap().hash;
+    let page = hash("https://example.com/item?id=1&page=2");
+
+    for link in [
+        "https://www.example.com/item?id=1&page=2",
+        "https://example.com/item/?id=1&page=2",
+        "https://example.com/item?id=1&page=2#photos",
+        "https://example.com/item?utm_source=a&id=1&utm_medium=b&page=2",
+        "https://example.com/item?page=2&id=1",
+    ] {
+        assert_eq!(hash(link), page, "{link}");
+    }
+    for link in [
+        "https://example.com/other?id=1&page=2",
+        "https://example.com/item?id=3&page=2",
+    ] {
+        assert_ne!(hash(link), page, "{link}");
+    }
+}
+
+#[test]
+fn a_link_to_a_whole_site_has_no_hash() {
+    for link in ["https://youtube.com", "https://example.com/"] {
+        assert_eq!(Print::of_link(link), None, "{link}");
+    }
+}
+
+#[test]
+fn a_file_is_known_by_its_bytes_and_not_by_its_name() {
+    let print = |name, bytes: &[u8]| {
+        Print::of_file(name, Sha256::new_with_prefix(bytes)).hash
+    };
+
+    assert_eq!(print("a.jpg", b"card"), print("b.jpg", b"card"));
+    assert_ne!(print("a.jpg", b"card"), print("a.jpg", b"box"));
 }

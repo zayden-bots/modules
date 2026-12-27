@@ -22,6 +22,7 @@ use crate::ID;
 use crate::forum::is_gone;
 use crate::log::{self, Entry};
 use crate::store::{self, CloseReason, Enforced, STUCK};
+use crate::tasks::queue_renewals;
 
 /// A thread that is older may be an old post whose row is gone.
 const ORPHAN_FOR: SignedDuration = SignedDuration::from_hours(24);
@@ -62,9 +63,12 @@ pub(crate) fn job(me: Identity) -> CronResult {
 }
 
 pub async fn upkeep(pool: &PgPool) {
-    // Before the next two, which would act on what this puts off.
+    // Before the others, which would act on what these put off.
     if let Err(error) = store::hold(pool).await {
         error!(?error, "market trades not put off");
+    }
+    if let Err(error) = store::hold_posts(pool).await {
+        error!(?error, "market posts not put off");
     }
     if let Err(error) = remind(pool).await {
         error!(?error, "market reminders not queued");
@@ -75,6 +79,20 @@ pub async fn upkeep(pool: &PgPool) {
     if let Err(error) = enforce_all(pool).await {
         error!(?error, "blocks in the market not applied");
     }
+    if let Err(error) = renewals(pool).await {
+        error!(?error, "renewals of market posts not queued");
+    }
+}
+
+async fn renewals(pool: &PgPool) -> sqlx::Result<()> {
+    let due = store::due(pool).await?;
+    let mut conn = pool.acquire().await?;
+    for posts in due.chunk_by(|a, b| (a.guild, a.slot) == (b.guild, b.slot)) {
+        if let Some(first) = posts.first() {
+            queue_renewals(&mut conn, first.guild, first.slot, posts).await?;
+        }
+    }
+    Ok(())
 }
 
 async fn remind(pool: &PgPool) -> sqlx::Result<()> {

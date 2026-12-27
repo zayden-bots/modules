@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT ON (m.hash, l.owner_id) m.hash, l.id\n         FROM market_media m\n         JOIN market_listings l ON l.id = m.listing_id\n         WHERE m.hash = ANY($1) AND l.guild_id = $2 AND l.slot = $3\n             AND l.owner_id <> $4\n         ORDER BY m.hash, l.owner_id, l.id DESC\n         LIMIT $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "market_media",
+            "name": "hash"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "market_listings",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "ByteaArray",
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "6dd49f1459ca934ae6a97bc7aaaaa2bf93b09aa8f0bfa50281979ee94769f05c"
+}

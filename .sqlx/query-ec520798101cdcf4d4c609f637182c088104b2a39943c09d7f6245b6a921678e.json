@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT greatest(\n               now() + make_interval(secs => $2),\n               price_told_at + make_interval(secs => $3)\n           ) AS \"at!: jiff_sqlx::Timestamp\"\n           FROM market_listings WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "at!: jiff_sqlx::Timestamp",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Float8",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ec520798101cdcf4d4c609f637182c088104b2a39943c09d7f6245b6a921678e"
+}

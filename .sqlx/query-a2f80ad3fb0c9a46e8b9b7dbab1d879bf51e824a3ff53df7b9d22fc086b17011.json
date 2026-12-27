@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT asked_at IS NOT NULL AS \"asked!\", expires_at <= now() AS \"over!\",\n                  greatest(expires_at, now() + make_interval(secs => $2))\n                      AS \"until!: jiff_sqlx::Timestamp\"\n           FROM market_listings\n           WHERE id = $1 AND status = 'open' AND thread_id IS NOT NULL\n               AND expires_at <= now() + make_interval(secs => $2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "asked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "over!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "until!: jiff_sqlx::Timestamp",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "a2f80ad3fb0c9a46e8b9b7dbab1d879bf51e824a3ff53df7b9d22fc086b17011"
+}

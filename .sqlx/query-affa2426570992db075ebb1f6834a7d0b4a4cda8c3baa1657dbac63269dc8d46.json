@@ -1,0 +1,67 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id AS listing, thread_id AS \"thread!\", owner_id AS owner,\n                  status <> 'closed' AS \"live!\",\n                  coalesce(screened_to, thread_id) AS \"screened_to!\"\n           FROM market_listings l\n           WHERE guild_id = $1 AND slot = $2 AND thread_id IS NOT NULL\n               AND (status IN ('open', 'pending') OR EXISTS (\n                   SELECT 1 FROM market_trades t\n                   WHERE t.listing_id = l.id AND t.status = 'waiting'))\n           ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "listing",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "market_listings",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "thread!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "market_listings",
+            "name": "thread_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "owner",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "market_listings",
+            "name": "owner_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "live!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "screened_to!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "affa2426570992db075ebb1f6834a7d0b4a4cda8c3baa1657dbac63269dc8d46"
+}

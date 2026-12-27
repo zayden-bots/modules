@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.user_id AS \"user\", i.price AS \"price!\"\n           FROM market_interest i\n           JOIN market_listings l ON l.id = i.listing_id\n           WHERE i.listing_id = $1 AND i.price <> l.price\n               AND NOT EXISTS (\n                   SELECT 1 FROM market_trades t\n                   WHERE t.listing_id = i.listing_id AND t.partner_id = i.user_id\n                       AND t.status IN ('waiting', 'confirmed'))\n           ORDER BY i.created_at, i.user_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "market_interest",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "price!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "market_interest",
+            "name": "price"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "a6fd220c31bdc562fca28bac073656cc24028a66e36be7c9115544689b697752"
+}

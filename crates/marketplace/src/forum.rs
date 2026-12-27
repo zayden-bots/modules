@@ -11,7 +11,8 @@ use serenity::all::{
     ThreadId,
     UserId,
 };
-use tracing::warn;
+use sqlx::PgPool;
+use tracing::{debug, warn};
 use zayden_app::config::MarketSettingsRow;
 use zayden_core::{as_i64, as_u64, display_name, is_transient, serenity_to_jiff};
 
@@ -38,6 +39,13 @@ pub(crate) const fn is_gone(error: &serenity::Error) -> bool {
     matches!(
         code(error),
         Some(&(JsonErrorCode::UnknownChannel | JsonErrorCode::UnknownMessage))
+    )
+}
+
+pub(crate) const fn has_left(error: &serenity::Error) -> bool {
+    matches!(
+        code(error),
+        Some(&(JsonErrorCode::UnknownMember | JsonErrorCode::UnknownUser))
     )
 }
 
@@ -102,5 +110,26 @@ pub(crate) async fn say(
             warn!(?error, listing = listing.id, "nothing said in a market post");
             false
         },
+    }
+}
+
+pub(crate) async fn dm(
+    http: &Http,
+    pool: &PgPool,
+    user: UserId,
+    message: CreateMessage<'_>,
+) {
+    let feature = &contracts::privacy::DIRECT_MESSAGES;
+    // An error means nobody is messaged, rather than someone who opted out.
+    match contracts::privacy::is_allowed(pool, feature, user).await {
+        Ok(true) => {},
+        Ok(false) => return,
+        Err(error) => {
+            warn!(?error, %user, "privacy choice not read, no DM sent");
+            return;
+        },
+    }
+    if let Err(error) = user.dm(http, message).await {
+        debug!(?error, %user, "no DM about the marketplace");
     }
 }

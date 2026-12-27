@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT screened_to FROM market_listings",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "screened_to",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "market_listings",
+            "name": "screened_to"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "7e5be92dc6b63a3e2bbeb19d2334199c8cac01627e94c4592455cab55c567d3c"
+}

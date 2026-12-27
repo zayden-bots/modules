@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use contracts::ProfileSection;
-use serenity::all::{FullEvent, GuildId, Message, UserId};
+use serenity::all::{FullEvent, GuildCreateGuild, GuildId, Message, UserId};
 use tracing::warn;
 use zayden_app::reputation::Member;
 use zayden_app::tasks::Task;
@@ -27,8 +27,8 @@ use crate::forms::{Form, MarketForm};
 use crate::panel::PanelCommand;
 use crate::state::MarketState;
 use crate::store::{self, CloseReason};
-use crate::tasks::{ASK, SYNC};
-use crate::{ID, TradeSection, log, screen, sweep, sync};
+use crate::tasks::{ASK, PRICE, RENEW, SYNC};
+use crate::{ID, TradeSection, catch_up, close, screen, sweep, sync};
 
 pub struct MarketplaceModule {
     state: Arc<MarketState>,
@@ -37,7 +37,7 @@ pub struct MarketplaceModule {
 impl MarketplaceModule {
     #[must_use]
     pub fn new() -> Self {
-        Self { state: Arc::new(MarketState::new()) }
+        Self { state: Arc::new(MarketState::default()) }
     }
 }
 
@@ -78,6 +78,7 @@ impl Module for MarketplaceModule {
             EventKind::ThreadCreate,
             EventKind::ThreadDelete,
             EventKind::GuildMemberRemoval,
+            EventKind::GuildCreate,
         ]
     }
 
@@ -87,10 +88,12 @@ impl Module for MarketplaceModule {
         msg: &Message,
     ) -> Result<Screen, HandlerError> {
         // An error here would stop every other module from seeing the message.
-        Ok(screen::screen(&self.state, cx, msg).await.unwrap_or_else(|error| {
-            warn!(?error, "market screen failed");
-            Screen::Pass
-        }))
+        Ok(screen::screen(&self.state, cx.into(), msg).await.unwrap_or_else(
+            |error| {
+                warn!(?error, "market screen failed");
+                Screen::Pass
+            },
+        ))
     }
 
     async fn on_event(
@@ -108,6 +111,12 @@ impl Module for MarketplaceModule {
             thread_deleted(cx, as_i64(thread.id.get())).await?;
         } else if let FullEvent::GuildMemberRemoval { guild_id, user, .. } = ev {
             member_left(cx, *guild_id, user.id).await?;
+        } else if let FullEvent::GuildCreate {
+            guild: GuildCreateGuild::Available(guild),
+            ..
+        } = ev
+        {
+            catch_up::run(&self.state, cx.into(), guild).await?;
         }
         Ok(())
     }
@@ -117,11 +126,11 @@ impl Module for MarketplaceModule {
     }
 
     fn task_kinds(&self) -> &'static [&'static str] {
-        &[SYNC, ASK]
+        &[SYNC, ASK, RENEW, PRICE]
     }
 
     fn retried_kinds(&self) -> &'static [&'static str] {
-        &[SYNC, ASK]
+        &[SYNC, ASK, PRICE]
     }
 
     async fn run_task(
@@ -137,12 +146,7 @@ async fn thread_deleted(cx: &EventCtx<'_>, thread: i64) -> Result<(), HandlerErr
     let Some(listing) = store::by_thread(&cx.app.db, thread).await? else {
         return Ok(());
     };
-    let reason = CloseReason::Deleted;
-    let mut tx = cx.app.db.begin().await?;
-    if let Some(listing) = store::close(&mut tx, listing.id, reason).await? {
-        log::closed(&mut tx, &listing, reason).await?;
-    }
-    tx.commit().await?;
+    close::one(&cx.app.db, listing.id, CloseReason::Deleted).await?;
     Ok(())
 }
 
@@ -156,11 +160,6 @@ async fn member_left(
         slot: cx.me.slot,
         user: as_i64(user.get()),
     };
-    let reason = CloseReason::Left;
-    let mut tx = cx.app.db.begin().await?;
-    for listing in store::close_all(&mut tx, member, reason).await? {
-        log::closed(&mut tx, &listing, reason).await?;
-    }
-    tx.commit().await?;
+    close::all_of(&cx.app.db, member, CloseReason::Left).await?;
     Ok(())
 }

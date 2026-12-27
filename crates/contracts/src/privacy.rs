@@ -42,7 +42,7 @@ pub const HIDDEN: &str = "Hidden member";
 pub static DIRECT_MESSAGES: PrivacyFeature = PrivacyFeature {
     key: "direct_messages",
     label: "Optional direct messages",
-    description: "Counting notices, group reminders, voice invites and trade confirmations.",
+    description: "Counting notices, group reminders, voice invites, trade confirmations, prices and renewals.",
     group: PrivacyGroup::Messages,
     default: true,
 };

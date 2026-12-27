@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE market_listings\n         SET expires_at = $3::timestamptz + make_interval(secs => $4), asked_at = NULL\n         WHERE thread_id = $1 AND owner_id = $2 AND status IN ('open', 'pending')\n             AND expires_at < $3::timestamptz + make_interval(secs => $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Timestamptz",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d6534b84e9163c09a1e2f2efeec40d6cd2856aa5739bb40cc19485fd1251d0ea"
+}

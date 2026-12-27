@@ -8,6 +8,7 @@ use serenity::all::{
     EditInteractionResponse,
     ThreadId,
 };
+use sha2::{Digest, Sha256};
 use tracing::{error, warn};
 use zayden_app::config::MarketSettingsRow;
 use zayden_core::{HandlerError, ModalCtx, as_i64, as_u64, is_transient};
@@ -17,6 +18,7 @@ use crate::error::Refusal;
 use crate::fields::{Kind, Terms};
 use crate::history::{self, line};
 use crate::log::{self, Entry};
+use crate::media::Print;
 use crate::reply::{Reply, fix_button};
 use crate::state::MarketState;
 use crate::store::{self, Begun, Listing, Submit};
@@ -102,7 +104,9 @@ async fn run(
     match create(cx, settings, caller, &listing, extras).await {
         Outcome::Live(thread) => {
             state.forget(listing.guild, listing.slot).await;
-            Ok(Reply::new(format!("Your post is up: <#{thread}>")))
+            Ok(Reply::new(format!(
+                "Your post is up: <#{thread}>\nIt closes after 30 days without a message or an edit from you. I ask you first."
+            )))
         },
         Outcome::Closed => Ok(Reply::new(
             "Your post was closed before it was up. Ask a moderator if you don't know why.",
@@ -125,15 +129,21 @@ async fn run(
 async fn download(
     http: &reqwest::Client,
     file: &Attachment,
-) -> Result<CreateAttachment<'static>, HandlerError> {
-    let response = http
+) -> Result<(CreateAttachment<'static>, Print), HandlerError> {
+    let mut response = http
         .get(file.url.as_str())
         .send()
         .await
         .and_then(reqwest::Response::error_for_status)
         .map_err(HandlerError::new)?;
-    let bytes = response.bytes().await.map_err(HandlerError::new)?;
-    Ok(CreateAttachment::bytes(bytes, file.filename.to_string()))
+    let mut bytes = Vec::new();
+    let mut hash = Sha256::new();
+    while let Some(chunk) = response.chunk().await.map_err(HandlerError::new)? {
+        hash.update(&chunk);
+        bytes.extend_from_slice(&chunk);
+    }
+    let print = Print::of_file(&file.filename, hash);
+    Ok((CreateAttachment::bytes(bytes, file.filename.to_string()), print))
 }
 
 async fn message(
@@ -141,14 +151,14 @@ async fn message(
     caller: Caller<'_>,
     listing: &Listing,
     link: Option<&str>,
-    video: Option<&Attachment>,
+    video: Option<CreateAttachment<'static>>,
 ) -> Result<CreateMessage<'static>, HandlerError> {
     let trades = history::load(&cx.app.db, listing.member()).await?;
     let history = line(&trades, caller.joined());
     let name = caller.member.display_name();
     let message = render::first_message(listing, name, &history, link).to_message();
     Ok(match video {
-        Some(video) => message.add_file(download(&cx.app.http, video).await?),
+        Some(video) => message.add_file(video),
         None => message,
     })
 }
@@ -166,17 +176,22 @@ async fn create(
     };
 
     let link = extras.link.as_deref();
-    let first = match message(cx, caller, listing, link, extras.video).await {
-        Ok(message) => message,
-        Err(error) => return Outcome::Failed(error),
-    };
-    let mut others = Vec::new();
-    for file in extras.others {
+    let mut prints: Vec<Print> = link.and_then(Print::of_link).into_iter().collect();
+    let mut files = Vec::new();
+    for file in extras.video.into_iter().chain(extras.others) {
         match download(&cx.app.http, file).await {
-            Ok(file) => others.push(file),
+            Ok((file, print)) => {
+                files.push(file);
+                prints.push(print);
+            },
             Err(error) => return Outcome::Failed(error),
         }
     }
+    let others = files.split_off(usize::from(extras.video.is_some()));
+    let first = match message(cx, caller, listing, link, files.pop()).await {
+        Ok(message) => message,
+        Err(error) => return Outcome::Failed(error),
+    };
     let tags = match forum::tags(http, forum, listing, settings).await {
         Ok(tags) => tags,
         Err(error) => return Outcome::Failed(error.into()),
@@ -197,7 +212,7 @@ async fn create(
         Err(error) => return Outcome::Failed(error.into()),
     };
 
-    let failed = match finish(cx, listing, thread, others).await {
+    let failed = match finish(cx, listing, thread, others, &prints).await {
         Ok(true) => return Outcome::Live(thread),
         Ok(false) => None,
         Err(error) => {
@@ -224,6 +239,7 @@ async fn finish(
     listing: &Listing,
     thread: ThreadId,
     others: Vec<CreateAttachment<'static>>,
+    prints: &[Print],
 ) -> Result<bool, HandlerError> {
     if !others.is_empty() {
         let message = CreateMessage::new().files(others);
@@ -242,6 +258,14 @@ async fn finish(
         .body(&render::description(listing));
     let key = format!("posted:{}", listing.id);
     log::write(&mut tx, listing.guild, listing.slot, &key, &entry).await?;
+
+    let hashes: Vec<_> = prints.iter().map(|print| print.hash.clone()).collect();
+    store::remember(&mut tx, listing.id, &hashes).await?;
+    let found = store::reused(&mut tx, listing, &hashes).await?;
+    if let Some(entry) = log::reused(&posted, prints, &found) {
+        let key = format!("reused:{}", listing.id);
+        log::write(&mut tx, listing.guild, listing.slot, &key, &entry).await?;
+    }
     tx.commit().await?;
     Ok(true)
 }

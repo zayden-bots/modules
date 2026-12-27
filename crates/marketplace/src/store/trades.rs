@@ -236,7 +236,8 @@ async fn leave_pending(
     let moved = match after {
         After::Reopen => {
             sqlx::query!(
-                "UPDATE market_listings SET status = 'open'
+                // It may have run out meanwhile, so the owner is asked again.
+                "UPDATE market_listings SET status = 'open', asked_at = NULL
                  WHERE id = $1 AND status = 'pending'",
                 listing
             )

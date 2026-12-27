@@ -49,7 +49,7 @@ use crate::store::{
     TradeStatus,
 };
 use crate::sync::{answer_buttons, question};
-use crate::{ID, history, ids, modals, render};
+use crate::{ID, close, history, ids, modals, render};
 
 const MENU: i64 = 25;
 
@@ -68,12 +68,13 @@ pub(crate) enum Button {
     Edit,
     Sold,
     Close,
+    Renew,
     Confirm,
     NotMe,
 }
 
 impl Button {
-    pub(crate) const ALL: [Self; 15] = [
+    pub(crate) const ALL: [Self; 16] = [
         Self::New,
         Self::Media,
         Self::Access,
@@ -87,6 +88,7 @@ impl Button {
         Self::Edit,
         Self::Sold,
         Self::Close,
+        Self::Renew,
         Self::Confirm,
         Self::NotMe,
     ];
@@ -106,6 +108,7 @@ impl Button {
             Self::Edit => ids::EDIT,
             Self::Sold => ids::SOLD,
             Self::Close => ids::CLOSE,
+            Self::Renew => ids::RENEW,
             Self::Confirm => ids::CONFIRM,
             Self::NotMe => ids::NOT_ME,
         }
@@ -144,6 +147,7 @@ impl ModuleComponent for MarketButton {
             | Button::Edit
             | Button::Sold
             | Button::Close
+            | Button::Renew
             | Button::Confirm
             | Button::NotMe => Guard::InHandler,
         }
@@ -170,7 +174,8 @@ impl ModuleComponent for MarketButton {
             },
             Button::Edit => edit(cx).await,
             Button::Sold => sold(cx).await,
-            Button::Close => close(cx).await,
+            Button::Close => close_post(cx).await,
+            Button::Renew => renew(cx).await,
             Button::Confirm => settle(cx, Answer::Confirm).await,
             Button::NotMe => settle(cx, Answer::NotMe).await,
         }
@@ -521,7 +526,7 @@ async fn sold(cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
     respond(cx, CreateInteractionResponse::Modal(modal)).await
 }
 
-async fn close(cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
+async fn close_post(cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
     let listing = own_numbered(cx).await?;
     if !cx.interaction.data.custom_id.ends_with(ids::SURE) {
         let id = format!("{}{}{}", ids::CLOSE, listing.id, ids::SURE);
@@ -532,19 +537,39 @@ async fn close(cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
         return respond(cx, reply.update()).await;
     }
 
-    let reason = CloseReason::Withdrawn;
-    let mut tx = cx.app.db.begin().await?;
-    let closed = store::close(&mut tx, listing.id, reason).await?;
-    let Some(closed) = closed else {
-        return Err(Refusal::Closed.into());
-    };
-    log::closed(&mut tx, &closed, reason).await?;
-    tx.commit().await?;
+    close::one(&cx.app.db, listing.id, CloseReason::Withdrawn)
+        .await?
+        .ok_or(Refusal::Closed)?;
     respond(cx, Reply::new("Your post is closed.").update()).await
 }
 
-async fn check_on(cx: &ComponentCtx<'_>, trade: &Trade) -> Result<(), HandlerError> {
-    let states = cx.app.modules.states(trade.guild, trade.slot).await?;
+async fn renew(cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
+    let id = ids::number(&cx.interaction.data.custom_id).ok_or(Refusal::NoPost)?;
+    let listing = store::get(&cx.app.db, id)
+        .await?
+        .filter(|listing| listing.slot == cx.me.slot)
+        .ok_or(Refusal::NoPost)?;
+    let listing = own(cx, listing)?;
+    check_on(cx, listing.guild).await?;
+
+    let mut tx = cx.app.db.begin().await?;
+    let until = store::renew(&mut *tx, id).await?.ok_or(Refusal::Closed)?;
+    let entry =
+        Entry::new("Post renewed").member("Owner", listing.owner).listing(&listing);
+    let key = format!("renewed:{}", cx.interaction.id);
+    log::write(&mut tx, listing.guild, listing.slot, &key, &entry).await?;
+    tx.commit().await?;
+
+    let content = format!(
+        "{}\n**Renewed.** It stays up until <t:{}:D>, and longer when you write in it.",
+        cx.interaction.message.content,
+        until.as_second()
+    );
+    respond(cx, Reply::new(content).update()).await
+}
+
+async fn check_on(cx: &ComponentCtx<'_>, guild: i64) -> Result<(), HandlerError> {
+    let states = cx.app.modules.states(guild, cx.me.slot).await?;
     if states.get(ID) == Some(&false) {
         return Err(Refusal::Off.into());
     }
@@ -561,7 +586,7 @@ async fn settle(cx: &ComponentCtx<'_>, answer: Answer) -> Result<(), HandlerErro
     if trade.partner != user {
         return Err(Refusal::NotAsked.into());
     }
-    check_on(cx, &trade).await?;
+    check_on(cx, trade.guild).await?;
 
     let mut tx = cx.app.db.begin().await?;
     let title = match answer {

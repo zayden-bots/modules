@@ -14,11 +14,15 @@ use zayden_core::{
     serenity_to_jiff,
 };
 
+use crate::contact::redact;
 use crate::history::{self, TOPICS, TradeHistory};
+use crate::media::Print;
 use crate::store::{CloseReason, Edited, Listing, Trade};
 
 /// The most that is quoted of one field before and after an edit.
 const MAX_CHANGE: usize = 500;
+/// The most that is shown of the name of a file, or of a link.
+const MAX_NAME: usize = 100;
 
 #[must_use]
 pub fn thread_link(guild: i64, thread: i64) -> String {
@@ -34,6 +38,14 @@ fn account_age(user: i64, now: Timestamp) -> String {
     let created = serenity_to_jiff(&UserId::new(as_u64(user)).created_at());
     let age = created.map_or(SignedDuration::ZERO, |at| now.duration_since(at));
     format!("account {} days old", age.as_hours() / 24)
+}
+
+fn post_link(listing: &Listing) -> String {
+    let item = escape_markdown(&listing.item);
+    match listing.thread {
+        Some(thread) => format!("[{item}]({})", thread_link(listing.guild, thread)),
+        None => item,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,14 +74,7 @@ impl Entry {
 
     #[must_use]
     pub fn listing(self, listing: &Listing) -> Self {
-        let item = escape_markdown(&listing.item);
-        let post = match listing.thread {
-            Some(thread) => {
-                format!("[{item}]({})", thread_link(listing.guild, thread))
-            },
-            None => item,
-        };
-        self.line("Post", post)
+        self.line("Post", post_link(listing))
     }
 
     #[must_use]
@@ -125,6 +130,7 @@ pub(crate) const fn close_label(reason: CloseReason) -> &'static str {
         CloseReason::Moderator => "closed by a moderator",
         CloseReason::Left => "the owner left the server",
         CloseReason::Deleted => "the thread was deleted",
+        CloseReason::Expired => "the owner didn't renew it",
     }
 }
 
@@ -140,6 +146,34 @@ pub(crate) async fn closed(
     let key = format!("closed:{}", listing.id);
     write(conn, listing.guild, listing.slot, &key, &entry).await?;
     Ok(())
+}
+
+#[must_use]
+pub fn reused(
+    listing: &Listing,
+    prints: &[Print],
+    found: &[(Vec<u8>, Listing)],
+) -> Option<Entry> {
+    if found.is_empty() {
+        return None;
+    }
+    let entry = Entry::new("Same file or link as on another member's post")
+        .member("Owner", listing.owner)
+        .listing(listing);
+    let lines: Vec<_> = found
+        .iter()
+        .filter_map(|(hash, post)| {
+            let print = prints.iter().find(|print| print.hash == *hash)?;
+            let name = truncate(&redact(&print.name), MAX_NAME, "…");
+            Some(format!(
+                "- {} is on {} by {}",
+                escape_markdown(&name),
+                post_link(post),
+                mention(post.owner)
+            ))
+        })
+        .collect();
+    Some(entry.body(&lines.join("\n")))
 }
 
 #[must_use]

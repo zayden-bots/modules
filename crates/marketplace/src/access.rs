@@ -2,6 +2,8 @@ use std::sync::Arc;
 
 use jiff::{SignedDuration, Timestamp};
 use serenity::all::{GuildId, Member, RoleId};
+use tracing::warn;
+use zayden_app::applications::Slot;
 use zayden_app::config::MarketSettingsRow;
 use zayden_app::reputation;
 use zayden_app::restrictions::{self, Action};
@@ -16,6 +18,7 @@ use zayden_core::{
     serenity_to_jiff,
 };
 
+use crate::ID;
 use crate::error::Refusal;
 
 const ROLE_RULE: &str = "access";
@@ -61,6 +64,16 @@ pub fn wait_until(
     let wait = SignedDuration::from_hours(i64::from(min_days) * 24);
     let ready = joined.unwrap_or(now).checked_add(wait).unwrap_or(Timestamp::MAX);
     (ready > now).then_some(ready)
+}
+
+pub(crate) async fn is_on(app: &AppState, guild: i64, slot: Slot) -> bool {
+    match app.modules.states(guild, slot).await {
+        Ok(states) => states.get(ID) != Some(&false),
+        Err(error) => {
+            warn!(?error, guild, "module state not read, marketplace left alone");
+            false
+        },
+    }
 }
 
 pub(crate) const fn role_rule(guild: i64, me: Identity) -> RuleRef<'static> {

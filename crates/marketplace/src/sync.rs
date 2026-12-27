@@ -29,12 +29,22 @@ use zayden_core::{
 };
 
 use crate::fields::Kind;
-use crate::forum::{self, is_gone, thread_id, user_id};
-use crate::log::{self, thread_link};
+use crate::forum::{self, dm, is_gone, thread_id, user_id};
+use crate::log::thread_link;
 use crate::state::MarketState;
 use crate::store::{self, CloseReason, Listing, Status, Trade, TradeStatus};
-use crate::tasks::{ASK, AskPayload, RENAME_LIMIT, SYNC, SyncPayload, retry_sync};
-use crate::{history, ids, render};
+use crate::tasks::{
+    ASK,
+    AskPayload,
+    PRICE,
+    PostPayload,
+    RENAME_LIMIT,
+    RENEW,
+    SYNC,
+    SyncPayload,
+    retry_sync,
+};
+use crate::{close, drops, history, ids, render, renewal};
 
 /// Serenity waits out a limit on its own, and until then no other task of the bot
 /// would run.
@@ -55,6 +65,14 @@ pub(crate) async fn run(
         ASK => {
             let payload: AskPayload = task.payload().map_err(HandlerError::new)?;
             ask(&cx.ctx.http, &cx.app, task.id, payload).await
+        },
+        RENEW => {
+            let payload: PostPayload = task.payload().map_err(HandlerError::new)?;
+            renewal::run(state, &cx.ctx.http, &cx.app, payload).await
+        },
+        PRICE => {
+            let payload: PostPayload = task.payload().map_err(HandlerError::new)?;
+            drops::run(&cx.ctx.http, &cx.app, payload).await
         },
         _ => Ok(()),
     }
@@ -105,7 +123,7 @@ async fn update(
     let thread = match http.get_channel(thread.widen()).await {
         Ok(channel) => channel.thread(),
         Err(error) if is_gone(&error) => {
-            lost(app, listing).await?;
+            close::one(&app.db, listing.id, CloseReason::Deleted).await?;
             return Ok(true);
         },
         Err(error) => return Err(error.into()),
@@ -129,16 +147,6 @@ async fn update(
     }
     // A closed post isn't opened again for its title.
     Ok(renamed || listing.status == Status::Closed)
-}
-
-async fn lost(app: &AppState, listing: &Listing) -> Result<(), HandlerError> {
-    let mut tx = app.db.begin().await?;
-    let reason = CloseReason::Deleted;
-    if let Some(listing) = store::close(&mut tx, listing.id, reason).await? {
-        log::closed(&mut tx, &listing, reason).await?;
-    }
-    tx.commit().await?;
-    Ok(())
 }
 
 async fn retag(
@@ -275,29 +283,12 @@ async fn ask(
         }
     }
 
-    // An error means nobody is messaged, rather than someone who opted out.
-    match contracts::privacy::is_allowed(
-        &app.db,
-        &contracts::privacy::DIRECT_MESSAGES,
-        partner,
-    )
-    .await
-    {
-        Ok(true) => {},
-        Ok(false) => return Ok(()),
-        Err(error) => {
-            warn!(?error, trade = trade.id, "privacy choice not read, no DM sent");
-            return Ok(());
-        },
-    }
     let place = listing.thread.map_or_default(|thread| {
         format!("\n{}", thread_link(listing.guild, thread))
     });
     let message = CreateMessage::new()
         .content(format!("{reminder}{question}{place}"))
         .components(buttons());
-    if let Err(error) = partner.dm(http, message).await {
-        debug!(?error, trade = trade.id, "trade not asked about in a DM");
-    }
+    dm(http, &app.db, partner, message).await;
     Ok(())
 }
