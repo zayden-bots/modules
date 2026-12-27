@@ -49,7 +49,7 @@ branch; `Cargo.lock` pins the commit. All crates from one repo share one locked
 commit. Never give two entries for the same org repo different
 `branch`/`tag`/`rev` values: cargo would treat them as different crates and
 types would stop matching. CI enforces it (step "One ref per org repository" in
-the `deny` job).
+the `lock` job).
 
 ### Taking an upstream change
 
@@ -130,13 +130,24 @@ command weaker than CI is how drift starts.
 
 ## CI
 
-`.github/workflows/ci.yml` runs these jobs in parallel: `rustfmt`, workspace
-`clippy`, workspace tests against a Postgres service, `cargo-deny`, and
-`sqlx prepare --check`. The `deny` job also checks that each org repository
-appears with a single ref. Everything except `rustfmt` builds on **stable**
-(`RUSTUP_TOOLCHAIN=stable` outranks `rust-toolchain.toml`, and `RUSTFLAGS=""`
-clears the nightly-only flags in `.cargo/config.toml`); `rustfmt` runs on
-nightly.
+`.github/workflows/ci.yml` has a `lock` job and five that run in parallel:
+`rustfmt` (nightly), workspace `clippy`, workspace tests against a Postgres
+service, `cargo-deny`, and `sqlx prepare --check`. Everything except `rustfmt`
+builds on **stable** (`RUSTUP_TOOLCHAIN=stable` outranks `rust-toolchain.toml`,
+and `RUSTFLAGS=""` clears the nightly-only flags in `.cargo/config.toml`).
+
+The `lock` job runs first and takes seconds: `cargo update schema zayden-app`
+moves the org crates to their newest commits, fails if one org repository ends
+up in the lockfile twice, and hands the result to every other job. CI therefore
+tests what is on the upstream default branches, not the commits in the committed
+`Cargo.lock`.
+
+The Postgres service runs without `fsync`, and the `test` job migrates
+`template1` first. `sqlx` clones each test database from it, so the tests start
+migrated instead of running every migration again.
+
+Only runs on `main` save the build caches; pull requests read them. A push that
+changes nothing but Markdown starts no run.
 
 `cargo deny check` allows git sources from the orgs listed under
 `[sources.allow-org]` in `deny.toml`; any other git source needs an
