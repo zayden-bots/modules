@@ -247,6 +247,10 @@ hmac = { version = "0.13", default-features = false }
 md-5 = { version = "0.11", default-features = false }
 regex = { version = "*", default-features = false }
 sha1 = { version = "0.11", default-features = false }
+unicode-normalization = { version = "0.1", default-features = false }
+
+# -- Countries
+keshvar = { version = "0.7" }
 
 # -- Encryption
 secrecy = { version = "*", default-features = false }

@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT guild_id AS \"guild!\", slot AS \"slot!\", owner_id AS \"user!\"\n           FROM market_listings WHERE status <> 'closed'\n           UNION\n           SELECT t.guild_id, t.slot, side.user_id\n           FROM market_trades t\n           CROSS JOIN LATERAL (VALUES (t.owner_id), (t.partner_id)) AS side (user_id)\n           WHERE t.status = 'waiting'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guild!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "slot!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "user!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "965dbb32d9147cbab8c9be70e2b910b7e3b5f772990a41780dddd31446fcd975"
+}

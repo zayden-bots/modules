@@ -1,0 +1,107 @@
+use std::sync::Arc;
+
+use jiff::{SignedDuration, Timestamp};
+use serenity::all::{GuildId, Member, RoleId};
+use zayden_app::config::MarketSettingsRow;
+use zayden_app::reputation;
+use zayden_app::restrictions::{self, Action};
+use zayden_app::role_grants::{RuleRef, Source};
+use zayden_app::state::AppState;
+use zayden_core::{
+    CoreError,
+    HandlerError,
+    Identity,
+    as_i64,
+    as_u64,
+    serenity_to_jiff,
+};
+
+use crate::error::Refusal;
+
+const ROLE_RULE: &str = "access";
+
+#[derive(Clone, Copy)]
+pub(crate) struct Caller<'a> {
+    pub(crate) guild: GuildId,
+    pub(crate) member: &'a Member,
+    me: Identity,
+}
+
+impl<'a> Caller<'a> {
+    pub(crate) fn new(
+        guild: Option<GuildId>,
+        member: Option<&'a Member>,
+        me: Identity,
+    ) -> Result<Self, HandlerError> {
+        let (Some(guild), Some(member)) = (guild, member) else {
+            return Err(CoreError::MissingGuildId.into());
+        };
+        Ok(Self { guild, member, me })
+    }
+
+    pub(crate) const fn id(&self) -> reputation::Member {
+        reputation::Member {
+            guild: as_i64(self.guild.get()),
+            slot: self.me.slot,
+            user: as_i64(self.member.user.id.get()),
+        }
+    }
+
+    pub(crate) fn joined(&self) -> Option<Timestamp> {
+        self.member.joined_at.and_then(|at| serenity_to_jiff(&at).ok())
+    }
+}
+
+#[must_use]
+pub fn wait_until(
+    joined: Option<Timestamp>,
+    min_days: i16,
+    now: Timestamp,
+) -> Option<Timestamp> {
+    let wait = SignedDuration::from_hours(i64::from(min_days) * 24);
+    let ready = joined.unwrap_or(now).checked_add(wait).unwrap_or(Timestamp::MAX);
+    (ready > now).then_some(ready)
+}
+
+pub(crate) const fn role_rule(guild: i64, me: Identity) -> RuleRef<'static> {
+    RuleRef { guild, slot: me.slot, source: Source::Market, rule: ROLE_RULE }
+}
+
+pub(crate) fn trader_role(settings: &MarketSettingsRow) -> Option<RoleId> {
+    settings.trader_role_id.map(|id| RoleId::new(as_u64(id)))
+}
+
+pub(crate) async fn check_member(
+    app: &AppState,
+    caller: Caller<'_>,
+) -> Result<Arc<MarketSettingsRow>, HandlerError> {
+    let id = caller.id();
+    let settings =
+        app.settings.market.try_get(id.guild).await?.ok_or(Refusal::NotSetUp)?;
+    if settings.forum_id.is_none() {
+        return Err(Refusal::NotSetUp.into());
+    }
+    if restrictions::is_restricted(&app.db, id.guild, id.user, Action::Trade).await?
+    {
+        return Err(Refusal::Blocked.into());
+    }
+    let wait =
+        wait_until(caller.joined(), settings.min_member_days, Timestamp::now());
+    if let Some(ready) = wait {
+        return Err(Refusal::TooNew(ready.as_second()).into());
+    }
+    Ok(settings)
+}
+
+pub(crate) async fn check(
+    app: &AppState,
+    caller: Caller<'_>,
+) -> Result<Arc<MarketSettingsRow>, HandlerError> {
+    let settings = check_member(app, caller).await?;
+    if trader_role(&settings)
+        .is_some_and(|role| !caller.member.roles.contains(&role))
+    {
+        return Err(Refusal::NoRole.into());
+    }
+    Ok(settings)
+}

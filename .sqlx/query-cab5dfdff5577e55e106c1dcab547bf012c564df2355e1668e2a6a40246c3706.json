@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE market_trades t\n         SET confirm_by = now() + make_interval(secs => $1), reminded_at = NULL\n         FROM guild_slot_modules m\n         WHERE t.status = 'waiting'\n             AND t.confirm_by < now() + make_interval(secs => $1)\n             AND m.guild_id = t.guild_id AND m.slot = t.slot AND m.module = $2\n             AND NOT m.enabled",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Float8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cab5dfdff5577e55e106c1dcab547bf012c564df2355e1668e2a6a40246c3706"
+}

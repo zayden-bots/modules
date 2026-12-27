@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO market_trades\n             (slot, guild_id, listing_id, kind, owner_id, partner_id, confirm_by)\n         SELECT l.slot, l.guild_id, l.id, l.kind, l.owner_id, i.user_id,\n                now() + make_interval(secs => $3)\n         FROM market_listings l\n         JOIN market_interest i ON i.listing_id = l.id AND i.user_id = $2\n         WHERE l.id = $1 AND l.status = 'open'\n         ON CONFLICT (listing_id, partner_id)\n             WHERE status IN ('waiting', 'confirmed') DO NOTHING\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "market_trades",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f27a007772106a0d560c406faf17ab786297b000cde47c708055263ae89b9e69"
+}

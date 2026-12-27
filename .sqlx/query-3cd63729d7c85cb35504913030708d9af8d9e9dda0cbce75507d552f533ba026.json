@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE market_listings\n                 SET status = 'closed', closed_at = now(), close_reason = 'finished'\n                 WHERE id = $1 AND status = 'pending' AND NOT EXISTS (\n                     SELECT 1 FROM market_trades\n                     WHERE listing_id = $1 AND status = 'waiting')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3cd63729d7c85cb35504913030708d9af8d9e9dda0cbce75507d552f533ba026"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE market_trades SET confirm_by = now() + make_interval(days => $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1ecaee6179bf3496332a93de211cc60e0e24e58e0be87aca8d8a7e7dc33ca961"
+}

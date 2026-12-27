@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE market_trades SET reminded_at = now()\n           WHERE id IN (\n               SELECT id FROM market_trades\n               WHERE status = 'waiting' AND reminded_at IS NULL\n                   AND confirm_by > now()\n                   AND confirm_by <= now() + make_interval(secs => $1)\n               FOR UPDATE SKIP LOCKED)\n           RETURNING id, guild_id, slot, listing_id, kind, owner_id, partner_id,\n                     status, confirm_by AS \"confirm_by: jiff_sqlx::Timestamp\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "market_trades",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "guild_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "market_trades",
+            "name": "guild_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "slot",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "market_trades",
+            "name": "slot"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "listing_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "market_trades",
+            "name": "listing_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "market_trades",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "owner_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "market_trades",
+            "name": "owner_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "partner_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "market_trades",
+            "name": "partner_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "market_trades",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "confirm_by: jiff_sqlx::Timestamp",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "market_trades",
+            "name": "confirm_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a5638f26dbfc288f00518affa9b76b9849c494d1624be0ff557b84c3c11a4cc0"
+}

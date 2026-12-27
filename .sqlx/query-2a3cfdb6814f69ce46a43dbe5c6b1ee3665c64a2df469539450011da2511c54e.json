@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT forum_id FROM market_settings WHERE guild_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "forum_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "market_settings",
+            "name": "forum_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "2a3cfdb6814f69ce46a43dbe5c6b1ee3665c64a2df469539450011da2511c54e"
+}

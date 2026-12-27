@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM market_listings\n         WHERE thread_id IS NULL AND created_at < now() - make_interval(secs => $1)\n             AND (application_id = $2 OR created_at < now() - interval '1 day')\n         ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "market_listings",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Float8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5e1664a74ecd586b00e9fa1afcc2e6f647a5374174825e4b5ffd3e6db0b845a2"
+}

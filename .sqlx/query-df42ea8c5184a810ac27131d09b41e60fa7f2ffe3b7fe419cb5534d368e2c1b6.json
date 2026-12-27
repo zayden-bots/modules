@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE market_listings\n         SET status = 'closed', closed_at = now(), close_reason = $2\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df42ea8c5184a810ac27131d09b41e60fa7f2ffe3b7fe419cb5534d368e2c1b6"
+}

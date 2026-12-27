@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT thread_id AS \"thread_id!\" FROM market_listings\n           WHERE guild_id = $1 AND slot = $2 AND thread_id IS NOT NULL\n           UNION\n           SELECT panel_thread_id FROM market_settings\n           WHERE guild_id = $1 AND panel_thread_id IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "thread_id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ca0aedd791dbd5d6b8aeb15b2bc4aa26a863ac1e713e20c1d4035c20283c08a0"
+}

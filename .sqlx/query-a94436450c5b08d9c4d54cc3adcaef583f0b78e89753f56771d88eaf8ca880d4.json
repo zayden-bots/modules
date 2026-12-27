@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM market_listings\n         WHERE status = 'closed' AND closed_at < now() - make_interval(secs => $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a94436450c5b08d9c4d54cc3adcaef583f0b78e89753f56771d88eaf8ca880d4"
+}

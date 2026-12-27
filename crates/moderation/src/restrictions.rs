@@ -11,6 +11,7 @@ pub const fn label(action: Action) -> &'static str {
         Action::Xp => "Earning XP",
         Action::Leaderboard => "Leaderboards",
         Action::Suggestion => "Suggestions",
+        Action::Trade => "Marketplace",
     }
 }
 
@@ -23,6 +24,7 @@ const fn lost(action: Action) -> &'static str {
         Action::Xp => "earn XP",
         Action::Leaderboard => "be named on leaderboards or win them",
         Action::Suggestion => "make suggestions",
+        Action::Trade => "post, show interest or confirm trades in the marketplace",
     }
 }
 

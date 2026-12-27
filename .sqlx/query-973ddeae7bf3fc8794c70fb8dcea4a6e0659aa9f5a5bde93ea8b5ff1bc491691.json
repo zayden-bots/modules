@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE market_trades SET status = $2, settled_at = now()\n         WHERE id = $1 AND status = 'waiting'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "973ddeae7bf3fc8794c70fb8dcea4a6e0659aa9f5a5bde93ea8b5ff1bc491691"
+}

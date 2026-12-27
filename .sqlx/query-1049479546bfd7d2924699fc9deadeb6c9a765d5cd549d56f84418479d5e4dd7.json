@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE market_listings\n         SET item = $2, condition = $3, price = $4, country = $5, ships_to = $6,\n             shipping_payer = $7, local_pickup = $8, has_drives = $9\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Bpchar",
+        "Text",
+        "Text",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1049479546bfd7d2924699fc9deadeb6c9a765d5cd549d56f84418479d5e4dd7"
+}

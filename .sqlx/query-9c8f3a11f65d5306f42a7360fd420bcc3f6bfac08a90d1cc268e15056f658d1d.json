@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE market_listings SET created_at = now() - interval '11 minutes'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "9c8f3a11f65d5306f42a7360fd420bcc3f6bfac08a90d1cc268e15056f658d1d"
+}

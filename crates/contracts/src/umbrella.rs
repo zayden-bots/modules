@@ -45,7 +45,10 @@ pub static MODERATOR: Umbrella = Umbrella {
     name: "moderator",
     description: "Warnings, restrictions, logs and rules.",
     default_permissions: Some(Permissions::MODERATE_MEMBERS),
-    groups: &[],
+    groups: &[GroupDef {
+        name: "market",
+        description: "Marketplace posts and trades.",
+    }],
 };
 
 pub static ADMIN: Umbrella = Umbrella {

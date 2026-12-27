@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM market_listings l\n         WHERE guild_id = $1 AND slot = $2 AND (\n             (owner_id = $3 AND status <> 'closed')\n             OR EXISTS (\n                 SELECT 1 FROM market_trades t\n                 WHERE t.listing_id = l.id AND t.status = 'waiting'\n                     AND $3 IN (t.owner_id, t.partner_id)))\n         ORDER BY id\n         FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "market_listings",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6b6a12dae609f5d3d44976c791451fee3b6ac33ac43d3e1e0be9a0c1cdf95e41"
+}
