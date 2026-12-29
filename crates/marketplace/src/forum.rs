@@ -1,9 +1,7 @@
 use jiff::Timestamp;
 use serenity::all::{
-    ChannelId,
     CreateAllowedMentions,
     CreateMessage,
-    ForumTagId,
     GuildId,
     Http,
     HttpError,
@@ -13,11 +11,9 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tracing::{debug, warn};
-use zayden_app::config::MarketSettingsRow;
-use zayden_core::{as_i64, as_u64, display_name, is_transient, serenity_to_jiff};
+use zayden_core::{as_u64, display_name, is_transient, serenity_to_jiff};
 
 use crate::store::Listing;
-use crate::{render, setup};
 
 pub(crate) const fn thread_id(id: i64) -> ThreadId {
     ThreadId::new(as_u64(id))
@@ -47,24 +43,6 @@ pub(crate) const fn has_left(error: &serenity::Error) -> bool {
         code(error),
         Some(&(JsonErrorCode::UnknownMember | JsonErrorCode::UnknownUser))
     )
-}
-
-pub(crate) async fn tags(
-    http: &Http,
-    forum: ChannelId,
-    listing: &Listing,
-    settings: &MarketSettingsRow,
-) -> serenity::Result<Vec<ForumTagId>> {
-    let guild = GuildId::new(as_u64(listing.guild));
-    let forum = forum.to_guild_channel(http, Some(guild)).await?;
-    let known = setup::match_tags(&setup::available_tags(&forum), &settings.tags);
-    let wanted = render::tags(listing, &known);
-    Ok(forum
-        .available_tags
-        .iter()
-        .map(|tag| tag.id)
-        .filter(|id| wanted.contains(&as_i64(id.get())))
-        .collect())
 }
 
 pub(crate) struct Owner {

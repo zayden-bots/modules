@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, guild_id, slot, listing_id, kind, owner_id, partner_id, status,\n                  confirm_by AS \"confirm_by: jiff_sqlx::Timestamp\"\n           FROM market_trades\n           WHERE guild_id = $1 AND slot = $2 AND partner_id = $3\n               AND status = 'waiting'\n           ORDER BY confirm_by, id\n           LIMIT $4",
+  "query": "UPDATE market_trades SET reminded_at = now()\n           WHERE id IN (\n               SELECT id FROM market_trades\n               WHERE status = 'waiting' AND reminded_at IS NULL\n                   AND confirm_by > now()\n                   AND confirm_by <= now() + make_interval(secs => $1)\n               FOR UPDATE SKIP LOCKED)\n           RETURNING id, guild_id, slot, listing_id, kind, owner_id, partner_id,\n                     named_by, status, confirm_by AS \"confirm_by: jiff_sqlx::Timestamp\"",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "named_by",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "market_trades",
+            "name": "named_by"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "confirm_by: jiff_sqlx::Timestamp",
         "type_info": "Timestamptz",
         "origin": {
@@ -105,10 +116,7 @@
     ],
     "parameters": {
       "Left": [
-        "Int8",
-        "Text",
-        "Int8",
-        "Int8"
+        "Float8"
       ]
     },
     "nullable": [
@@ -120,8 +128,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "d4935d9d4e3051f8313ef035d43d3bb4cee2b19f3107ce2ba382556a3d157f4c"
+  "hash": "4d33dd2fa82c68946a86c33c0173b9af072dcfe170baf38dd9a97c901ac47494"
 }

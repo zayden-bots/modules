@@ -1,4 +1,4 @@
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgExecutor};
 use zayden_app::restrictions::{self, Action};
 
 use super::listings::lock;
@@ -12,6 +12,22 @@ pub enum Interest {
     Own,
     Closed,
     Restricted,
+}
+
+pub async fn is_interested(
+    executor: impl PgExecutor<'_>,
+    listing: i64,
+    user: i64,
+) -> sqlx::Result<bool> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM market_interest WHERE listing_id = $1 AND user_id = $2
+           ) AS "interested!""#,
+        listing,
+        user
+    )
+    .fetch_one(executor)
+    .await
 }
 
 pub async fn interest(

@@ -5,6 +5,7 @@ use marketplace::setup::{
     Found,
     LOG_NEEDED,
     NEEDED,
+    Ping,
     match_tags,
     problems,
     role_permissions,
@@ -33,6 +34,8 @@ const GOOD: Found = Found {
     refusal: None,
     tag_required: false,
     log: Some(LOG_NEEDED),
+    reports: None,
+    ping: None,
 };
 
 fn tags(names: &[(i64, &str)]) -> Vec<(i64, String)> {
@@ -89,7 +92,12 @@ fn a_role_overwrite_wins_over_everyone() {
 
 #[test]
 fn a_correct_setup_has_no_problems() {
-    assert_eq!(problems(&GOOD, &all_tags()), Vec::<String>::new());
+    let reports =
+        Found { reports: Some(LOG_NEEDED), ping: Some(Ping::Works), ..GOOD };
+
+    for found in [GOOD, reports] {
+        assert_eq!(problems(&found, &all_tags()), Vec::<String>::new());
+    }
 }
 
 #[test]
@@ -112,6 +120,13 @@ fn each_mistake_is_named_once() {
         (Found { tag_required: true, ..GOOD }, "select tags"),
         (Found { log: None, ..GOOD }, "no log channel"),
         (Found { log: Some(VIEW | POST), ..GOOD }, "need these there: Embed Links"),
+        (Found { reports: Some(VIEW), ..GOOD }, "write in the channel for reports"),
+        (
+            Found { log: None, reports: Some(LOG_NEEDED), ..GOOD },
+            "nobody sees flagged replies",
+        ),
+        (Found { ping: Some(Ping::NotAllowed), ..GOOD }, "can't mention the role"),
+        (Found { ping: Some(Ping::RoleDeleted), ..GOOD }, "reports was deleted"),
         (
             Found { trader: None, refusal: Some(RoleRefusal::Unknown), ..GOOD },
             "trader role was deleted",
@@ -147,7 +162,6 @@ fn the_panel_has_every_way_in() {
         "market_new:sell",
         "market_new:trade",
         "market_new:buy",
-        ids::ACCESS,
         ids::MINE,
     ]);
 }
@@ -159,7 +173,7 @@ fn ids_carry_a_number_and_an_ending() {
     assert_eq!(ids::number(&close), Some(12));
     assert_eq!(ids::argument("market_new:sell"), "sell");
     assert_eq!(ids::number("market_edit:x"), None);
-    assert_eq!(ids::number(ids::MANAGE), None);
+    assert_eq!(ids::number(ids::REPORT), None);
 }
 
 #[test]

@@ -22,7 +22,7 @@ use crate::media::Print;
 use crate::reply::{Reply, fix_button};
 use crate::state::MarketState;
 use crate::store::{self, Begun, Listing, Submit};
-use crate::{forum, render};
+use crate::{forum, render, tags};
 
 #[derive(Default)]
 pub(crate) struct Extras<'a> {
@@ -50,7 +50,8 @@ pub(crate) async fn publish(
     let settings = access::check(&cx.app, caller).await?;
 
     interaction.defer_ephemeral(&cx.ctx.http).await?;
-    let reply =
+    let let_in = access::let_in(&cx.ctx.http, &cx.app.db, caller, &settings).await;
+    let mut reply =
         run(cx, state, caller, &settings, kind, extras).await.unwrap_or_else(|e| {
             error!(error = ?e, "market post failed");
             Reply::new(
@@ -58,6 +59,9 @@ pub(crate) async fn publish(
             )
             .button(fix_button(kind, "Open the form"))
         });
+    if !let_in {
+        reply.content.push_str(access::NOT_LET_IN);
+    }
     interaction
         .edit_response(
             &cx.ctx.http,
@@ -105,7 +109,7 @@ async fn run(
         Outcome::Live(thread) => {
             state.forget(listing.guild, listing.slot).await;
             Ok(Reply::new(format!(
-                "Your post is up: <#{thread}>\nIt closes after 30 days without a message or an edit from you. I ask you first."
+                "Your post is up: <#{thread}>\nThe buttons under it let you edit it, add tags and close it. It closes after 30 days without a message or an edit from you. I ask you first."
             )))
         },
         Outcome::Closed => Ok(Reply::new(
@@ -192,8 +196,8 @@ async fn create(
         Ok(message) => message,
         Err(error) => return Outcome::Failed(error),
     };
-    let tags = match forum::tags(http, forum, listing, settings).await {
-        Ok(tags) => tags,
+    let tags = match tags::read(http, forum, listing, &settings.tags, &[]).await {
+        Ok(tags) => tags::ids_of(&tags.kept()),
         Err(error) => return Outcome::Failed(error.into()),
     };
 

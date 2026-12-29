@@ -54,7 +54,7 @@ use crate::access::trader_role;
 use crate::fields::Kind;
 use crate::forum::thread_id;
 use crate::reply::settled_text;
-use crate::setup::{self, Found};
+use crate::setup::{self, Found, Ping};
 use crate::state::MarketState;
 use crate::{ID, ids, modals};
 
@@ -72,8 +72,8 @@ pub fn message() -> Post<'static> {
     let text = format!(
         "Posts here are made with these buttons.\n\n\
          **Sell** and **Trade** need a video of the item. **Buy** says what you are looking for.\n\
-         **Get access** lets you reply once you have been in the server long enough.\n\
          **My posts** shows your open posts, and trades that wait for your answer.\n\n\
+         You need to have been in the server for a while. If so, these buttons and **I'm interested** also let you reply here.\n\n\
          A post closes after 30 days without a message or an edit from its owner. I ask first.\n\n\
          **Rules**\n{rules}\n\n\
          **Trade history**\n\
@@ -88,7 +88,6 @@ pub fn message() -> Post<'static> {
         new(Kind::Sell, "Sell", ButtonStyle::Primary),
         new(Kind::Trade, "Trade", ButtonStyle::Primary),
         new(Kind::Buy, "Buy", ButtonStyle::Primary),
-        button(ids::ACCESS, "Get access", ButtonStyle::Success),
         button(ids::MINE, "My posts", ButtonStyle::Secondary),
     ])];
     post
@@ -281,18 +280,38 @@ async fn permissions(
             None,
         )
     };
-    let source = Source::Marketplace;
-    let log = match mod_log::channel(&cx.app.db, settings.guild_id, source).await? {
-        Some(id) => {
-            let channel = ChannelId::new(as_u64(id));
-            match channel.to_guild_channel(http, Some(guild)).await {
-                Ok(channel) => Some(server.user_permissions_in(&channel, &me)),
-                Err(error) if is_transient(&error) => return Err(error.into()),
-                Err(_) => Some(Permissions::empty()),
-            }
-        },
+    let in_channel = async |id: i64| {
+        let channel = ChannelId::new(as_u64(id));
+        match channel.to_guild_channel(http, Some(guild)).await {
+            Ok(channel) => Ok(server.user_permissions_in(&channel, &me)),
+            Err(error) if is_transient(&error) => Err(error),
+            Err(_) => Ok(Permissions::empty()),
+        }
+    };
+    let (db, id) = (&cx.app.db, settings.guild_id);
+    let log_id = mod_log::channel(db, id, Source::Marketplace).await?;
+    let reports_id = mod_log::channel(db, id, Source::MarketplaceReports).await?;
+    let log = match log_id {
+        Some(id) => Some(in_channel(id).await?),
         None => None,
     };
+    let reports = match reports_id.filter(|_| reports_id != log_id) {
+        Some(id) => Some(in_channel(id).await?),
+        None => None,
+    };
+    let ping = settings.report_role_id.map(|id| {
+        let here = reports.or(log).unwrap_or(Permissions::empty());
+        match server.roles.get(&RoleId::new(as_u64(id))) {
+            None => Ping::RoleDeleted,
+            Some(role)
+                if role.mentionable()
+                    || here.contains(Permissions::MENTION_EVERYONE) =>
+            {
+                Ping::Works
+            },
+            Some(_) => Ping::NotAllowed,
+        }
+    });
     let everyone = held(RoleId::new(guild.get()))
         .map_or(Permissions::empty(), |(_, permissions)| permissions);
     let of = |role| {
@@ -307,6 +326,8 @@ async fn permissions(
         }),
         tag_required: forum.flags.contains(ChannelFlags::REQUIRE_TAG),
         log,
+        reports,
+        ping,
     })
 }
 

@@ -47,10 +47,10 @@ fn ids(value: &Value, found: &mut Vec<String>) {
     }
 }
 
-fn button_ids(status: Status) -> Vec<String> {
+fn button_ids(status: Status) -> Option<Vec<String>> {
     let mut found = Vec::new();
-    ids(&json(&buttons(status)), &mut found);
-    found
+    ids(&json(&buttons(&listing(Kind::Sell, status)?)), &mut found);
+    Some(found)
 }
 
 #[test]
@@ -145,13 +145,42 @@ fn every_post_carries_the_notice() {
 
 #[test]
 fn a_closed_post_can_still_be_reported() {
-    assert_eq!(button_ids(Status::Closed), ["market_history", "market_report"]);
-    assert_eq!(button_ids(Status::Open), [
+    let closed = button_ids(Status::Closed).unwrap();
+
+    assert_eq!(closed, ["market_history", "market_report"]);
+}
+
+#[test]
+fn the_buttons_of_the_owner_are_on_the_post() {
+    // It is still posting when its first message is written.
+    for status in [Status::Posting, Status::Open] {
+        assert_eq!(button_ids(status).unwrap(), [
+            "market_interested",
+            "market_history",
+            "market_report",
+            "market_edit:1",
+            "market_tags:1",
+            "market_sold:1",
+            "market_close:1",
+        ]);
+    }
+    assert_eq!(button_ids(Status::Pending).unwrap(), [
         "market_interested",
         "market_history",
         "market_report",
-        "market_manage"
+        "market_close:1",
     ]);
+}
+
+#[test]
+fn a_row_has_at_most_five_buttons() {
+    for kind in Kind::ALL {
+        let rows = json(&buttons(&listing(kind, Status::Open).unwrap()));
+
+        for row in rows.as_array().unwrap() {
+            assert!(row["components"].as_array().unwrap().len() <= 5, "{row}");
+        }
+    }
 }
 
 #[test]

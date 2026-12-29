@@ -4,6 +4,7 @@ use serenity::all::{
     ButtonStyle,
     Colour,
     CreateAllowedMentions,
+    CreateButton,
     CreateComponent,
     CreateEmbed,
     CreateEmbedAuthor,
@@ -108,17 +109,45 @@ pub fn embed(listing: &Listing, owner: &str, history: &str) -> CreateEmbed<'stat
 }
 
 #[must_use]
-pub fn buttons(status: Status) -> Vec<CreateComponent<'static>> {
+pub const fn sold_label(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Sell => "Sold",
+        Kind::Trade => "Traded",
+        Kind::Buy => "Bought",
+    }
+}
+
+#[must_use]
+pub fn owner_buttons(listing: &Listing) -> Vec<CreateButton<'static>> {
+    let own = |id: &str, label: &'static str, style| {
+        button(format!("{id}{}", listing.id), label, style)
+    };
+    let close = own(ids::CLOSE, "Close", ButtonStyle::Danger);
+    match listing.status {
+        Status::Posting | Status::Open => vec![
+            own(ids::EDIT, "Edit", ButtonStyle::Secondary),
+            own(ids::TAGS, "Tags", ButtonStyle::Secondary),
+            own(ids::SOLD, sold_label(listing.kind), ButtonStyle::Success),
+            close,
+        ],
+        Status::Pending => vec![close],
+        Status::Closed => Vec::new(),
+    }
+}
+
+#[must_use]
+pub fn buttons(listing: &Listing) -> Vec<CreateComponent<'static>> {
     let mut row = Vec::new();
-    if status != Status::Closed {
+    if listing.status != Status::Closed {
         row.push(button(ids::INTERESTED, "I'm interested", ButtonStyle::Primary));
     }
     row.push(button(ids::HISTORY, "Trade history", ButtonStyle::Secondary));
     row.push(button(ids::REPORT, "Report", ButtonStyle::Secondary));
-    if status != Status::Closed {
-        row.push(button(ids::MANAGE, "Manage", ButtonStyle::Secondary));
-    }
-    vec![button_row(row)]
+    [row, owner_buttons(listing)]
+        .into_iter()
+        .filter(|row| !row.is_empty())
+        .map(button_row)
+        .collect()
 }
 
 #[must_use]
@@ -134,6 +163,6 @@ pub fn first_message(
     let mut post = Post::content(content)
         .embed(embed(listing, owner_name, history))
         .allowed_mentions(CreateAllowedMentions::new().users(vec![owner]));
-    post.components = buttons(listing.status);
+    post.components = buttons(listing);
     post
 }

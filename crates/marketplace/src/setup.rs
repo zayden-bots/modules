@@ -123,16 +123,23 @@ pub const LOG_NEEDED: Permissions = Permissions::VIEW_CHANNEL
     .union(Permissions::EMBED_LINKS);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ping {
+    Works,
+    NotAllowed,
+    RoleDeleted,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Found {
     pub bot: Permissions,
     pub everyone: Permissions,
-    /// `None` without a trader role.
     pub trader: Option<Permissions>,
     /// Why I can't give the trader role.
     pub refusal: Option<RoleRefusal>,
     pub tag_required: bool,
-    /// What the bot may do in the log channel; `None` without one.
     pub log: Option<Permissions>,
+    pub reports: Option<Permissions>,
+    pub ping: Option<Ping>,
 }
 
 #[must_use]
@@ -152,7 +159,7 @@ pub fn problems(found: &Found, tags: &BTreeMap<String, i64>) -> Vec<String> {
     let role_deleted = found.refusal == Some(RoleRefusal::Unknown);
     if role_deleted {
         problems.push(
-            "The trader role was deleted, so nobody can post. Pick another one with `role`."
+            "The trader role was deleted, so nobody can reply. Pick another one with `role`."
                 .to_owned(),
         );
     } else if let Some(refusal) = found.refusal {
@@ -218,15 +225,43 @@ pub fn problems(found: &Found, tags: &BTreeMap<String, i64>) -> Vec<String> {
                 .to_owned(),
         );
     }
-    match found.log.map(|held| LOG_NEEDED.difference(held)) {
-        None => problems.push(
-            "There is no log channel, so nobody sees reports and flagged replies. Pick one on the dashboard."
+    problems.extend(log_problems(found));
+    problems
+}
+
+fn log_problems(found: &Found) -> Vec<String> {
+    let mut problems = Vec::new();
+    if found.log.is_none() {
+        let unseen = if found.reports.is_some() {
+            "flagged replies"
+        } else {
+            "reports and flagged replies"
+        };
+        problems.push(format!(
+            "There is no log channel, so nobody sees {unseen}. Pick one on the dashboard."
+        ));
+    }
+    for (name, held) in
+        [("log channel", found.log), ("channel for reports", found.reports)]
+    {
+        let missing =
+            held.map_or(Permissions::empty(), |held| LOG_NEEDED.difference(held));
+        if !missing.is_empty() {
+            problems.push(format!(
+                "I can't write in the {name}, so what I send there gets lost. If it still exists, I need these there: {missing}."
+            ));
+        }
+    }
+    match found.ping {
+        Some(Ping::NotAllowed) => problems.push(
+            "I can't mention the role for reports. Allow anyone to mention it, or give me **Mention @everyone, @here and All Roles**."
                 .to_owned(),
         ),
-        Some(missing) if !missing.is_empty() => problems.push(format!(
-            "I can't write in the log channel, so reports get lost. If it still exists, I need these there: {missing}."
-        )),
-        Some(_) => {},
+        Some(Ping::RoleDeleted) => problems.push(
+            "The role for reports was deleted. Pick another one on the dashboard."
+                .to_owned(),
+        ),
+        Some(Ping::Works) | None => {},
     }
     problems
 }

@@ -9,6 +9,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 const GUILD: i64 = 1;
+const FORUM: i64 = 5;
 /// The channel for DMs with a user is their id and this.
 const DM: i64 = 1_000_000;
 
@@ -25,6 +26,10 @@ struct State {
     threads: HashMap<i64, Vec<Written>>,
     /// Threads the bot may not read.
     closed_off: HashSet<i64>,
+    /// The tags of the forum: the id, the name and whether only staff can set it.
+    tags: Vec<(i64, &'static str, bool)>,
+    /// The tags on every thread.
+    applied: Vec<i64>,
     requests: Vec<Request>,
 }
 
@@ -62,12 +67,38 @@ pub(crate) fn message(channel: i64, written: Written) -> Value {
     })
 }
 
-fn thread(id: i64, written: &[Written]) -> Value {
+fn forum(tags: &[(i64, &str, bool)]) -> Value {
+    let tags: Vec<_> = tags
+        .iter()
+        .map(|(id, name, staff_only)| {
+            json!({
+                "id": id.to_string(),
+                "name": name,
+                "moderated": staff_only,
+                "emoji_id": null,
+                "emoji_name": null
+            })
+        })
+        .collect();
+    json!({
+        "id": FORUM.to_string(),
+        "type": 15,
+        "guild_id": GUILD.to_string(),
+        "name": "market",
+        "position": 0,
+        "permission_overwrites": [],
+        "available_tags": tags
+    })
+}
+
+fn thread(id: i64, written: &[Written], applied: &[i64]) -> Value {
+    let applied: Vec<_> = applied.iter().map(ToString::to_string).collect();
     json!({
         "id": id.to_string(),
         "type": 11,
         "guild_id": GUILD.to_string(),
-        "parent_id": "5",
+        "parent_id": FORUM.to_string(),
+        "applied_tags": applied,
         "owner_id": "300",
         "name": "post",
         "last_message_id": written.last().map(|message| message.id.to_string()),
@@ -138,6 +169,9 @@ fn answer(state: &State, method: &str, path: &str, body: &Value) -> (u16, Value)
         },
         (_, ["channels", id, rest @ ..]) => {
             let id = number(id);
+            if id == FORUM {
+                return (200, forum(&state.tags));
+            }
             let sent = Written { id: 1, author: 300, text: "" };
             if id > DM && id < 2 * DM {
                 return (200, message(id, sent));
@@ -152,7 +186,7 @@ fn answer(state: &State, method: &str, path: &str, body: &Value) -> (u16, Value)
                 ("GET", ["messages"]) => (200, page(id, written, query)),
                 ("POST", ["messages"]) => (200, message(id, sent)),
                 ("DELETE", _) => (204, Value::Null),
-                _ => (200, thread(id, written)),
+                _ => (200, thread(id, written, &state.applied)),
             }
         },
         _ => error(404, 0),
@@ -232,6 +266,16 @@ impl Discord {
     /// The messages from the oldest to the newest.
     pub(crate) fn has_thread(&self, id: i64, written: Vec<Written>) {
         lock(&self.state).threads.insert(id, written);
+    }
+
+    pub(crate) fn has_tags(
+        &self,
+        tags: &[(i64, &'static str, bool)],
+        applied: &[i64],
+    ) {
+        let mut state = lock(&self.state);
+        state.tags = tags.to_vec();
+        state.applied = applied.to_vec();
     }
 
     pub(crate) fn close_off(&self, thread: i64) {

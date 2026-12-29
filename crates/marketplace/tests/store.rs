@@ -11,6 +11,7 @@ use marketplace::store::{
     Listing,
     Named,
     Settled,
+    Side,
     Status,
     Submit,
     Trade,
@@ -111,6 +112,15 @@ async fn name(
     everything: bool,
 ) -> TestResult<Trade> {
     let named = store::name_partner(conn, listing, partner, everything).await?;
+    let Named::Asked(trade) = named else {
+        return Err(format!("{named:?}").into());
+    };
+    Ok(trade)
+}
+
+/// Ann says that she traded with the owner.
+async fn claim(conn: &mut PgConnection, listing: i64) -> TestResult<Trade> {
+    let named = store::claim(conn, listing, ANN).await?;
     let Named::Asked(trade) = named else {
         return Err(format!("{named:?}").into());
     };
@@ -802,4 +812,132 @@ async fn a_failed_sync_is_tried_for_a_day(pool: PgPool) {
 
     assert_eq!(attempt, MAX_RETRIES);
     assert!((23 * 60..=26 * 60).contains(&waited), "{waited}");
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn only_the_owner_confirms_what_a_partner_claims(pool: PgPool) {
+    serve(&pool).await.unwrap();
+    let id = open(&pool, Kind::Sell).await.unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    let trade = claim(&mut conn, id).await.unwrap();
+
+    assert_eq!((trade.owner, trade.partner), (OWNER, ANN));
+    assert_eq!((trade.claimant(), trade.asked()), (ANN, OWNER));
+    assert_eq!(status(&pool, id).await.unwrap(), Status::Open);
+    let ask = ("market.ask".to_owned(), format!("market:{}:ask", trade.id));
+    assert!(queued(&pool).await.unwrap().contains(&ask));
+
+    for answer in [Answer::Confirm, Answer::ConfirmAll, Answer::NotMe] {
+        let own = store::answer(&mut conn, trade.id, ANN, answer).await.unwrap();
+        assert_eq!(own, Settled::NotAsked);
+    }
+    assert_eq!(topics(&pool, ANN).await.unwrap(), NO_TOPICS);
+
+    let settled =
+        store::answer(&mut conn, trade.id, OWNER, Answer::Confirm).await.unwrap();
+    assert!(matches!(settled, Settled::Done(_)), "{settled:?}");
+    assert_eq!(status(&pool, id).await.unwrap(), Status::Open);
+    assert_eq!(topics(&pool, OWNER).await.unwrap(), [(SOLD.to_owned(), 1)]);
+    assert_eq!(topics(&pool, ANN).await.unwrap(), [(BOUGHT.to_owned(), 1)]);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_claim_that_was_everything_closes_the_post(pool: PgPool) {
+    let mut conn = pool.acquire().await.unwrap();
+    let first = open(&pool, Kind::Sell).await.unwrap();
+    let trade = claim(&mut conn, first).await.unwrap().id;
+    let _ =
+        store::answer(&mut conn, trade, OWNER, Answer::ConfirmAll).await.unwrap();
+    assert_eq!(status(&pool, first).await.unwrap(), Status::Closed);
+
+    let second = open(&pool, Kind::Sell).await.unwrap();
+    let ben = name(&mut conn, second, BEN, false).await.unwrap().id;
+    let ann = claim(&mut conn, second).await.unwrap().id;
+    let _ = store::answer(&mut conn, ann, OWNER, Answer::ConfirmAll).await.unwrap();
+    assert_eq!(status(&pool, second).await.unwrap(), Status::Pending);
+    let _ = store::answer(&mut conn, ben, BEN, Answer::Confirm).await.unwrap();
+    assert_eq!(status(&pool, second).await.unwrap(), Status::Closed);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_partner_cannot_say_that_it_was_everything(pool: PgPool) {
+    let id = open(&pool, Kind::Sell).await.unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    let trade = name(&mut conn, id, ANN, false).await.unwrap().id;
+
+    let _ = store::answer(&mut conn, trade, ANN, Answer::ConfirmAll).await.unwrap();
+
+    assert_eq!(status(&pool, id).await.unwrap(), Status::Open);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_claim_that_is_turned_down_stays_down(pool: PgPool) {
+    let id = open(&pool, Kind::Sell).await.unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    let trade = claim(&mut conn, id).await.unwrap().id;
+
+    let again = store::claim(&mut conn, id, ANN).await.unwrap();
+    assert_eq!(again, Named::Already);
+    let named = store::name_partner(&mut conn, id, ANN, true).await.unwrap();
+    assert_eq!(named, Named::Already);
+    assert_eq!(status(&pool, id).await.unwrap(), Status::Open);
+
+    let _ = store::answer(&mut conn, trade, OWNER, Answer::NotMe).await.unwrap();
+    assert_eq!(store::claim(&mut conn, id, ANN).await.unwrap(), Named::Refused);
+    let named = name(&mut conn, id, ANN, true).await.unwrap();
+    assert_eq!(named.named_by, Side::Owner);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_claim_that_falls_away_leaves_a_pending_post_alone(pool: PgPool) {
+    let mut conn = pool.acquire().await.unwrap();
+    let first = open(&pool, Kind::Sell).await.unwrap();
+    let ann = claim(&mut conn, first).await.unwrap().id;
+    let ben = name(&mut conn, first, BEN, true).await.unwrap().id;
+    let _ = store::answer(&mut conn, ann, OWNER, Answer::NotMe).await.unwrap();
+    assert_eq!(status(&pool, first).await.unwrap(), Status::Pending);
+    let _ = store::answer(&mut conn, ben, BEN, Answer::NotMe).await.unwrap();
+    assert_eq!(status(&pool, first).await.unwrap(), Status::Open);
+
+    // Ben confirmed that everything is his, so only Ann's claim held the post.
+    let second = open(&pool, Kind::Sell).await.unwrap();
+    let ann = claim(&mut conn, second).await.unwrap().id;
+    let ben = name(&mut conn, second, BEN, true).await.unwrap().id;
+    let _ = store::answer(&mut conn, ben, BEN, Answer::Confirm).await.unwrap();
+    assert_eq!(status(&pool, second).await.unwrap(), Status::Pending);
+    let cancelled = store::void(&mut conn, order(ann)).await.unwrap();
+    assert!(matches!(cancelled, Voided::Cancelled(_)), "{cancelled:?}");
+    assert_eq!(status(&pool, second).await.unwrap(), Status::Closed);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn only_someone_interested_can_claim_an_open_post(pool: PgPool) {
+    let id = open(&pool, Kind::Sell).await.unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+
+    for user in [MODERATOR, OWNER] {
+        let named = store::claim(&mut conn, id, user).await.unwrap();
+        assert_eq!(named, Named::NotInterested);
+        assert!(!store::is_interested(&pool, id, user).await.unwrap());
+    }
+    assert!(store::is_interested(&pool, id, ANN).await.unwrap());
+
+    block(&pool, ANN).await.unwrap();
+    assert_eq!(store::claim(&mut conn, id, ANN).await.unwrap(), Named::Restricted);
+    name(&mut conn, id, BEN, true).await.unwrap();
+    assert_eq!(store::claim(&mut conn, id, ANN).await.unwrap(), Named::NotOpen);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_claim_waits_in_the_list_of_the_owner(pool: PgPool) {
+    let id = open(&pool, Kind::Sell).await.unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    let trade = claim(&mut conn, id).await.unwrap().id;
+    let waiting = async |user| {
+        let trades = store::waiting_for(&pool, member(user), 25).await.unwrap();
+        trades.into_iter().map(|trade| trade.id).collect::<Vec<_>>()
+    };
+
+    assert_eq!(waiting(OWNER).await, [trade]);
+    assert_eq!(waiting(ANN).await, NO_IDS);
 }

@@ -30,6 +30,7 @@ pub mod state;
 pub mod store;
 pub mod sweep;
 pub mod sync;
+pub mod tags;
 pub mod tasks;
 
 pub use access::wait_until;

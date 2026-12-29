@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, guild_id, slot, listing_id, kind, owner_id, partner_id, status,\n                  confirm_by AS \"confirm_by: jiff_sqlx::Timestamp\"\n           FROM market_trades WHERE id = $1",
+  "query": "SELECT id, guild_id, slot, listing_id, kind, owner_id, partner_id, named_by,\n                  status, confirm_by AS \"confirm_by: jiff_sqlx::Timestamp\"\n           FROM market_trades\n           WHERE guild_id = $1 AND slot = $2 AND status = 'waiting'\n               AND CASE named_by WHEN 'owner' THEN partner_id ELSE owner_id END = $3\n           ORDER BY confirm_by, id\n           LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "named_by",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "market_trades",
+            "name": "named_by"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "confirm_by: jiff_sqlx::Timestamp",
         "type_info": "Timestamptz",
         "origin": {
@@ -105,6 +116,9 @@
     ],
     "parameters": {
       "Left": [
+        "Int8",
+        "Text",
+        "Int8",
         "Int8"
       ]
     },
@@ -117,8 +131,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "4ace03f78ee16fb21ffc5d80af920fa5966ee85558b3fe50039ac5ee70cf25fc"
+  "hash": "ea1506e1aeed466c8cb7a48f7b923f6d8b0992dee0f7cbea4ba29b23824479cd"
 }

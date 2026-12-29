@@ -77,8 +77,6 @@ pub enum Refusal {
     /// Holds the time from which it works, in seconds.
     #[error("You are new here. You can use the marketplace from <t:{0}:f>.")]
     TooNew(i64),
-    #[error("Press **Get access** on the marketplace panel first.")]
-    NoRole,
     #[error("A moderator blocked you from the marketplace.")]
     Blocked,
     #[error(
@@ -105,14 +103,26 @@ pub enum Refusal {
         "They haven't pressed **I'm interested** on this post. Ask them to do that first."
     )]
     NotInterested,
-    #[error("You named them on this post already.")]
+    #[error("Press **I'm interested** on this post first.")]
+    NotInterestedYet,
+    #[error(
+        "There is a trade between you two on this post already. If it waits for you, you can answer it with **My posts** on the marketplace panel."
+    )]
     NamedAlready,
+    #[error(
+        "You said this before, and it was turned down. The owner can still name you."
+    )]
+    ClaimRefused,
     #[error("A moderator blocked one of you from the marketplace.")]
     OneBlocked,
     #[error("This trade is settled already.")]
     Settled,
     #[error("Somebody else has to answer this.")]
     NotAsked,
+    #[error(
+        "Discord doesn't let me change this post right now. Try again in 10 minutes."
+    )]
+    Busy,
     #[error("You reported something a moment ago. Try again in a minute.")]
     ReportedJustNow,
     #[error(

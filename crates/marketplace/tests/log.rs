@@ -4,7 +4,7 @@ use marketplace::drops::notice;
 use marketplace::fields::{Kind, Payer, Terms};
 use marketplace::log::{Entry, changes, reused, thread_link};
 use marketplace::media::Print;
-use marketplace::store::{Behind, Listing, Status, Trade, TradeStatus};
+use marketplace::store::{Behind, Listing, Side, Status, Trade, TradeStatus};
 use marketplace::sweep::{Unfinished, unfinished};
 use marketplace::sync::{answer_buttons, question};
 use marketplace::{ids, renewal};
@@ -45,6 +45,7 @@ const fn trade(kind: Kind) -> Trade {
         kind,
         owner: 7,
         partner: 8,
+        named_by: Side::Owner,
         status: TradeStatus::Waiting,
         confirm_by: Timestamp::UNIX_EPOCH,
     }
@@ -102,11 +103,35 @@ fn the_question_says_who_did_what() {
 }
 
 #[test]
-fn the_answers_carry_the_trade() {
-    let buttons = serde_json::to_value(answer_buttons(12)).unwrap();
+fn the_owner_is_asked_about_what_the_partner_says() {
+    let ask = |kind| {
+        let trade = Trade { named_by: Side::Partner, ..trade(kind) };
+        question(&listing(kind).unwrap(), &trade)
+    };
 
-    assert_eq!(buttons[0]["custom_id"], format!("{}12", ids::CONFIRM));
-    assert_eq!(buttons[1]["custom_id"], format!("{}12", ids::NOT_ME));
+    assert!(ask(Kind::Sell).contains("<@8> says they bought"));
+    assert!(ask(Kind::Trade).contains("<@8> says they traded with you"));
+    assert!(ask(Kind::Buy).contains("<@8> says they sold you"));
+    assert!(ask(Kind::Buy).contains("only after it has arrived"));
+}
+
+#[test]
+fn the_answers_carry_the_trade() {
+    let ids = |named_by| {
+        let trade = Trade { named_by, ..trade(Kind::Sell) };
+        let buttons = serde_json::to_value(answer_buttons(&trade)).unwrap();
+        let ids = buttons.as_array().unwrap().iter();
+        ids.map(|it| it["custom_id"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(ids(Side::Owner), ["market_confirm:12", "market_not_me:12"]);
+    assert_eq!(ids(Side::Partner), [
+        "market_confirm:12:all",
+        "market_confirm:12",
+        "market_not_me:12",
+    ]);
+    assert_eq!(ids::number("market_confirm:12:all"), Some(12));
 }
 
 #[test]

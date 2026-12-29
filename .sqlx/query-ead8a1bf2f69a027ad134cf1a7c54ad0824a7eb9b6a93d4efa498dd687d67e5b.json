@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT EXISTS (\n                   SELECT 1 FROM market_interest\n                   WHERE listing_id = $1 AND user_id = $2\n               ) AS \"interested!\"",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM market_interest WHERE listing_id = $1 AND user_id = $2\n           ) AS \"interested!\"",
   "describe": {
     "columns": [
       {
@@ -20,5 +20,5 @@
       null
     ]
   },
-  "hash": "dc0a3ff4ce14175cbc71830604b3cf10a25569659bc4f8f27dd6fe96d9f2d25a"
+  "hash": "ead8a1bf2f69a027ad134cf1a7c54ad0824a7eb9b6a93d4efa498dd687d67e5b"
 }

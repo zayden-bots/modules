@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM market_trades\n               WHERE listing_id = $1 AND partner_id = $2 AND named_by = 'partner'\n                   AND status IN ('declined', 'void')\n           ) AS \"refused!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "refused!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6cbf5ff75ce7ebe3a983ce0c024d8ffbe22701560d99bd53c6e6bc1d8ff137a0"
+}

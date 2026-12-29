@@ -4,6 +4,7 @@ use zayden_app::applications::Slot;
 use zayden_app::reputation::{self, Happened, Member};
 use zayden_app::restrictions::{self, Action};
 
+use super::interest::is_interested;
 use super::listings::{CloseReason, Listing, Status, get, lock};
 use super::stored;
 use crate::fields::Kind;
@@ -45,6 +46,25 @@ impl TradeStatus {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Owner,
+    Partner,
+}
+
+impl Side {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Owner => "owner",
+            Self::Partner => "partner",
+        }
+    }
+
+    fn parse(key: &str) -> Option<Self> {
+        [Self::Owner, Self::Partner].into_iter().find(|side| side.as_str() == key)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Trade {
     pub id: i64,
     pub guild: i64,
@@ -53,8 +73,27 @@ pub struct Trade {
     pub kind: Kind,
     pub owner: i64,
     pub partner: i64,
+    pub named_by: Side,
     pub status: TradeStatus,
     pub confirm_by: Timestamp,
+}
+
+impl Trade {
+    #[must_use]
+    pub const fn claimant(&self) -> i64 {
+        match self.named_by {
+            Side::Owner => self.owner,
+            Side::Partner => self.partner,
+        }
+    }
+
+    #[must_use]
+    pub const fn asked(&self) -> i64 {
+        match self.named_by {
+            Side::Owner => self.partner,
+            Side::Partner => self.owner,
+        }
+    }
 }
 
 struct Row {
@@ -65,6 +104,7 @@ struct Row {
     kind: String,
     owner_id: i64,
     partner_id: i64,
+    named_by: String,
     status: String,
     confirm_by: jiff_sqlx::Timestamp,
 }
@@ -81,6 +121,7 @@ impl TryFrom<Row> for Trade {
             kind: stored(Kind::parse(&row.kind), "kind")?,
             owner: row.owner_id,
             partner: row.partner_id,
+            named_by: stored(Side::parse(&row.named_by), "named_by")?,
             status: stored(TradeStatus::parse(&row.status), "status")?,
             confirm_by: row.confirm_by.to_jiff(),
         })
@@ -93,8 +134,8 @@ pub async fn trade(
 ) -> sqlx::Result<Option<Trade>> {
     let row = sqlx::query_as!(
         Row,
-        r#"SELECT id, guild_id, slot, listing_id, kind, owner_id, partner_id, status,
-                  confirm_by AS "confirm_by: jiff_sqlx::Timestamp"
+        r#"SELECT id, guild_id, slot, listing_id, kind, owner_id, partner_id, named_by,
+                  status, confirm_by AS "confirm_by: jiff_sqlx::Timestamp"
            FROM market_trades WHERE id = $1"#,
         id
     )
@@ -120,21 +161,21 @@ pub async fn has_waiting(
 
 pub async fn waiting_for(
     executor: impl PgExecutor<'_>,
-    partner: Member,
+    asked: Member,
     limit: i64,
 ) -> sqlx::Result<Vec<Trade>> {
     let rows = sqlx::query_as!(
         Row,
-        r#"SELECT id, guild_id, slot, listing_id, kind, owner_id, partner_id, status,
-                  confirm_by AS "confirm_by: jiff_sqlx::Timestamp"
+        r#"SELECT id, guild_id, slot, listing_id, kind, owner_id, partner_id, named_by,
+                  status, confirm_by AS "confirm_by: jiff_sqlx::Timestamp"
            FROM market_trades
-           WHERE guild_id = $1 AND slot = $2 AND partner_id = $3
-               AND status = 'waiting'
+           WHERE guild_id = $1 AND slot = $2 AND status = 'waiting'
+               AND CASE named_by WHEN 'owner' THEN partner_id ELSE owner_id END = $3
            ORDER BY confirm_by, id
            LIMIT $4"#,
-        partner.guild,
-        partner.slot.as_str(),
-        partner.user,
+        asked.guild,
+        asked.slot.as_str(),
+        asked.user,
         limit
     )
     .fetch_all(executor)
@@ -151,7 +192,16 @@ pub enum Named {
     NotInterested,
     /// Has a trade on this post that waits or is confirmed.
     Already,
+    Refused,
     Restricted,
+}
+
+async fn lock_open(
+    conn: &mut PgConnection,
+    listing: i64,
+) -> sqlx::Result<Option<Listing>> {
+    let listing = lock(conn, listing).await?;
+    Ok(listing.filter(|listing| listing.status == Status::Open))
 }
 
 pub async fn name_partner(
@@ -160,12 +210,58 @@ pub async fn name_partner(
     partner: i64,
     everything: bool,
 ) -> sqlx::Result<Named> {
-    let Some(listing) = lock(&mut *conn, listing).await? else {
+    let Some(listing) = lock_open(&mut *conn, listing).await? else {
         return Ok(Named::NotOpen);
     };
-    if listing.status != Status::Open {
-        return Ok(Named::NotOpen);
+    let named = record(&mut *conn, &listing, partner, Side::Owner).await?;
+    if everything && matches!(named, Named::Asked(_)) {
+        promise(conn, listing).await?;
     }
+    Ok(named)
+}
+
+pub async fn claim(
+    conn: &mut PgConnection,
+    listing: i64,
+    partner: i64,
+) -> sqlx::Result<Named> {
+    let Some(listing) = lock_open(&mut *conn, listing).await? else {
+        return Ok(Named::NotOpen);
+    };
+    let refused = sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM market_trades
+               WHERE listing_id = $1 AND partner_id = $2 AND named_by = 'partner'
+                   AND status IN ('declined', 'void')
+           ) AS "refused!""#,
+        listing.id,
+        partner
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    if refused {
+        return Ok(Named::Refused);
+    }
+    record(conn, &listing, partner, Side::Partner).await
+}
+
+async fn promise(conn: &mut PgConnection, listing: Listing) -> sqlx::Result<()> {
+    sqlx::query!(
+        "UPDATE market_listings SET status = 'pending' WHERE id = $1",
+        listing.id
+    )
+    .execute(&mut *conn)
+    .await?;
+    let listing = Listing { status: Status::Pending, ..listing };
+    queue_sync(conn, &listing).await
+}
+
+async fn record(
+    conn: &mut PgConnection,
+    listing: &Listing,
+    partner: i64,
+    by: Side,
+) -> sqlx::Result<Named> {
     let sides = [listing.owner, partner];
     if !restrictions::among(&mut *conn, listing.guild, &sides, Action::Trade)
         .await?
@@ -176,8 +272,9 @@ pub async fn name_partner(
 
     let id = sqlx::query_scalar!(
         "INSERT INTO market_trades
-             (slot, guild_id, listing_id, kind, owner_id, partner_id, confirm_by)
-         SELECT l.slot, l.guild_id, l.id, l.kind, l.owner_id, i.user_id,
+             (slot, guild_id, listing_id, kind, owner_id, partner_id, named_by,
+              confirm_by)
+         SELECT l.slot, l.guild_id, l.id, l.kind, l.owner_id, i.user_id, $4,
                 now() + make_interval(secs => $3)
          FROM market_listings l
          JOIN market_interest i ON i.listing_id = l.id AND i.user_id = $2
@@ -187,34 +284,15 @@ pub async fn name_partner(
          RETURNING id",
         listing.id,
         partner,
-        CONFIRM_WITHIN.as_secs_f64()
+        CONFIRM_WITHIN.as_secs_f64(),
+        by.as_str()
     )
     .fetch_optional(&mut *conn)
     .await?;
     let Some(id) = id else {
-        let interested = sqlx::query_scalar!(
-            r#"SELECT EXISTS (
-                   SELECT 1 FROM market_interest
-                   WHERE listing_id = $1 AND user_id = $2
-               ) AS "interested!""#,
-            listing.id,
-            partner
-        )
-        .fetch_one(conn)
-        .await?;
+        let interested = is_interested(conn, listing.id, partner).await?;
         return Ok(if interested { Named::Already } else { Named::NotInterested });
     };
-
-    if everything {
-        sqlx::query!(
-            "UPDATE market_listings SET status = 'pending' WHERE id = $1",
-            listing.id
-        )
-        .execute(&mut *conn)
-        .await?;
-        let listing = Listing { status: Status::Pending, ..listing };
-        queue_sync(&mut *conn, &listing).await?;
-    }
     let trade = trade(&mut *conn, id).await?.ok_or(sqlx::Error::RowNotFound)?;
     queue_ask(conn, &trade, false).await?;
     Ok(Named::Asked(trade))
@@ -298,7 +376,11 @@ pub(super) async fn settle(
         },
         TradeStatus::Lapsed => After::Finish,
         TradeStatus::Waiting | TradeStatus::Declined | TradeStatus::Void => {
-            After::Reopen
+            match trade.named_by {
+                Side::Owner => After::Reopen,
+                // It never made the post pending, so another trade did.
+                Side::Partner => After::Finish,
+            }
         },
     };
     leave_pending(conn, trade.listing, after).await?;
@@ -308,6 +390,7 @@ pub(super) async fn settle(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Answer {
     Confirm,
+    ConfirmAll,
     NotMe,
 }
 
@@ -329,16 +412,20 @@ pub async fn answer(
     let Some(trade) = trade(&mut *conn, id).await? else {
         return Ok(Settled::Already);
     };
-    if trade.partner != user {
+    if trade.asked() != user {
         return Ok(Settled::NotAsked);
     }
-    if trade.status != TradeStatus::Waiting {
+    let listing = lock(&mut *conn, trade.listing).await?;
+    // Read again, because another press may have settled it before the lock.
+    let waiting = self::trade(&mut *conn, id)
+        .await?
+        .is_some_and(|trade| trade.status == TradeStatus::Waiting);
+    if !waiting {
         return Ok(Settled::Already);
     }
-    lock(&mut *conn, trade.listing).await?;
 
     let status = match answer {
-        Answer::Confirm => {
+        Answer::Confirm | Answer::ConfirmAll => {
             let sides = [trade.owner, trade.partner];
             if !restrictions::among(&mut *conn, trade.guild, &sides, Action::Trade)
                 .await?
@@ -350,6 +437,13 @@ pub async fn answer(
         },
         Answer::NotMe => TradeStatus::Declined,
     };
+    if answer == Answer::ConfirmAll
+        && user == trade.owner
+        && let Some(listing) = listing
+        && listing.status == Status::Open
+    {
+        promise(&mut *conn, listing).await?;
+    }
     Ok(settle(conn, trade, status).await?.map_or(Settled::Already, Settled::Done))
 }
 
@@ -399,7 +493,7 @@ pub async fn remind(conn: &mut PgConnection) -> sqlx::Result<usize> {
                    AND confirm_by <= now() + make_interval(secs => $1)
                FOR UPDATE SKIP LOCKED)
            RETURNING id, guild_id, slot, listing_id, kind, owner_id, partner_id,
-                     status, confirm_by AS "confirm_by: jiff_sqlx::Timestamp""#,
+                     named_by, status, confirm_by AS "confirm_by: jiff_sqlx::Timestamp""#,
         REMIND_BEFORE.as_secs_f64()
     )
     .fetch_all(&mut *conn)

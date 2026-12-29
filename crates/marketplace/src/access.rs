@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use jiff::{SignedDuration, Timestamp};
-use serenity::all::{GuildId, Member, RoleId};
+use serenity::all::{GuildId, Http, Member, RoleId};
+use sqlx::PgPool;
 use tracing::warn;
 use zayden_app::applications::Slot;
 use zayden_app::config::MarketSettingsRow;
@@ -11,10 +12,12 @@ use zayden_app::role_grants::{RuleRef, Source};
 use zayden_app::state::AppState;
 use zayden_core::{
     CoreError,
+    Give,
     HandlerError,
     Identity,
     as_i64,
     as_u64,
+    grant_now,
     serenity_to_jiff,
 };
 
@@ -22,6 +25,7 @@ use crate::ID;
 use crate::error::Refusal;
 
 const ROLE_RULE: &str = "access";
+pub(crate) const NOT_LET_IN: &str = "\nI couldn't give you the role that lets you write here. Please tell a moderator.";
 
 #[derive(Clone, Copy)]
 pub(crate) struct Caller<'a> {
@@ -84,7 +88,7 @@ pub(crate) fn trader_role(settings: &MarketSettingsRow) -> Option<RoleId> {
     settings.trader_role_id.map(|id| RoleId::new(as_u64(id)))
 }
 
-pub(crate) async fn check_member(
+pub(crate) async fn check(
     app: &AppState,
     caller: Caller<'_>,
 ) -> Result<Arc<MarketSettingsRow>, HandlerError> {
@@ -106,15 +110,28 @@ pub(crate) async fn check_member(
     Ok(settings)
 }
 
-pub(crate) async fn check(
-    app: &AppState,
+pub(crate) async fn let_in(
+    http: &Http,
+    pool: &PgPool,
     caller: Caller<'_>,
-) -> Result<Arc<MarketSettingsRow>, HandlerError> {
-    let settings = check_member(app, caller).await?;
-    if trader_role(&settings)
-        .is_some_and(|role| !caller.member.roles.contains(&role))
-    {
-        return Err(Refusal::NoRole.into());
+    settings: &MarketSettingsRow,
+) -> bool {
+    let Some(role) = trader_role(settings) else {
+        return true;
+    };
+    let held = &caller.member.roles;
+    if held.contains(&role) {
+        return true;
     }
-    Ok(settings)
+    let guild = caller.id().guild;
+    let give =
+        Give { user: caller.member.user.id, role, held: Some(held), reason: None };
+    let rule = role_rule(guild, caller.me);
+    match grant_now(http, pool, caller.me, rule, give).await {
+        Ok(_) => true,
+        Err(error) => {
+            warn!(?error, guild, "trader role not given");
+            false
+        },
+    }
 }

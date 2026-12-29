@@ -265,7 +265,7 @@ async fn unblock(
     log::write(&mut tx, by.guild, by.slot, &key, &entry).await?;
     tx.commit().await?;
     Ok(format!(
-        "<@{}> can use the marketplace again. They get the role back with **Get access**. Their closed posts stay closed.",
+        "<@{}> can use the marketplace again. They get the role back the next time they press a button to post, or **I'm interested**. Their closed posts stay closed.",
         user.id
     ))
 }

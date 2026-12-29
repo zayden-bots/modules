@@ -8,6 +8,7 @@ use serenity::all::{
     AttachmentId,
     ButtonStyle,
     CreateInteractionResponse,
+    RoleId,
 };
 use zayden_app::drafts;
 use zayden_core::{
@@ -17,6 +18,7 @@ use zayden_core::{
     ModalCtx,
     ModuleModal,
     as_i64,
+    as_u64,
     button,
     parse_modal_components,
 };
@@ -297,6 +299,7 @@ async fn sold(cx: &ModalCtx<'_>, inputs: &Inputs<'_>) -> Result<(), HandlerError
             Named::NotOpen => return Err(Refusal::NotOpen.into()),
             Named::NotInterested => return Err(Refusal::NotInterested.into()),
             Named::Already => return Err(Refusal::NamedAlready.into()),
+            Named::Refused => return Err(Refusal::ClaimRefused.into()),
             Named::Restricted => return Err(Refusal::OneBlocked.into()),
         };
     let entry = Entry::new("Trade named")
@@ -343,8 +346,10 @@ async fn report(
         .line("Status", status)
         .quote(inputs.one(input::REASON).unwrap_or_default());
     let key = format!("report:{}", cx.interaction.id);
+    let settings = cx.app.settings.market.get(member.guild).await?;
+    let role = settings.report_role_id.map(|id| RoleId::new(as_u64(id)));
     let mut tx = cx.app.db.begin().await?;
-    if !log::write(&mut tx, member.guild, member.slot, &key, &entry).await? {
+    if !log::report(&mut tx, member.guild, member.slot, &key, &entry, role).await? {
         return Err(Refusal::NoLog.into());
     }
     // Last, so a report nobody gets doesn't count.

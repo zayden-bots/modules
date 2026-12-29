@@ -4,6 +4,7 @@ use std::time::Duration;
 use serenity::all::{
     ButtonStyle,
     CreateAllowedMentions,
+    CreateButton,
     CreateMessage,
     EditMessage,
     EditThread,
@@ -32,7 +33,7 @@ use crate::fields::Kind;
 use crate::forum::{self, dm, is_gone, thread_id, user_id};
 use crate::log::thread_link;
 use crate::state::MarketState;
-use crate::store::{self, CloseReason, Listing, Status, Trade, TradeStatus};
+use crate::store::{self, CloseReason, Listing, Side, Status, Trade, TradeStatus};
 use crate::tasks::{
     ASK,
     AskPayload,
@@ -44,7 +45,7 @@ use crate::tasks::{
     SyncPayload,
     retry_sync,
 };
-use crate::{close, drops, history, ids, render, renewal};
+use crate::{close, drops, history, ids, render, renewal, tags};
 
 /// Serenity waits out a limit on its own, and until then no other task of the bot
 /// would run.
@@ -155,7 +156,11 @@ async fn retag(
     listing: &Listing,
     thread: &GuildThread,
 ) -> Result<(), HandlerError> {
-    let tags = forum::tags(http, thread.parent_id, listing, settings).await?;
+    let now = &thread.applied_tags;
+    let tags =
+        tags::read(http, thread.parent_id, listing, &settings.tags, now).await?;
+    // With those the owner and staff picked.
+    let tags = tags::ids_of(&tags.kept());
 
     let mut edit =
         thread.thread_metadata.archived().then(|| EditThread::new().archived(false));
@@ -205,7 +210,7 @@ async fn edit_first(
     // Without content or files, so the link and the video stay.
     let edit = EditMessage::new()
         .embed(render::embed(listing, &owner.name, &history))
-        .components(render::buttons(listing.status));
+        .components(render::buttons(listing));
     // In a forum the first message has the id of its thread.
     let first = MessageId::new(thread.id.get());
     match thread.id.widen().edit_message(http, first, edit).await {
@@ -221,16 +226,25 @@ async fn edit_first(
 #[must_use]
 pub fn question(listing: &Listing, trade: &Trade) -> String {
     let item = escape_markdown(&listing.item);
-    let owner = user_id(trade.owner);
-    let claim = match trade.kind {
-        Kind::Sell => format!(
-            "<@{owner}> says they sold you **{item}**. Press Confirm only after it has arrived."
+    let who = user_id(trade.claimant());
+    let claim = match (trade.named_by, trade.kind) {
+        (Side::Owner, Kind::Sell) => format!(
+            "<@{who}> says they sold you **{item}**. Press Confirm only after it has arrived."
         ),
-        Kind::Trade => format!(
-            "<@{owner}> says they traded **{item}** with you. Press Confirm only after your side has arrived."
+        (Side::Owner, Kind::Trade) => format!(
+            "<@{who}> says they traded **{item}** with you. Press Confirm only after your side has arrived."
         ),
-        Kind::Buy => format!(
-            "<@{owner}> says they bought **{item}** from you. Press Confirm if that is right."
+        (Side::Owner, Kind::Buy) => format!(
+            "<@{who}> says they bought **{item}** from you. Press Confirm if that is right."
+        ),
+        (Side::Partner, Kind::Sell) => {
+            format!("<@{who}> says they bought **{item}** from you. Is that right?")
+        },
+        (Side::Partner, Kind::Trade) => format!(
+            "<@{who}> says they traded with you for **{item}**. Press Yes only after your side has arrived."
+        ),
+        (Side::Partner, Kind::Buy) => format!(
+            "<@{who}> says they sold you **{item}**. Press Yes only after it has arrived."
         ),
     };
     let until = trade.confirm_by.as_second();
@@ -238,11 +252,25 @@ pub fn question(listing: &Listing, trade: &Trade) -> String {
 }
 
 #[must_use]
-pub fn answer_buttons(trade: i64) -> Vec<serenity::all::CreateButton<'static>> {
-    vec![
-        button(format!("{}{trade}", ids::CONFIRM), "Confirm", ButtonStyle::Success),
-        button(format!("{}{trade}", ids::NOT_ME), "Not me", ButtonStyle::Secondary),
-    ]
+pub fn answer_buttons(trade: &Trade) -> Vec<CreateButton<'static>> {
+    let confirm = format!("{}{}", ids::CONFIRM, trade.id);
+    let not_me = format!("{}{}", ids::NOT_ME, trade.id);
+    match trade.named_by {
+        Side::Owner => vec![
+            button(confirm, "Confirm", ButtonStyle::Success),
+            button(not_me, "Not me", ButtonStyle::Secondary),
+        ],
+        // The one who named it can't know whether anything is left.
+        Side::Partner => vec![
+            button(
+                format!("{confirm}{}", ids::ALL),
+                "Yes, that was everything",
+                ButtonStyle::Success,
+            ),
+            button(confirm, "Yes, there is more", ButtonStyle::Primary),
+            button(not_me, "No", ButtonStyle::Secondary),
+        ],
+    }
 }
 
 async fn ask(
@@ -261,16 +289,16 @@ async fn ask(
         return Ok(());
     };
 
-    let partner = user_id(trade.partner);
+    let asked = user_id(trade.asked());
     let question = question(&listing, &trade);
     let reminder = if payload.reminder { "Reminder: " } else { "" };
-    let buttons = || vec![button_row(answer_buttons(trade.id))];
+    let buttons = || vec![button_row(answer_buttons(&trade))];
 
     if let Some(thread) = listing.thread {
         let message = CreateMessage::new()
-            .content(format!("<@{partner}> {reminder}{question}"))
+            .content(format!("<@{asked}> {reminder}{question}"))
             .components(buttons())
-            .allowed_mentions(CreateAllowedMentions::new().users(vec![partner]))
+            .allowed_mentions(CreateAllowedMentions::new().users(vec![asked]))
             // Another try after a lost answer doesn't ask twice.
             .nonce(Nonce::String(FixedString::from_string_trunc(task.to_string())))
             .enforce_nonce(true);
@@ -289,6 +317,6 @@ async fn ask(
     let message = CreateMessage::new()
         .content(format!("{reminder}{question}{place}"))
         .components(buttons());
-    dm(http, &app.db, partner, message).await;
+    dm(http, &app.db, asked, message).await;
     Ok(())
 }

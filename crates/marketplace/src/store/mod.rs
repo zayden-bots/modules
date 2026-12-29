@@ -18,7 +18,7 @@ pub use expiry::{
     renewal,
     wrote,
 };
-pub use interest::{Interest, interest};
+pub use interest::{Interest, interest, is_interested};
 pub use listings::{
     Begun,
     CloseReason,
@@ -53,11 +53,13 @@ pub use trades::{
     Answer,
     Named,
     Settled,
+    Side,
     Trade,
     TradeStatus,
     VoidOrder,
     Voided,
     answer,
+    claim,
     has_waiting,
     hold,
     lapse,

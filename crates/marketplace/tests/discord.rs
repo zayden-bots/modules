@@ -10,7 +10,7 @@ use marketplace::fields::{Details, Kind, Payer, Terms};
 use marketplace::state::MarketState;
 use marketplace::store::{self, Begun, Edited, Renewal, Status, Submit};
 use marketplace::tasks::PostPayload;
-use marketplace::{catch_up, drops, renewal, screen};
+use marketplace::{catch_up, drops, renewal, screen, tags};
 use serenity::all::{Guild, GuildId, Message};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
@@ -523,4 +523,61 @@ async fn no_dms(pool: &PgPool, user: i64) -> TestResult {
     .execute(pool)
     .await?;
     Ok(())
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn the_picked_tags_join_those_of_others(pool: PgPool) {
+    let world = World::new(pool).await.unwrap();
+    world.ends_in(24, true).await.unwrap();
+    let forum = [
+        (1, "Selling", false),
+        (2, "Available", false),
+        (3, "Europe", false),
+        (4, "GPU", false),
+        (5, "Homelab", false),
+        (6, "Featured", true),
+    ];
+    world.discord.has_tags(&forum, &[1, 2, 3, 4, 6]);
+    let listing = store::get(&world.pool, world.listing).await.unwrap().unwrap();
+    let change = async |picked: &[i64]| {
+        let http = &world.discord.http;
+        let names = tags::change(http, &world.app, &listing, picked, "1").await;
+        let patches: Vec<_> = world
+            .discord
+            .requests()
+            .into_iter()
+            .filter(|request| request.line.starts_with("PATCH"))
+            .map(|request| request.body)
+            .collect();
+        (names.unwrap(), patches)
+    };
+
+    assert_eq!(change(&[4]).await, (vec!["GPU".to_owned()], vec![]));
+    assert_eq!(world.logged().await.unwrap(), Vec::<String>::new());
+
+    let (names, patches) = change(&[5]).await;
+    assert_eq!(names, ["Homelab"]);
+    let expected = serde_json::json!({ "applied_tags": ["1", "2", "3", "6", "5"] });
+    assert_eq!(patches, [expected]);
+    assert_eq!(world.logged().await.unwrap(), ["1:marketplace:tags:1"]);
+    let days = world.days_left().await.unwrap();
+    assert!((days - 30.0).abs() < 0.1, "{days}");
+    assert_eq!(world.queued("market.sync").await.unwrap(), 0);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn a_pick_on_a_post_that_just_changed_is_synced_after(pool: PgPool) {
+    let world = World::new(pool).await.unwrap();
+    world.discord.has_tags(&[(1, "Selling", false), (4, "GPU", false)], &[1]);
+    let before = store::get(&world.pool, world.listing).await.unwrap().unwrap();
+    sqlx::query!("UPDATE market_listings SET status = 'pending'")
+        .execute(&world.pool)
+        .await
+        .unwrap();
+    sqlx::query!("DELETE FROM scheduled_tasks").execute(&world.pool).await.unwrap();
+
+    let http = &world.discord.http;
+    tags::change(http, &world.app, &before, &[4], "1").await.unwrap();
+
+    assert_eq!(world.queued("market.sync").await.unwrap(), 1);
 }

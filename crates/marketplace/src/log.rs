@@ -1,5 +1,5 @@
 use jiff::{SignedDuration, Timestamp};
-use serenity::all::{Colour, CreateEmbed, UserId};
+use serenity::all::{Colour, CreateEmbed, RoleId, UserId};
 use sqlx::PgConnection;
 use zayden_app::applications::Slot;
 use zayden_app::mod_log::Source;
@@ -121,6 +121,23 @@ pub(crate) async fn write(
     entry: &Entry,
 ) -> sqlx::Result<bool> {
     mod_log::write(conn, guild, slot, Source::Marketplace, key, entry.post()).await
+}
+
+pub(crate) async fn report(
+    conn: &mut PgConnection,
+    guild: i64,
+    slot: Slot,
+    key: &str,
+    entry: &Entry,
+    role: Option<RoleId>,
+) -> sqlx::Result<bool> {
+    let source = Source::MarketplaceReports;
+    let mut post = entry.post();
+    let Some(role) = role else {
+        return mod_log::write(conn, guild, slot, source, key, post).await;
+    };
+    post.content = Some(format!("<@&{role}>"));
+    mod_log::write_to(conn, guild, slot, source, key, post, role).await
 }
 
 pub(crate) const fn close_label(reason: CloseReason) -> &'static str {
