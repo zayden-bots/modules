@@ -11,7 +11,7 @@ routing traits, config and the runtime live in `platform`; migrations live in
 | Path                    | What it is                                                         |
 | ----------------------- | ------------------------------------------------------------------ |
 | `crates/<name>`         | one crate per feature, wired into the bot by the `bots` repo       |
-| `docs/`                 | audits, `HONEYPOT.md`, `family_tree_graphics.md`                   |
+| `docs/`                 | `HONEYPOT.md`, `family_tree_graphics.md`                           |
 | `.sqlx/`                | offline query cache; committed, regenerated on any query change    |
 | `deny.toml`             | `cargo-deny` licences, advisories and allowed git sources          |
 | `bacon.toml`            | watch jobs                                                         |
