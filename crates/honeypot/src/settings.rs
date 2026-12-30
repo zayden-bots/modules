@@ -1,5 +1,6 @@
 use serenity::all::{ChannelId, GuildId, RoleId};
 use zayden_app::config::{HoneypotSettingsRow, SettingsStore};
+use zayden_app::mod_log::Editor;
 use zayden_core::{as_i64, as_u64};
 
 use crate::error::{HoneypotError, Result};
@@ -122,10 +123,11 @@ impl HoneypotSettings {
     pub async fn arm(
         store: &HoneypotStore,
         guild_id: GuildId,
+        by: Editor,
         channel_id: ChannelId,
     ) -> Result<HoneypotConfig> {
         let row = store
-            .update(as_i64(guild_id.get()), |row| {
+            .update(as_i64(guild_id.get()), by, |row| {
                 HoneypotConfig::arm_row(row, channel_id);
             })
             .await?;
@@ -136,9 +138,11 @@ impl HoneypotSettings {
     pub async fn disarm(
         store: &HoneypotStore,
         guild_id: GuildId,
+        by: Editor,
     ) -> Result<HoneypotConfig> {
-        let row =
-            store.update(as_i64(guild_id.get()), HoneypotConfig::disarm_row).await?;
+        let row = store
+            .update(as_i64(guild_id.get()), by, HoneypotConfig::disarm_row)
+            .await?;
 
         Ok(HoneypotConfig::from(row.as_ref()))
     }
@@ -146,10 +150,12 @@ impl HoneypotSettings {
     pub async fn save(
         store: &HoneypotStore,
         guild_id: GuildId,
+        by: Editor,
         config: HoneypotConfig,
     ) -> Result<HoneypotConfig> {
-        let row =
-            store.update(as_i64(guild_id.get()), |row| config.apply(row)).await?;
+        let row = store
+            .update(as_i64(guild_id.get()), by, |row| config.apply(row))
+            .await?;
 
         Ok(HoneypotConfig::from(row.as_ref()))
     }

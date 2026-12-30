@@ -8,6 +8,7 @@ use serenity::all::{
 };
 use zayden_app::config::MusicSettingsRow;
 use zayden_app::entitlement::Tier;
+use zayden_app::mod_log::Editor;
 use zayden_core::{Feature, as_i64, feature_tier, optional_option};
 
 use super::MusicCtx;
@@ -57,11 +58,13 @@ pub(super) async fn run(
     }
 
     let guild_id = as_i64(ctx.guild_id.get());
+    let by =
+        Editor { user: as_i64(ctx.interaction.user().id.get()), slot: ctx.me.slot };
     let updated = ctx
         .app
         .settings
         .music
-        .update(guild_id, |row| {
+        .update(guild_id, by, |row| {
             if let Some(volume) = default_volume {
                 row.default_volume = i16::try_from(volume).unwrap_or(100);
             }

@@ -50,10 +50,11 @@ pub(super) async fn run(
     }
 
     if sets_default {
+        // Not logged: the volume changes all the time while music plays.
         ctx.app
             .settings
             .music
-            .update(zayden_core::as_i64(ctx.guild_id.get()), |row| {
+            .update_unlogged(zayden_core::as_i64(ctx.guild_id.get()), |row| {
                 row.default_volume = i16::from(volume);
             })
             .await?;

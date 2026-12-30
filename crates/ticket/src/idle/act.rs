@@ -10,6 +10,7 @@ use serenity::all::{
 };
 use sqlx::PgPool;
 use tracing::{debug, warn};
+use zayden_core::Identity;
 
 use crate::idle::activity::ThreadActivity;
 use crate::idle::close::DueClose;
@@ -17,6 +18,7 @@ use crate::idle::notice::Notice;
 use crate::idle::reminder;
 use crate::idle::stale::StaleTarget;
 use crate::idle::sweep::DueNudge;
+use crate::log::{self, TicketRef};
 use crate::state;
 
 pub(crate) type TagRequest = (i64, GuildId, Option<ChannelId>, Option<ForumTagId>);
@@ -81,6 +83,7 @@ pub(crate) async fn close(
     pool: &PgPool,
     row: &DueClose,
     tag: Option<ForumTagId>,
+    me: Identity,
 ) {
     let notice = Notice::new(row.op(), row.since());
 
@@ -104,9 +107,25 @@ pub(crate) async fn close(
             },
         };
 
-    if let Err(e) = row.thread().edit(http, edit).await {
-        triage(pool, row.thread(), row.thread_id, &e, "thread not archived").await;
+    let thread = match row.thread().edit(http, edit).await {
+        Ok(thread) => thread,
+        Err(e) => {
+            triage(pool, row.thread(), row.thread_id, &e, "thread not archived")
+                .await;
+            return;
+        },
+    };
+
+    let entry = TicketRef {
+        guild: row.guild(),
+        thread: row.thread(),
+        name: Some(&thread.base.name),
+        opener: Some(row.op()).filter(|id| *id != me.user_id),
     }
+    .entry("Ticket closed for being idle")
+    .line("Last reply", format!("<t:{}:f>", row.since()));
+    let key = format!("idle:{}:{}", row.thread_id, row.since());
+    log::write(pool, me, row.guild(), &key, &entry).await;
 }
 
 pub(crate) async fn stale(

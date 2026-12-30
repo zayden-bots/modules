@@ -204,7 +204,7 @@ async fn run(
         .app
         .settings
         .market
-        .update(guild_id, |row| {
+        .update(guild_id, cx.editor(), |row| {
             row.forum_id = Some(as_i64(forum.id.get()));
             if let Some(role) = role {
                 row.trader_role_id = Some(as_i64(role.get()));
@@ -234,7 +234,7 @@ async fn run(
             cx.app
                 .settings
                 .market
-                .update(guild_id, |row| row.panel_thread_id = Some(id))
+                .update_unlogged(guild_id, |row| row.panel_thread_id = Some(id))
                 .await?;
             if let Some(old) = old {
                 problems.push(format!(

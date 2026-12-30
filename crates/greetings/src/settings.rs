@@ -1,5 +1,6 @@
 use serenity::all::{GuildId, Mentionable, UserId};
 use zayden_app::config::{Cooldowns, GreetingsSettingsRow, SettingsStore};
+use zayden_app::mod_log::Editor;
 use zayden_core::as_i64;
 
 use crate::error::{GreetingsError, Result};
@@ -90,6 +91,7 @@ impl GreetingsSettings {
     pub async fn save_messages(
         store: &GreetingsStore,
         guild_id: GuildId,
+        by: Editor,
         morning: &str,
         night: &str,
     ) -> Result<()> {
@@ -97,7 +99,7 @@ impl GreetingsSettings {
         let night = parse_message(night)?;
 
         store
-            .update(as_i64(guild_id.get()), |row| {
+            .update(as_i64(guild_id.get()), by, |row| {
                 row.morning_message = morning;
                 row.night_message = night;
             })
@@ -109,13 +111,14 @@ impl GreetingsSettings {
     pub async fn save_cooldowns(
         store: &GreetingsStore,
         guild_id: GuildId,
+        by: Editor,
         requested: Cooldowns,
         floor: Cooldowns,
     ) -> Result<Cooldowns> {
         let clamped = requested.clamp_to(floor);
 
         store
-            .update(as_i64(guild_id.get()), |row| {
+            .update(as_i64(guild_id.get()), by, |row| {
                 row.user_cooldown_secs = clamped.user_secs;
                 row.guild_cooldown_secs = clamped.guild_secs;
             })

@@ -127,9 +127,13 @@ async fn set(
 
     cx.interaction.defer_ephemeral(&cx.ctx.http).await?;
 
-    let config =
-        HoneypotSettings::arm(&cx.app.settings.honeypot, guild_id, channel_id)
-            .await?;
+    let config = HoneypotSettings::arm(
+        &cx.app.settings.honeypot,
+        guild_id,
+        cx.editor(),
+        channel_id,
+    )
+    .await?;
 
     cx.interaction
         .edit_response(
@@ -149,7 +153,8 @@ async fn set(
 async fn disable(cx: &InvocationCtx<'_>, guild_id: GuildId) -> Result<()> {
     cx.interaction.defer_ephemeral(&cx.ctx.http).await?;
 
-    HoneypotSettings::disarm(&cx.app.settings.honeypot, guild_id).await?;
+    HoneypotSettings::disarm(&cx.app.settings.honeypot, guild_id, cx.editor())
+        .await?;
 
     cx.interaction
         .edit_response(

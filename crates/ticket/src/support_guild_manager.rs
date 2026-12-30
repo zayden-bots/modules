@@ -96,7 +96,7 @@ impl TicketGuildRow {
         store: &SettingsStore<TicketSettingsRow>,
         id: GuildId,
     ) -> sqlx::Result<()> {
-        store.update(as_i64(id.get()), |row| row.thread_id += 1).await?;
+        store.update_unlogged(as_i64(id.get()), |row| row.thread_id += 1).await?;
 
         Ok(())
     }

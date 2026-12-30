@@ -116,7 +116,7 @@ impl ModuleComponent for SupportClose {
     }
 
     async fn run(&self, cx: &ComponentCtx<'_>) -> Result<(), HandlerError> {
-        TicketComponent::support_close(&cx.ctx.http, cx.interaction, &cx.app)
+        TicketComponent::support_close(&cx.ctx.http, cx.interaction, &cx.app, cx.me)
             .await?;
         Ok(())
     }

@@ -71,8 +71,8 @@ impl SupportIdleCloseCron {
                 let tags = &tags;
 
                 batch::run(due, move |row| async move {
-                    act::close(http, pool, &row, act::tag_for(tags, row.guild_id))
-                        .await;
+                    let tag = act::tag_for(tags, row.guild_id);
+                    act::close(http, pool, &row, tag, me).await;
                 })
                 .await;
             })

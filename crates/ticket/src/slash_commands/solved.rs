@@ -8,11 +8,12 @@ use serenity::all::{
     Http,
 };
 use zayden_app::state::AppState;
-use zayden_core::{Identity, StaffLevel, is_staff};
+use zayden_core::{Identity, StaffLevel, as_i64, is_staff};
 
 use crate::activity::reward_helper;
 use crate::archive::notice;
 use crate::idle::{ThreadActivity, may_act};
+use crate::log::{self, TicketRef};
 use crate::{
     Result,
     Ticket,
@@ -79,6 +80,16 @@ impl Ticket {
                     .content(notice::solved_notice(deadline)),
             )
             .await;
+        let entry = TicketRef {
+            guild: guild_id,
+            thread: thread.id,
+            name: thread.base.name.as_deref(),
+            opener: op.filter(|id| *id != me.user_id),
+        }
+        .entry("Ticket solved")
+        .member("By", as_i64(interaction.user().id.get()));
+        let key = format!("solved:{}", interaction.id);
+        log::write(pool, me, guild_id, &key, &entry).await;
         reward_helper(pool, me, guild_id, thread.id).await;
         replied?;
 

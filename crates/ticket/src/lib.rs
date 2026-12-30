@@ -20,6 +20,7 @@ pub mod error;
 pub mod faq;
 pub mod helper_links;
 pub mod idle;
+pub mod log;
 pub mod message_command;
 pub mod modal;
 pub mod opening;

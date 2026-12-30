@@ -31,6 +31,7 @@ use crate::activity::reward_helper;
 use crate::archive::notice;
 use crate::faq::{FaqArticle, views};
 use crate::idle::{ThreadActivity, may_act};
+use crate::log::{self, TicketRef};
 use crate::{
     Result,
     TicketError,
@@ -63,6 +64,7 @@ impl TicketComponent {
         http: &Http,
         interaction: &ComponentInteraction,
         app: &AppState,
+        me: Identity,
     ) -> Result<()> {
         let guild_id = interaction.guild_id.ok_or(ZaydenError::MissingGuildId)?;
         // The button only ever rides on a ticket's opening message, but the id
@@ -99,6 +101,17 @@ impl TicketComponent {
 
         thread.id.edit(http, EditThread::new().archived(true)).await?;
 
+        let entry = TicketRef {
+            guild: guild_id,
+            thread: thread.id,
+            name: thread.base.name.as_deref(),
+            opener: opener.filter(|id| *id != me.user_id),
+        }
+        .entry("Ticket closed")
+        .member("By", as_i64(interaction.user().id.get()));
+        let key = format!("closed:{}", interaction.id);
+        log::write(&app.db, me, guild_id, &key, &entry).await;
+
         interaction
             .create_response(http, CreateInteractionResponse::Acknowledge)
             .await?;
@@ -115,7 +128,7 @@ impl TicketComponent {
         let stores = TicketStores::from_app(app);
         let pool = &app.db;
 
-        let (thread, row, _activity) = Self::nudge_target(interaction, app).await?;
+        let (thread, row, activity) = Self::nudge_target(interaction, app).await?;
         let support_channel_id =
             row.channel_id().ok_or(TicketError::NotInSupportChannel)?;
         let guild_id = interaction.guild_id.ok_or(ZaydenError::MissingGuildId)?;
@@ -149,6 +162,16 @@ impl TicketComponent {
                     .components(Vec::new()),
             )
             .await;
+        let entry = TicketRef {
+            guild: guild_id,
+            thread: thread.id,
+            name: thread.base.name.as_deref(),
+            opener: Some(activity.op()).filter(|id| *id != me.user_id),
+        }
+        .entry("Ticket solved")
+        .member("By", as_i64(interaction.user().id.get()));
+        let key = format!("solved:{}", interaction.id);
+        log::write(pool, me, guild_id, &key, &entry).await;
         reward_helper(pool, me, guild_id, thread.id).await;
         replied?;
 

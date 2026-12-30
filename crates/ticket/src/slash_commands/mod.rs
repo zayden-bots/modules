@@ -67,7 +67,7 @@ impl Ticket {
 
         match name {
             "close" => {
-                Self::close(http, interaction, stores, pool, options, guild_id)
+                Self::close(http, interaction, stores, pool, options, me, guild_id)
                     .await?;
             },
             "create" => Self::create(http, interaction, options).await?,

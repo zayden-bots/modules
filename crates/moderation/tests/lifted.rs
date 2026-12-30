@@ -318,7 +318,10 @@ async fn bans_lifted_while_the_bot_was_away_count(pool: PgPool) {
 async fn the_server_chooses_a_reset(pool: PgPool) {
     infraction(&pool, HOME, 5, 24 * 30).await.unwrap();
     let settings = settings(&pool);
-    settings.update(1_001, |row| row.reset_lifted_bans = true).await.unwrap();
+    settings
+        .update_unlogged(1_001, |row| row.reset_lifted_bans = true)
+        .await
+        .unwrap();
     let lifted = LiftedBans { pool: &pool, settings: &settings, me: ZAYDEN };
     let (http, _) =
         discord(200, &audit_log(&[entry(snowflake(1), UNBAN, STAFF, None)])).await;

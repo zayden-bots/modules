@@ -61,7 +61,7 @@ async fn insert_guild(pool: &PgPool, guild_id: GuildId) -> sqlx::Result<()> {
     Ok(())
 }
 
-/// Writes `verified_role_id` through the same `SettingsStore::update` path the
+/// Writes `verified_role_id` through the same `SettingsStore` path the
 /// dashboard's `save_role_settings` uses.
 async fn configure(
     store: &SettingsStore<RolesSettingsRow>,
@@ -72,7 +72,7 @@ async fn configure(
     insert_guild(pool, guild_id).await?;
 
     store
-        .update(as_i64(guild_id.get()), |row| {
+        .update_unlogged(as_i64(guild_id.get()), |row| {
             row.verified_role_id = Some(as_i64(role_id.get()));
         })
         .await?;
