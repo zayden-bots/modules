@@ -24,7 +24,9 @@ use sqlx::PgPool;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::broadcast;
+use zayden_app::applications::Slot;
 use zayden_app::config::{ModerationSettingsRow, SettingsStore};
+use zayden_app::mod_log::Source;
 
 const HOME: GuildId = GuildId::new(1_001);
 const AWAY: GuildId = GuildId::new(1_002);
@@ -54,6 +56,10 @@ async fn infraction(
         moderator_username: "moderator",
         points,
         reason: "reason",
+        slot: Slot::Zayden,
+        source: Source::Infractions,
+        lasts: None,
+        note: None,
     }
     .record(pool)
     .await?;

@@ -3,6 +3,7 @@ use serenity::all::{Context, GuildId, Http, ThreadId, UserId};
 use sqlx::PgPool;
 use tracing::{error, info, warn};
 use zayden_app::reputation::Member;
+use zayden_core::mod_log::Entry;
 use zayden_core::{
     CronCtx,
     CronJob,
@@ -20,7 +21,7 @@ use zayden_core::{
 
 use crate::ID;
 use crate::forum::is_gone;
-use crate::log::{self, Entry};
+use crate::log::{self, MarketEntry};
 use crate::store::{self, CloseReason, Enforced, STUCK};
 use crate::tasks::queue_renewals;
 

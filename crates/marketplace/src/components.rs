@@ -17,6 +17,7 @@ use serenity::all::{
 use zayden_app::drafts;
 use zayden_app::reputation::Member;
 use zayden_app::state::AppState;
+use zayden_core::mod_log::Entry;
 use zayden_core::{
     ComponentCtx,
     Guard,
@@ -33,7 +34,7 @@ use crate::access::{self, Caller};
 use crate::error::Refusal;
 use crate::fields::{Details, Kind};
 use crate::forum::{say, user_id};
-use crate::log::{self, Entry, thread_link};
+use crate::log::{self, MarketEntry, thread_link};
 use crate::reply::Reply;
 use crate::store::{
     self,

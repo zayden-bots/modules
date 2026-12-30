@@ -2,7 +2,7 @@ use jiff::Timestamp;
 use marketplace::countries::find;
 use marketplace::drops::notice;
 use marketplace::fields::{Kind, Payer, Terms};
-use marketplace::log::{Entry, changes, reused, thread_link};
+use marketplace::log::{MarketEntry, changes, reused, thread_link};
 use marketplace::media::Print;
 use marketplace::store::{Behind, Listing, Side, Status, Trade, TradeStatus};
 use marketplace::sweep::{Unfinished, unfinished};
@@ -10,6 +10,7 @@ use marketplace::sync::{answer_buttons, question};
 use marketplace::{ids, renewal};
 use serenity::all::{ThreadId, UserId};
 use zayden_app::applications::Slot;
+use zayden_core::mod_log::Entry;
 
 const BOT: UserId = UserId::new(300);
 

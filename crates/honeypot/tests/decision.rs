@@ -10,12 +10,13 @@
 //! - `is_decoy_hit` — arming decides which channel (or none) is a trap.
 //! - `decide` — an exempt member must be `Spare`d, never `Ban`ned.
 //! - `outcome_of` — the honeypot #1 hazard: recording `SoftBanned` when the unban
-//!   failed and the ban is in fact still standing.
+//!   failed and the ban is in fact still standing. `UnbanFailed` also keeps that
+//!   apart from a ban that stands because of earlier points.
 //!
 //! The exemption *matrix* itself is `tests/policy.rs`; here we only pin that
 //! `decide` routes on it and threads the purge window through.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use honeypot::HoneypotOutcome;
 use honeypot::commands::consequence;
@@ -106,7 +107,7 @@ fn a_stranger_is_banned_with_the_configured_purge_window() {
 
 // honeypot #1: the recorded outcome must match reality. A successful unban is a
 // soft-ban; a failed unban leaves the ban standing, and recording *that* as
-// `SoftBanned` would tell a moderator the member is back when they are not.
+// `SoftBanned` would tell a moderator the member can rejoin when they can't.
 #[test]
 fn a_successful_unban_is_recorded_as_a_soft_ban() {
     let unban: Result<(), ()> = Ok(());
@@ -115,10 +116,21 @@ fn a_successful_unban_is_recorded_as_a_soft_ban() {
 }
 
 #[test]
-fn a_failed_unban_is_recorded_as_a_standing_ban() {
+fn a_failed_unban_is_recorded_as_a_failed_unban() {
     let unban: Result<(), ()> = Err(());
 
-    assert_eq!(outcome_of(&unban), HoneypotOutcome::BanStanding);
+    assert_eq!(outcome_of(&unban), HoneypotOutcome::UnbanFailed);
+}
+
+#[test]
+fn each_outcome_has_its_own_note() {
+    let notes = HashSet::from([
+        HoneypotOutcome::SoftBanned.note(),
+        HoneypotOutcome::BanStanding.note(),
+        HoneypotOutcome::UnbanFailed.note(),
+    ]);
+
+    assert_eq!(notes.len(), 3, "{notes:?}");
 }
 
 #[test]

@@ -1,9 +1,10 @@
 use std::fmt::Write;
 
 use jiff::Timestamp;
+use serenity::all::Colour;
 use zayden_app::restrictions::{Action, Restriction};
+use zayden_core::mod_log::Entry;
 
-/// The action in lists and in the command's choices.
 #[must_use]
 pub const fn label(action: Action) -> &'static str {
     match action {
@@ -15,7 +16,6 @@ pub const fn label(action: Action) -> &'static str {
     }
 }
 
-/// Goes after "can't".
 const fn lost(action: Action) -> &'static str {
     match action {
         Action::Transfer => {
@@ -35,7 +35,6 @@ fn until_text(until: Option<Timestamp>) -> String {
     )
 }
 
-/// `who` is "You" or a mention.
 #[must_use]
 pub fn notice(
     who: &str,
@@ -52,7 +51,33 @@ pub fn notice(
     text
 }
 
-/// One paragraph for each restriction.
+#[must_use]
+pub fn restricted_entry(
+    member: (i64, &str),
+    by: i64,
+    action: Action,
+    until: Option<Timestamp>,
+    reason: Option<&str>,
+) -> Entry {
+    let (id, name) = member;
+    Entry::new("Member restricted")
+        .colour(Colour::GOLD)
+        .named("Member", id, name)
+        .member("Moderator", by)
+        .line("From", label(action))
+        .line("Lasts", until_text(until))
+        .quote(reason.unwrap_or(crate::NO_REASON))
+}
+
+#[must_use]
+pub fn lifted_entry(member: (i64, &str), by: i64, action: Action) -> Entry {
+    let (id, name) = member;
+    Entry::new("Restriction lifted")
+        .named("Member", id, name)
+        .member("Moderator", by)
+        .line("From", label(action))
+}
+
 #[must_use]
 pub fn list(restrictions: &[Restriction]) -> String {
     let lines: Vec<_> = restrictions

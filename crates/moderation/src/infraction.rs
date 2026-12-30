@@ -1,12 +1,15 @@
 use std::fmt::Display;
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use jiff_sqlx::ToSqlx;
-use serenity::all::{GuildId, Permissions, UserId};
+use serenity::all::{Colour, GuildId, Permissions, UserId};
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
+use zayden_app::mod_log::Source;
 use zayden_app::parents::{ensure_guild, ensure_user};
 use zayden_core::as_i64;
 use zayden_core::fragment::missing_permissions;
+use zayden_core::mod_log::{self, Entry};
 use zayden_core::paginate::Window;
 
 use crate::ModerationError;
@@ -40,7 +43,6 @@ impl Display for InfractionKind {
     }
 }
 
-/// Points from the last six months.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RecentPoints {
     /// What is left from before a lifted ban.
@@ -55,9 +57,6 @@ impl RecentPoints {
     }
 }
 
-/// The penalty that `points` more lead to, from 1 to `BAN_POINTS`, which is a ban.
-/// A ban needs Ban Members. Without it, one that only comes from kept points is the
-/// longest mute instead.
 pub fn next_step(
     recent: RecentPoints,
     points: i32,
@@ -86,6 +85,10 @@ pub struct NewInfraction<'a> {
     pub moderator_username: &'a str,
     pub points: i32,
     pub reason: &'a str,
+    pub slot: Slot,
+    pub source: Source,
+    pub lasts: Option<SignedDuration>,
+    pub note: Option<&'a str>,
 }
 
 impl NewInfraction<'_> {
@@ -102,11 +105,12 @@ impl NewInfraction<'_> {
 
         ensure_user(&mut *tx, moderator_id, self.moderator_username).await?;
 
-        sqlx::query!(
+        let id = sqlx::query_scalar!(
             "INSERT INTO infractions
                 (user_id, username, guild_id, infraction_type,
                  moderator_id, moderator_username, points, reason)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            RETURNING id",
             target_id,
             self.target_username,
             guild_id,
@@ -116,13 +120,56 @@ impl NewInfraction<'_> {
             self.points,
             self.reason,
         )
-        .execute(&mut *tx)
+        .fetch_one(&mut *tx)
         .await?;
+
+        let post = self.entry().post();
+        let key = id.to_string();
+        mod_log::write(&mut tx, guild_id, self.slot, self.source, &key, post)
+            .await?;
 
         tx.commit().await?;
 
         Ok(())
     }
+
+    #[must_use]
+    pub fn entry(&self) -> Entry {
+        let (title, colour) = match self.kind {
+            InfractionKind::Warn => ("Member warned", Colour::GOLD),
+            InfractionKind::Mute => ("Member muted", Colour::ORANGE),
+            InfractionKind::Kick => ("Member kicked", Colour::ORANGE),
+            InfractionKind::SoftBan => ("Member softbanned", Colour::RED),
+            InfractionKind::Ban => ("Member banned", Colour::DARK_RED),
+        };
+        let mut entry = Entry::new(title)
+            .colour(colour)
+            .named("Member", as_i64(self.target_id.get()), self.target_username)
+            .member("Moderator", as_i64(self.moderator_id.get()))
+            .line("Points", self.points.to_string());
+        if let Some(lasts) = self.lasts {
+            entry = entry.line("Lasts", format_duration(lasts));
+        }
+        if let Some(note) = self.note {
+            entry = entry.line("Note", note);
+        }
+        entry.quote(self.reason)
+    }
+}
+
+pub(crate) fn format_duration(duration: SignedDuration) -> String {
+    const HOUR: i64 = 60 * 60;
+    const DAY: i64 = 24 * HOUR;
+
+    let secs = duration.as_secs();
+
+    let days = secs / DAY;
+    if days > 0 {
+        return format!("{days} day{}", if days > 1 { "s" } else { "" });
+    }
+
+    let hours = secs / HOUR;
+    format!("{hours} hour{}", if hours > 1 { "s" } else { "" })
 }
 
 pub struct InfractionRow {

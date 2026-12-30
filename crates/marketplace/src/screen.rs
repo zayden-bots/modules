@@ -11,6 +11,7 @@ use serenity::all::{
     MessageId,
 };
 use tracing::warn;
+use zayden_core::mod_log::Entry;
 use zayden_core::retry::{RetryBudget, retry};
 use zayden_core::{
     EventCtx,
@@ -26,7 +27,7 @@ use crate::access::is_on;
 use crate::bot::Bot;
 use crate::contact::redact;
 use crate::flags::{self, Flag};
-use crate::log::{self, Entry, thread_link};
+use crate::log::{self, thread_link};
 use crate::state::MarketState;
 use crate::{forum, store};
 

@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO infractions\n                (user_id, username, guild_id, infraction_type,\n                 moderator_id, moderator_username, points, reason)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n            RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "infractions",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Varchar",
+        "Int8",
+        {
+          "Custom": {
+            "name": "infraction_kind",
+            "kind": {
+              "Enum": [
+                "Warn",
+                "Mute",
+                "Kick",
+                "SoftBan",
+                "Ban"
+              ]
+            }
+          }
+        },
+        "Int8",
+        "Varchar",
+        "Int4",
+        "Varchar"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "55f3ae488c553b06a36a6ae66310acac2a31b09c285553ca24673139efba9ba0"
+}

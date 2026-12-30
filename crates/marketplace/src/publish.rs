@@ -11,13 +11,14 @@ use serenity::all::{
 use sha2::{Digest, Sha256};
 use tracing::{error, warn};
 use zayden_app::config::MarketSettingsRow;
+use zayden_core::mod_log::Entry;
 use zayden_core::{HandlerError, ModalCtx, as_i64, as_u64, is_transient};
 
 use crate::access::{self, Caller};
 use crate::error::Refusal;
 use crate::fields::{Kind, Terms};
 use crate::history::{self, line};
-use crate::log::{self, Entry};
+use crate::log::{self, MarketEntry};
 use crate::media::Print;
 use crate::reply::{Reply, fix_button};
 use crate::state::MarketState;

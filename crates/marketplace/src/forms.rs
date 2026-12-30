@@ -11,6 +11,7 @@ use serenity::all::{
     RoleId,
 };
 use zayden_app::drafts;
+use zayden_core::mod_log::Entry;
 use zayden_core::{
     Guard,
     HandlerError,
@@ -27,7 +28,7 @@ use crate::access::Caller;
 use crate::components::own_post;
 use crate::error::{Problem, Refusal};
 use crate::fields::{Details, Kind, Terms, Upload, check_media};
-use crate::log::{self, Entry};
+use crate::log::{self, MarketEntry};
 use crate::modals::{YES, input};
 use crate::publish::{Extras, publish};
 use crate::reply::{Reply, fix_button, media_button};

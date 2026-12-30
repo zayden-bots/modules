@@ -14,6 +14,8 @@ use serenity::all::{
     UserId,
 };
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
+use zayden_app::mod_log::Source;
 use zayden_core::error::CoreError;
 use zayden_core::{
     CommandFragment,
@@ -28,6 +30,7 @@ use zayden_core::{
 };
 
 use super::moderator_metadata;
+use crate::infraction::format_duration;
 use crate::{
     BAN_POINTS,
     InfractionKind,
@@ -114,6 +117,7 @@ impl CommandFragment for Infraction {
             moderator: cx.interaction.user(),
             points,
             reason,
+            slot: cx.me.slot,
         };
 
         let mut embed = match step {
@@ -146,10 +150,15 @@ struct Case<'a> {
     moderator: &'a User,
     points: i32,
     reason: &'a str,
+    slot: Slot,
 }
 
 impl Case<'_> {
-    async fn record(&self, kind: InfractionKind) -> sqlx::Result<()> {
+    async fn record(
+        &self,
+        kind: InfractionKind,
+        lasts: Option<SignedDuration>,
+    ) -> sqlx::Result<()> {
         NewInfraction {
             guild_id: self.guild_id,
             target_id: self.target.id,
@@ -159,6 +168,10 @@ impl Case<'_> {
             moderator_username: self.moderator.name.as_str(),
             points: self.points,
             reason: self.reason,
+            slot: self.slot,
+            source: Source::Infractions,
+            lasts,
+            note: None,
         }
         .record(self.pool)
         .await
@@ -166,7 +179,7 @@ impl Case<'_> {
 }
 
 async fn warn(case: &Case<'_>) -> Result<CreateEmbed<'static>, HandlerError> {
-    case.record(InfractionKind::Warn).await?;
+    case.record(InfractionKind::Warn, None).await?;
 
     let guild_name = case.guild_id.to_partial_guild(&case.ctx.http).await?.name;
     let desc = if case.reason == NO_REASON {
@@ -197,7 +210,7 @@ async fn mute(
         jiff_to_serenity(until).map_err(|e| CoreError::Other(e.to_string()))?;
     member.disable_communication_until(&case.ctx.http, until).await?;
 
-    case.record(InfractionKind::Mute).await?;
+    case.record(InfractionKind::Mute, Some(duration)).await?;
 
     let guild_name = case.guild_id.to_partial_guild(&case.ctx.http).await?.name;
     let duration_str = format_duration(duration);
@@ -234,7 +247,7 @@ async fn ban(case: &Case<'_>) -> Result<CreateEmbed<'static>, HandlerError> {
 
     member.ban(&case.ctx.http, 1, Some(case.reason)).await?;
 
-    case.record(InfractionKind::Ban).await?;
+    case.record(InfractionKind::Ban, None).await?;
 
     Ok(action_embed(case.target, "banned", case.reason))
 }
@@ -271,19 +284,4 @@ fn action_embed(
         embed = embed.description(reason.to_string());
     }
     embed
-}
-
-fn format_duration(duration: SignedDuration) -> String {
-    const HOUR: i64 = 60 * 60;
-    const DAY: i64 = 24 * HOUR;
-
-    let secs = duration.as_secs();
-
-    let days = secs / DAY;
-    if days > 0 {
-        return format!("{days} day{}", if days > 1 { "s" } else { "" });
-    }
-
-    let hours = secs / HOUR;
-    format!("{hours} hour{}", if hours > 1 { "s" } else { "" })
 }

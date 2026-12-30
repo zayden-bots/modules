@@ -15,6 +15,7 @@ use serenity::all::{
     ResolvedValue,
     User,
 };
+use zayden_app::mod_log::Source;
 use zayden_app::restrictions::{self, Action, NewRestriction};
 use zayden_core::error::CoreError;
 use zayden_core::{
@@ -24,6 +25,7 @@ use zayden_core::{
     InvocationCtx,
     Umbrella,
     as_i64,
+    mod_log,
     optional_option,
     parse_options,
     parse_subcommand,
@@ -32,7 +34,7 @@ use zayden_core::{
 
 use super::moderator_metadata;
 use crate::REASON_MAX_CHARS;
-use crate::restrictions::{label, list, notice};
+use crate::restrictions::{label, lifted_entry, list, notice, restricted_entry};
 
 const MAX_DAYS: i64 = 365;
 
@@ -169,17 +171,24 @@ async fn add(
         .transpose()
         .map_err(|e| CoreError::Other(e.to_string()))?;
 
-    let mut conn = cx.app.db.acquire().await?;
-    restrictions::restrict(&mut conn, &NewRestriction {
-        guild: as_i64(guild.get()),
-        user: as_i64(user.id.get()),
+    let (guild_id, id) = (as_i64(guild.get()), as_i64(user.id.get()));
+    let by = as_i64(cx.interaction.user().id.get());
+    let mut tx = cx.app.db.begin().await?;
+    restrictions::restrict(&mut tx, &NewRestriction {
+        guild: guild_id,
+        user: id,
         action,
-        by: as_i64(cx.interaction.user().id.get()),
+        by,
         reason,
         until,
     })
     .await?;
-    drop(conn);
+    let member = (id, user.name.as_str());
+    let post = restricted_entry(member, by, action, until, reason).post();
+    let key = format!("restrict:{}", cx.interaction.id);
+    let (slot, source) = (cx.me.slot, Source::Infractions);
+    mod_log::write(&mut tx, guild_id, slot, source, &key, post).await?;
+    tx.commit().await?;
 
     let mut text =
         notice(&user.mention().to_string(), "this server", action, until, reason);
@@ -191,7 +200,6 @@ async fn add(
         .description(text))
 }
 
-/// Most restrictions refuse nothing out loud, so the member hears it here.
 async fn tell(
     http: &Http,
     guild: GuildId,
@@ -216,7 +224,16 @@ async fn remove(
 ) -> Result<CreateEmbed<'static>, HandlerError> {
     let action = action(options)?;
     let (guild, id) = (as_i64(guild.get()), as_i64(user.id.get()));
-    let lifted = restrictions::lift(&cx.app.db, guild, id, action).await?;
+    let mut tx = cx.app.db.begin().await?;
+    let lifted = restrictions::lift(&mut *tx, guild, id, action).await?;
+    if lifted {
+        let by = as_i64(cx.interaction.user().id.get());
+        let post = lifted_entry((id, user.name.as_str()), by, action).post();
+        let key = format!("lift:{}", cx.interaction.id);
+        let (slot, source) = (cx.me.slot, Source::Infractions);
+        mod_log::write(&mut tx, guild, slot, source, &key, post).await?;
+    }
+    tx.commit().await?;
 
     let title = if lifted {
         format!("Restriction lifted for {}", user.name)

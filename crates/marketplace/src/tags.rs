@@ -17,11 +17,12 @@ use serenity::all::{
 };
 use tokio::time::timeout;
 use zayden_app::state::AppState;
+use zayden_core::mod_log::Entry;
 use zayden_core::{ComponentCtx, HandlerError, as_i64, as_u64, escape_markdown};
 
 use crate::error::Refusal;
 use crate::forum::{is_gone, thread_id};
-use crate::log::{self, Entry};
+use crate::log::{self, MarketEntry};
 use crate::reply::settled_text;
 use crate::setup::{available_tags, match_tags};
 use crate::store::{self, Listing};

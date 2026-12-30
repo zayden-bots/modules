@@ -17,6 +17,7 @@ use serenity::all::{
 };
 use zayden_app::reputation::Member;
 use zayden_app::restrictions::{self, Action, NewRestriction};
+use zayden_core::mod_log::Entry;
 use zayden_core::{
     CommandFragment,
     CommandMetadata,
@@ -36,7 +37,7 @@ use zayden_core::{
 };
 
 use crate::error::Refusal;
-use crate::log::{self, Entry};
+use crate::log::{self, MarketEntry};
 use crate::reply::settled_text;
 use crate::store::{self, CloseReason, VoidOrder, Voided};
 use crate::{ID, access, sweep};

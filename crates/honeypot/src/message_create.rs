@@ -3,7 +3,17 @@ use std::time::Duration;
 
 pub use moderation::lifted::HONEYPOT_REASON as BAN_REASON;
 use moderation::{RecentPoints, recent_points};
-use serenity::all::{ChannelId, Context, GuildId, Message, RoleId, UserId};
+use serenity::all::{
+    ChannelId,
+    Context,
+    GuildId,
+    Http,
+    HttpError,
+    JsonErrorCode,
+    Message,
+    RoleId,
+    UserId,
+};
 use sqlx::PgPool;
 use tracing::{debug, error, info};
 use zayden_app::config::HoneypotSettingsRow;
@@ -20,6 +30,22 @@ const UNBAN_RETRY: RetryBudget = RetryBudget::new(3, Duration::from_millis(250))
 pub enum HoneypotOutcome {
     SoftBanned,
     BanStanding,
+    UnbanFailed,
+}
+
+impl HoneypotOutcome {
+    #[must_use]
+    pub const fn note(self) -> &'static str {
+        match self {
+            Self::SoftBanned => "Unbanned right away, so they can rejoin.",
+            Self::BanStanding => {
+                "Their points add up to a ban, so they stay banned."
+            },
+            Self::UnbanFailed => {
+                "Zayden couldn't lift the ban, so they are still banned. Lift it in Server Settings > Bans if they should be able to rejoin."
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,7 +78,27 @@ pub fn decide(
 pub const fn outcome_of<E>(unban: &std::result::Result<(), E>) -> HoneypotOutcome {
     match unban {
         Ok(()) => HoneypotOutcome::SoftBanned,
-        Err(_) => HoneypotOutcome::BanStanding,
+        Err(_) => HoneypotOutcome::UnbanFailed,
+    }
+}
+
+pub async fn unban(
+    http: &Http,
+    guild_id: GuildId,
+    user_id: UserId,
+) -> serenity::Result<()> {
+    let result = retry_transient(UNBAN_RETRY, || {
+        guild_id.unban(http, user_id, Some(BAN_REASON))
+    })
+    .await;
+    match result {
+        // An earlier try can work without its answer arriving.
+        Err(serenity::Error::Http(HttpError::UnsuccessfulRequest(refused)))
+            if refused.error.code == JsonErrorCode::UnknownBan =>
+        {
+            Ok(())
+        },
+        result => result,
     }
 }
 
@@ -143,10 +189,7 @@ pub async fn message_create(
         return Ok(Some(hit(HoneypotOutcome::BanStanding)));
     }
 
-    let unban = retry_transient(UNBAN_RETRY, || {
-        guild_id.unban(&ctx.http, author_id, Some(BAN_REASON))
-    })
-    .await;
+    let unban = unban(&ctx.http, guild_id, author_id).await;
 
     let outcome = outcome_of(&unban);
     match &unban {

@@ -7,6 +7,8 @@ use moderation::{
 };
 use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
+use zayden_app::mod_log::Source;
 use zayden_core::paginate::{PAGE_SIZE, Window};
 
 const HOME: GuildId = GuildId::new(1_001);
@@ -28,6 +30,10 @@ async fn record(
         moderator_username: "moderator",
         points,
         reason,
+        slot: Slot::Zayden,
+        source: Source::Infractions,
+        lasts: None,
+        note: None,
     }
     .record(pool)
     .await

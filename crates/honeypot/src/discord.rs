@@ -4,6 +4,8 @@ use async_trait::async_trait;
 use contracts::umbrella::ADMIN;
 use moderation::{InfractionKind, NewInfraction};
 use serenity::all::{CreateCommandOption, Message, Permissions, UserId};
+use zayden_app::applications::Slot;
+use zayden_app::mod_log::Source;
 use zayden_app::state::AppState;
 use zayden_core::{
     CommandFragment,
@@ -67,7 +69,7 @@ impl Module for HoneypotModule {
 
         if let Some(hit) = message_create(cx.ctx, msg, &settings, &cx.app.db).await?
         {
-            record_hit(&cx.app, cx.me.user_id, &hit).await?;
+            record_hit(&cx.app, cx.me.slot, cx.me.user_id, &hit).await?;
             return Ok(Screen::Consumed);
         }
 
@@ -106,12 +108,15 @@ impl CommandFragment for HoneypotCmd {
 
 async fn record_hit(
     app: &Arc<AppState>,
+    slot: Slot,
     moderator_id: UserId,
     hit: &HoneypotHit,
 ) -> sqlx::Result<()> {
     let kind = match hit.outcome {
         HoneypotOutcome::SoftBanned => InfractionKind::SoftBan,
-        HoneypotOutcome::BanStanding => InfractionKind::Ban,
+        HoneypotOutcome::BanStanding | HoneypotOutcome::UnbanFailed => {
+            InfractionKind::Ban
+        },
     };
 
     NewInfraction {
@@ -123,6 +128,10 @@ async fn record_hit(
         moderator_username: HONEYPOT_MODERATOR,
         points: hit.points,
         reason: BAN_REASON,
+        slot,
+        source: Source::Honeypot,
+        lasts: None,
+        note: Some(hit.outcome.note()),
     }
     .record(&app.db)
     .await

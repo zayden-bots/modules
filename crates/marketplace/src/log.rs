@@ -1,18 +1,12 @@
 use jiff::{SignedDuration, Timestamp};
-use serenity::all::{Colour, CreateEmbed, RoleId, UserId};
+use serenity::all::{RoleId, UserId};
 use sqlx::PgConnection;
 use zayden_app::applications::Slot;
 use zayden_app::mod_log::Source;
 use zayden_app::reputation::{self, Member};
+use zayden_core::mod_log::{Entry, mention};
 use zayden_core::text::truncate;
-use zayden_core::{
-    Post,
-    as_u64,
-    escape_markdown,
-    limits,
-    mod_log,
-    serenity_to_jiff,
-};
+use zayden_core::{as_u64, escape_markdown, mod_log, serenity_to_jiff};
 
 use crate::contact::redact;
 use crate::history::{self, TOPICS, TradeHistory};
@@ -29,11 +23,6 @@ pub fn thread_link(guild: i64, thread: i64) -> String {
     format!("https://discord.com/channels/{}/{}", as_u64(guild), as_u64(thread))
 }
 
-fn mention(user: i64) -> String {
-    let id = as_u64(user);
-    format!("<@{id}> (`{id}`)")
-}
-
 fn account_age(user: i64, now: Timestamp) -> String {
     let created = serenity_to_jiff(&UserId::new(as_u64(user)).created_at());
     let age = created.map_or(SignedDuration::ZERO, |at| now.duration_since(at));
@@ -48,68 +37,22 @@ fn post_link(listing: &Listing) -> String {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Entry {
-    title: &'static str,
-    lines: Vec<String>,
-    text: String,
+pub trait MarketEntry {
+    #[must_use]
+    fn listing(self, listing: &Listing) -> Self;
+    #[must_use]
+    fn trade(self, trade: &Trade) -> Self;
 }
 
-impl Entry {
-    #[must_use]
-    pub const fn new(title: &'static str) -> Self {
-        Self { title, lines: Vec::new(), text: String::new() }
-    }
-
-    #[must_use]
-    pub fn line(mut self, label: &str, value: impl AsRef<str>) -> Self {
-        self.lines.push(format!("**{label}:** {}", value.as_ref()));
-        self
-    }
-
-    #[must_use]
-    pub fn member(self, label: &str, user: i64) -> Self {
-        self.line(label, mention(user))
-    }
-
-    #[must_use]
-    pub fn listing(self, listing: &Listing) -> Self {
+impl MarketEntry for Entry {
+    fn listing(self, listing: &Listing) -> Self {
         self.line("Post", post_link(listing))
     }
 
-    #[must_use]
-    pub fn trade(self, trade: &Trade) -> Self {
+    fn trade(self, trade: &Trade) -> Self {
         self.line("Trade", format!("`{}`", trade.id))
             .member("Owner", trade.owner)
             .member("Partner", trade.partner)
-    }
-
-    #[must_use]
-    pub fn quote(self, text: &str) -> Self {
-        self.body(&escape_markdown(text))
-    }
-
-    #[must_use]
-    pub fn body(mut self, text: &str) -> Self {
-        text.clone_into(&mut self.text);
-        self
-    }
-
-    #[must_use]
-    pub fn post(&self) -> Post<'static> {
-        let head = self.lines.join("\n");
-        let room = limits::embed::DESCRIPTION
-            .saturating_sub(head.chars().count())
-            .saturating_sub(2);
-        let text = truncate(&self.text, room, "…");
-        let description =
-            if text.is_empty() { head } else { format!("{head}\n\n{text}") };
-        Post::default().embed(
-            CreateEmbed::new()
-                .title(self.title)
-                .description(description)
-                .colour(Colour::BLURPLE),
-        )
     }
 }
 
