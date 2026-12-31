@@ -13,6 +13,7 @@ ignore = [
     { id = "RUSTSEC-2026-0212", reason = "unreachable: aarch64-only, and the VPS target is x86_64" },
     { id = "RUSTSEC-2026-0387", reason = "no upgrade path: davey 0.1.5 (latest) pins elliptic-curve 0.13 / crypto-bigint 0.5; needs local side-channel access" },
     { id = "RUSTSEC-2026-0620", reason = "4.1.3 AVX-512 bug requires nightly; CI and production Docker builds use stable (advisory workaround); ed25519-dalek and x25519-dalek require curve25519-dalek ^4" },
+    { id = "RUSTSEC-2026-0733", reason = "unreachable: only parses streamed AI replies, and ai::AiClient never streams; no fixed release, and async-openai 0.43.0 (latest) requires it" },
 ]
 
 [licenses]
