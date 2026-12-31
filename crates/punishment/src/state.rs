@@ -4,6 +4,7 @@ use std::sync::Arc;
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
 use zayden_app::config::GuildSettings;
+use zayden_app::mod_log::Editor;
 
 use crate::error::Result;
 use crate::settings::{self, PunishmentSettings};
@@ -52,9 +53,10 @@ impl PunishmentState {
         slot: Slot,
         channel_id: Option<i64>,
         role_id: Option<i64>,
+        by: Editor,
     ) -> Result<PunishmentSettings> {
         let settings =
-            settings::set(pool, guild_id, slot, channel_id, role_id).await?;
+            settings::set(pool, guild_id, slot, channel_id, role_id, by).await?;
         self.settings.insert((guild_id, slot), settings).await;
         Ok(settings)
     }

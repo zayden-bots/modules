@@ -1,10 +1,16 @@
 use serenity::all::{GuildId, RoleId};
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool};
 use zayden_app::applications::Slot;
+use zayden_app::config::{Area, Field, Shown, changes};
+use zayden_app::mod_log::Editor;
 use zayden_app::parents::ensure_guild;
 use zayden_core::as_u64;
 
 use crate::error::Result;
+
+const fn area(slot: Slot) -> Area {
+    Area::new("Punishments").slot(slot)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PunishmentSettings {
@@ -20,10 +26,17 @@ impl PunishmentSettings {
             role == guild_id.get() || roles.iter().any(|held| held.get() == role)
         })
     }
+
+    fn shown(&self) -> Vec<Field> {
+        vec![
+            ("Channel", Shown::channel(self.channel_id)),
+            ("Who can punish", Shown::role(self.role_id)),
+        ]
+    }
 }
 
 pub async fn get(
-    pool: &PgPool,
+    executor: impl PgExecutor<'_>,
     guild_id: i64,
     slot: Slot,
 ) -> Result<PunishmentSettings> {
@@ -34,7 +47,7 @@ pub async fn get(
         guild_id,
         slot.as_str()
     )
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await?;
     Ok(settings.unwrap_or_default())
 }
@@ -46,8 +59,12 @@ pub async fn set(
     slot: Slot,
     channel_id: Option<i64>,
     role_id: Option<i64>,
+    by: Editor,
 ) -> Result<PunishmentSettings> {
+    let area = area(slot);
     let mut tx = pool.begin().await?;
+    area.lock(&mut tx, guild_id).await?;
+    let old = get(&mut *tx, guild_id, slot).await?;
     ensure_guild(&mut *tx, guild_id).await?;
     let settings = sqlx::query_as!(
         PunishmentSettings,
@@ -64,6 +81,8 @@ pub async fn set(
     )
     .fetch_one(&mut *tx)
     .await?;
+    area.log(&mut tx, guild_id, by, &changes(&old.shown(), &settings.shown()))
+        .await?;
     tx.commit().await?;
     Ok(settings)
 }

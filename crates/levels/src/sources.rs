@@ -2,9 +2,13 @@ use std::collections::{BTreeMap, HashMap};
 
 use contracts::{Activity, Game};
 use sqlx::{Connection, PgConnection, PgExecutor};
+use zayden_app::config::{Area, Field, Shown, changes};
+use zayden_app::mod_log::Editor;
 use zayden_app::parents::ensure_guild;
 
 const FULL: i16 = 100;
+
+const AREA: Area = Area::new("Levels");
 
 /// A server hands out this much a day per active member before grants halve.
 const XP_PER_ACTIVE_MEMBER: i64 = 150;
@@ -35,7 +39,6 @@ impl XpSource {
         Self::Suggestion,
     ];
 
-    /// Stored with settings and daily counts, so it never changes.
     #[must_use]
     pub const fn key(self) -> &'static str {
         match self {
@@ -64,7 +67,6 @@ impl XpSource {
         }
     }
 
-    /// XP for one unit, before anything lowers it.
     #[must_use]
     pub const fn xp(self) -> i64 {
         match self {
@@ -77,7 +79,6 @@ impl XpSource {
         }
     }
 
-    /// Units a day after which one is worth half.
     #[must_use]
     pub const fn allowance(self) -> i64 {
         match self {
@@ -90,7 +91,6 @@ impl XpSource {
         }
     }
 
-    /// The source and its units: minutes for voice, otherwise 1.
     #[must_use]
     pub const fn of(kind: Activity) -> (Self, i64) {
         match kind {
@@ -106,7 +106,6 @@ impl XpSource {
     }
 }
 
-/// What lowers a grant from the source's full XP.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Terms {
     pub units: i64,
@@ -120,7 +119,6 @@ pub struct Terms {
     pub percent: i16,
 }
 
-/// XP for one activity: never below 1, unless there is nothing to pay for.
 #[must_use]
 pub fn activity_xp(source: XpSource, terms: Terms) -> i64 {
     if terms.percent <= 0 || terms.units <= 0 {
@@ -142,7 +140,6 @@ pub fn activity_xp(source: XpSource, terms: Terms) -> i64 {
     i64::try_from(rounded).unwrap_or(i64::MAX).max(1)
 }
 
-/// Every source with the server's setting for it; 100 without one.
 pub async fn percentages(
     executor: impl PgExecutor<'_>,
     guild: i64,
@@ -163,18 +160,29 @@ pub async fn percentages(
         .collect())
 }
 
-/// Saves the given sources and leaves the others alone.
+fn shown(percentages: &[(XpSource, i16)]) -> Vec<Field> {
+    percentages
+        .iter()
+        .map(|(source, percent)| {
+            (source.label(), Shown::plain(format_args!("{percent}%")))
+        })
+        .collect()
+}
+
 pub async fn save_percentages(
     conn: &mut PgConnection,
     guild: i64,
     rows: &[(XpSource, i16)],
+    by: Editor,
 ) -> sqlx::Result<()> {
     // By key, so two saves at once lock rows in the same order.
     let rows: BTreeMap<&str, i16> =
         rows.iter().map(|(source, percent)| (source.key(), *percent)).collect();
 
     let mut tx = conn.begin().await?;
+    AREA.lock(&mut tx, guild).await?;
     ensure_guild(&mut *tx, guild).await?;
+    let old = percentages(&mut *tx, guild).await?;
     for (source, percent) in rows {
         if percent == FULL {
             sqlx::query!(
@@ -197,5 +205,7 @@ pub async fn save_percentages(
             .await?;
         }
     }
+    let new = percentages(&mut *tx, guild).await?;
+    AREA.log(&mut tx, guild, by, &changes(&shown(&old), &shown(&new))).await?;
     tx.commit().await
 }

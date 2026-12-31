@@ -4,14 +4,26 @@ use common::{globals, new_prompt};
 use party::deck::{self, Review, Source};
 use party::{NewPrompt, PartyError, PromptKind, Rating, Trivia};
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
+
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 
 const KIND: PromptKind = PromptKind::Truth;
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn add_is_pending_and_trimmed(pool: PgPool) {
-    let prompt = deck::add(&pool, 1, Rating::Teen, KIND, new_prompt("  hi  "), 9)
-        .await
-        .unwrap();
+    let prompt = deck::add(
+        &pool,
+        1,
+        Rating::Teen,
+        KIND,
+        new_prompt("  hi  "),
+        Slot::Zayden,
+        BY,
+    )
+    .await
+    .unwrap();
     assert_eq!(prompt.body, "hi");
 
     let entries = deck::list(&pool, 1, Rating::Teen, KIND).await.unwrap();
@@ -22,14 +34,28 @@ async fn add_is_pending_and_trimmed(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn add_rejects_invalid_input(pool: PgPool) {
-    let long =
-        deck::add(&pool, 1, Rating::Teen, KIND, new_prompt(&"x".repeat(501)), 9)
-            .await;
+    let long = deck::add(
+        &pool,
+        1,
+        Rating::Teen,
+        KIND,
+        new_prompt(&"x".repeat(501)),
+        Slot::Zayden,
+        BY,
+    )
+    .await;
     assert!(matches!(long, Err(PartyError::InvalidBody)));
 
-    let no_choices =
-        deck::add(&pool, 1, Rating::Teen, PromptKind::Trivia, new_prompt("q"), 9)
-            .await;
+    let no_choices = deck::add(
+        &pool,
+        1,
+        Rating::Teen,
+        PromptKind::Trivia,
+        new_prompt("q"),
+        Slot::Zayden,
+        BY,
+    )
+    .await;
     assert!(matches!(no_choices, Err(PartyError::InvalidTrivia)));
 
     let unexpected = deck::add(
@@ -44,7 +70,8 @@ async fn add_rejects_invalid_input(pool: PgPool) {
                 answer: 0,
             }),
         },
-        9,
+        Slot::Zayden,
+        BY,
     )
     .await;
     assert!(matches!(unexpected, Err(PartyError::UnexpectedTrivia)));
@@ -62,7 +89,9 @@ async fn open_trivia_round_trips(pool: PgPool) {
             ],
         }),
     };
-    deck::add(&pool, 1, Rating::Teen, PromptKind::Trivia, new, 9).await.unwrap();
+    deck::add(&pool, 1, Rating::Teen, PromptKind::Trivia, new, Slot::Zayden, BY)
+        .await
+        .unwrap();
 
     let entries =
         deck::list(&pool, 1, Rating::Teen, PromptKind::Trivia).await.unwrap();
@@ -97,12 +126,28 @@ async fn trivia_prompt_with_choices_and_accepted_violates_check(pool: PgPool) {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn replace_twice_keeps_one_row(pool: PgPool) {
     let ids = globals(&pool, &[(Rating::Teen, KIND, "global")]).await.unwrap();
-    deck::replace(&pool, 1, Rating::Teen, ids[0], new_prompt("first"), 9)
-        .await
-        .unwrap();
-    deck::replace(&pool, 1, Rating::Teen, ids[0], new_prompt("second"), 9)
-        .await
-        .unwrap();
+    deck::replace(
+        &pool,
+        1,
+        Rating::Teen,
+        ids[0],
+        new_prompt("first"),
+        Slot::Zayden,
+        BY,
+    )
+    .await
+    .unwrap();
+    deck::replace(
+        &pool,
+        1,
+        Rating::Teen,
+        ids[0],
+        new_prompt("second"),
+        Slot::Zayden,
+        BY,
+    )
+    .await
+    .unwrap();
 
     let entries = deck::list(&pool, 1, Rating::Teen, KIND).await.unwrap();
     let replacements: Vec<_> = entries
@@ -116,14 +161,32 @@ async fn replace_twice_keeps_one_row(pool: PgPool) {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn replace_validates_target(pool: PgPool) {
     let ids = globals(&pool, &[(Rating::Adult, KIND, "global")]).await.unwrap();
-    let wrong_rating =
-        deck::replace(&pool, 1, Rating::Teen, ids[0], new_prompt("x"), 9).await;
+    let wrong_rating = deck::replace(
+        &pool,
+        1,
+        Rating::Teen,
+        ids[0],
+        new_prompt("x"),
+        Slot::Zayden,
+        BY,
+    )
+    .await;
     assert!(matches!(wrong_rating, Err(PartyError::NotFound)));
 
     let custom =
-        deck::add(&pool, 1, Rating::Teen, KIND, new_prompt("c"), 9).await.unwrap();
-    let guild_row =
-        deck::replace(&pool, 1, Rating::Teen, custom.id, new_prompt("x"), 9).await;
+        deck::add(&pool, 1, Rating::Teen, KIND, new_prompt("c"), Slot::Zayden, BY)
+            .await
+            .unwrap();
+    let guild_row = deck::replace(
+        &pool,
+        1,
+        Rating::Teen,
+        custom.id,
+        new_prompt("x"),
+        Slot::Zayden,
+        BY,
+    )
+    .await;
     assert!(matches!(guild_row, Err(PartyError::NotFound)));
 }
 
@@ -131,11 +194,15 @@ async fn replace_validates_target(pool: PgPool) {
 async fn hidden_round_trips(pool: PgPool) {
     let ids = globals(&pool, &[(Rating::Teen, KIND, "global")]).await.unwrap();
 
-    deck::set_hidden(&pool, 1, Rating::Teen, ids[0], true).await.unwrap();
+    deck::set_hidden(&pool, 1, Rating::Teen, ids[0], true, Slot::Zayden, BY)
+        .await
+        .unwrap();
     let entries = deck::list(&pool, 1, Rating::Teen, KIND).await.unwrap();
     assert!(entries[0].hidden);
 
-    deck::set_hidden(&pool, 1, Rating::Teen, ids[0], false).await.unwrap();
+    deck::set_hidden(&pool, 1, Rating::Teen, ids[0], false, Slot::Zayden, BY)
+        .await
+        .unwrap();
     let entries = deck::list(&pool, 1, Rating::Teen, KIND).await.unwrap();
     assert!(!entries[0].hidden);
 }
@@ -143,7 +210,9 @@ async fn hidden_round_trips(pool: PgPool) {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn set_active_rejects_globals(pool: PgPool) {
     let ids = globals(&pool, &[(Rating::Teen, KIND, "global")]).await.unwrap();
-    let result = deck::set_active(&pool, 1, Rating::Teen, ids[0], false).await;
+    let result =
+        deck::set_active(&pool, 1, Rating::Teen, ids[0], false, Slot::Zayden, BY)
+            .await;
     assert!(matches!(result, Err(PartyError::NotFound)));
 }
 
@@ -155,11 +224,20 @@ async fn list_flags_hidden_and_replaced(pool: PgPool) {
     ])
     .await
     .unwrap();
-    deck::set_hidden(&pool, 1, Rating::Teen, ids[0], true).await.unwrap();
-    let replacement =
-        deck::replace(&pool, 1, Rating::Teen, ids[1], new_prompt("mine"), 9)
-            .await
-            .unwrap();
+    deck::set_hidden(&pool, 1, Rating::Teen, ids[0], true, Slot::Zayden, BY)
+        .await
+        .unwrap();
+    let replacement = deck::replace(
+        &pool,
+        1,
+        Rating::Teen,
+        ids[1],
+        new_prompt("mine"),
+        Slot::Zayden,
+        BY,
+    )
+    .await
+    .unwrap();
 
     let entries = deck::list(&pool, 1, Rating::Teen, KIND).await.unwrap();
     assert_eq!(entries.len(), 3);

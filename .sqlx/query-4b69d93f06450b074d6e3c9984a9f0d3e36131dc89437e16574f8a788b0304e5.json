@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM patreon_oauth WHERE guild_id = $1\n             RETURNING campaign_id, creator_name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "campaign_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "patreon_oauth",
+            "name": "campaign_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "creator_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "patreon_oauth",
+            "name": "creator_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "4b69d93f06450b074d6e3c9984a9f0d3e36131dc89437e16574f8a788b0304e5"
+}

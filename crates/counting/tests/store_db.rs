@@ -31,8 +31,10 @@ use counting::{CountingError, automation_store, filter};
 use serenity::all::{GenericChannelId, UserId};
 use sqlx::{PgConnection, PgPool};
 use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
 
 const ZAYDEN: Slot = Slot::Zayden;
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -41,7 +43,7 @@ async fn setup(
     guild: i64,
     channel: i64,
 ) -> Result<(), CountingError> {
-    settings::add_channel(pool, ZAYDEN, guild, channel, true).await?;
+    settings::add_channel(pool, ZAYDEN, guild, channel, true, BY).await?;
     Ok(())
 }
 
@@ -88,12 +90,12 @@ async fn render_math_defaults_off_and_round_trips(pool: PgPool) -> TestResult {
     assert_eq!(loaded.map(|c| c.render_math), Some(false));
 
     let on = RulesPatch { render_math: Some(true), ..RulesPatch::default() };
-    assert!(settings::update_rules(&pool, 1, 10, on).await?.render_math);
+    assert!(settings::update_rules(&pool, 1, 10, on, BY).await?.render_math);
     let loaded = settings::load(&pool, 10).await?;
     assert_eq!(loaded.map(|c| c.render_math), Some(true));
 
     let off = RulesPatch { render_math: Some(false), ..RulesPatch::default() };
-    assert!(!settings::update_rules(&pool, 1, 10, off).await?.render_math);
+    assert!(!settings::update_rules(&pool, 1, 10, off, BY).await?.render_math);
     Ok(())
 }
 
@@ -333,13 +335,13 @@ async fn daily_earn_stops_at_the_cap(pool: PgPool) -> TestResult {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn deleted_channels_free_their_slot(pool: PgPool) -> TestResult {
     assert_eq!(
-        settings::add_channel(&pool, ZAYDEN, 1, 10, false).await?,
+        settings::add_channel(&pool, ZAYDEN, 1, 10, false, BY).await?,
         Added::New
     );
     assert!(settings::disable_deleted(&pool, 10).await?);
     assert!(store::apply(&pool, 10, decimal(1, 100, 1)).await?.is_none());
     assert_eq!(
-        settings::add_channel(&pool, ZAYDEN, 1, 11, false).await?,
+        settings::add_channel(&pool, ZAYDEN, 1, 11, false, BY).await?,
         Added::New
     );
     Ok(())
@@ -366,7 +368,7 @@ async fn wrong_start_writes_nothing(pool: PgPool) -> TestResult {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn disabled_channel_is_not_applied(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
-    assert!(settings::remove_channel(&pool, 1, 10).await?);
+    assert!(settings::remove_channel(&pool, 1, 10, BY).await?);
 
     assert!(store::apply(&pool, 10, decimal(1, 100, 1)).await?.is_none());
     Ok(())
@@ -375,20 +377,20 @@ async fn disabled_channel_is_not_applied(pool: PgPool) -> TestResult {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn free_guilds_get_one_channel(pool: PgPool) -> TestResult {
     assert_eq!(
-        settings::add_channel(&pool, ZAYDEN, 1, 10, false).await?,
+        settings::add_channel(&pool, ZAYDEN, 1, 10, false, BY).await?,
         Added::New
     );
     assert!(matches!(
-        settings::add_channel(&pool, ZAYDEN, 1, 11, false).await,
+        settings::add_channel(&pool, ZAYDEN, 1, 11, false, BY).await,
         Err(CountingError::ChannelLimitFree)
     ));
     assert_eq!(
-        settings::add_channel(&pool, ZAYDEN, 1, 10, false).await?,
+        settings::add_channel(&pool, ZAYDEN, 1, 10, false, BY).await?,
         Added::AlreadyOn
     );
-    assert!(settings::remove_channel(&pool, 1, 10).await?);
+    assert!(settings::remove_channel(&pool, 1, 10, BY).await?);
     assert_eq!(
-        settings::add_channel(&pool, ZAYDEN, 1, 10, false).await?,
+        settings::add_channel(&pool, ZAYDEN, 1, 10, false, BY).await?,
         Added::Reenabled
     );
     Ok(())
@@ -397,10 +399,10 @@ async fn free_guilds_get_one_channel(pool: PgPool) -> TestResult {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn pro_guilds_cap_at_five(pool: PgPool) -> TestResult {
     for channel in 10..15 {
-        settings::add_channel(&pool, ZAYDEN, 1, channel, true).await?;
+        settings::add_channel(&pool, ZAYDEN, 1, channel, true, BY).await?;
     }
     assert!(matches!(
-        settings::add_channel(&pool, ZAYDEN, 1, 15, true).await,
+        settings::add_channel(&pool, ZAYDEN, 1, 15, true, BY).await,
         Err(CountingError::ChannelLimit)
     ));
     Ok(())
@@ -434,10 +436,10 @@ async fn lowering_the_cap_clamps_quarters(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
     give_guild_quarters(&pool, 1, 2, 8).await?;
 
-    let lowered = saves::set_cap(&pool, ZAYDEN, 1, 1).await?;
+    let lowered = saves::set_cap(&pool, ZAYDEN, 1, 1, BY).await?;
     assert_eq!(lowered, GuildSaves { quarters: 4, cap: 1 });
     assert!(matches!(
-        saves::set_cap(&pool, ZAYDEN, 1, 6).await,
+        saves::set_cap(&pool, ZAYDEN, 1, 6, BY).await,
         Err(CountingError::InvalidCap)
     ));
     Ok(())
@@ -462,7 +464,7 @@ async fn last_count_tracks_the_latest_message(pool: PgPool) -> TestResult {
         })
     );
 
-    store::set_mode(&pool, 1, 10, Some(NumberSystem::Hex), None).await?;
+    store::set_mode(&pool, 1, 10, Some(NumberSystem::Hex), None, BY).await?;
     count(&pool, 10, 1, 102, 1).await?;
     let last = store::last_count(&pool, 10).await?.ok_or("missing last count")?;
     assert_eq!(last.system, NumberSystem::Hex);
@@ -476,7 +478,8 @@ async fn set_mode_records_an_admin_reset(pool: PgPool) -> TestResult {
         count(&pool, 10, 1 + value % 2, 100 + value, value).await?;
     }
 
-    let row = store::set_mode(&pool, 1, 10, Some(NumberSystem::Hex), None).await?;
+    let row =
+        store::set_mode(&pool, 1, 10, Some(NumberSystem::Hex), None, BY).await?;
     assert_eq!(row.system, NumberSystem::Hex);
     assert_eq!(row.state.idx, 0);
     assert_eq!(engine::expected(&row.state, row.rules), row.rules.sequence.nth(1));
@@ -502,7 +505,8 @@ async fn set_mode_validates(pool: PgPool) -> TestResult {
             1,
             10,
             Some(NumberSystem::Roman),
-            Some(Sequence::Step { start: 0, step: 1 })
+            Some(Sequence::Step { start: 0, step: 1 }),
+            BY
         )
         .await,
         Err(CountingError::Unrepresentable)
@@ -513,13 +517,14 @@ async fn set_mode_validates(pool: PgPool) -> TestResult {
             1,
             10,
             None,
-            Some(Sequence::Step { start: 1, step: 0 })
+            Some(Sequence::Step { start: 1, step: 0 }),
+            BY
         )
         .await,
         Err(CountingError::InvalidStep)
     ));
     assert!(matches!(
-        store::set_mode(&pool, 2, 10, None, Some(Sequence::Primes)).await,
+        store::set_mode(&pool, 2, 10, None, Some(Sequence::Primes), BY).await,
         Err(CountingError::NotCountingChannel)
     ));
     Ok(())
@@ -528,7 +533,7 @@ async fn set_mode_validates(pool: PgPool) -> TestResult {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn primes_channel_counts_primes(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
-    store::set_mode(&pool, 1, 10, None, Some(Sequence::Primes)).await?;
+    store::set_mode(&pool, 1, 10, None, Some(Sequence::Primes), BY).await?;
     for (i, value) in [2, 3, 5].into_iter().enumerate() {
         let user = 1 + i64::try_from(i)? % 2;
         let applied = count(&pool, 10, user, 100 + value, value).await?;
@@ -545,25 +550,32 @@ async fn primes_channel_counts_primes(pool: PgPool) -> TestResult {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn set_count_moves_the_run(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
-    let row = store::set_count(&pool, 1, 10, Some(10)).await?;
+    let row = store::set_count(&pool, 1, 10, Some(10), BY).await?;
     assert_eq!(row.state.idx, 10);
     assert_eq!(engine::expected(&row.state, row.rules), Some(11));
 
-    store::set_mode(&pool, 1, 10, None, Some(Sequence::Step { start: 1, step: 2 }))
-        .await?;
+    store::set_mode(
+        &pool,
+        1,
+        10,
+        None,
+        Some(Sequence::Step { start: 1, step: 2 }),
+        BY,
+    )
+    .await?;
     assert!(matches!(
-        store::set_count(&pool, 1, 10, Some(4)).await,
+        store::set_count(&pool, 1, 10, Some(4), BY).await,
         Err(CountingError::NotInSequence)
     ));
-    let row = store::set_count(&pool, 1, 10, Some(7)).await?;
+    let row = store::set_count(&pool, 1, 10, Some(7), BY).await?;
     assert_eq!(row.state.idx, 4);
 
-    let row = store::set_count(&pool, 1, 10, None).await?;
+    let row = store::set_count(&pool, 1, 10, None, BY).await?;
     assert_eq!(row.state.idx, 0);
 
-    store::set_mode(&pool, 1, 10, None, Some(Sequence::Primes)).await?;
+    store::set_mode(&pool, 1, 10, None, Some(Sequence::Primes), BY).await?;
     assert!(matches!(
-        store::set_count(&pool, 1, 10, Some(20_000_000)).await,
+        store::set_count(&pool, 1, 10, Some(20_000_000), BY).await,
         Err(CountingError::CountTooLarge)
     ));
     Ok(())
@@ -577,7 +589,7 @@ async fn checkpoints_restore_after_a_fail(pool: PgPool) -> TestResult {
         checkpoint_every: Some(2),
         ..RulesPatch::default()
     };
-    let config = settings::update_rules(&pool, 1, 10, patch).await?;
+    let config = settings::update_rules(&pool, 1, 10, patch, BY).await?;
     assert_eq!(config.checkpoint_every, 2);
     for value in 1..=5 {
         count(&pool, 10, 1, 100 + value, value).await?;
@@ -595,7 +607,10 @@ async fn checkpoints_restore_after_a_fail(pool: PgPool) -> TestResult {
     }
 
     let off = RulesPatch { checkpoint_every: Some(0), ..RulesPatch::default() };
-    assert_eq!(settings::update_rules(&pool, 1, 10, off).await?.checkpoint_every, 0);
+    assert_eq!(
+        settings::update_rules(&pool, 1, 10, off, BY).await?.checkpoint_every,
+        0
+    );
     Ok(())
 }
 
@@ -607,7 +622,7 @@ async fn cooldown_blocks_quick_recounts(pool: PgPool) -> TestResult {
         cooldown_secs: Some(3600),
         ..RulesPatch::default()
     };
-    settings::update_rules(&pool, 1, 10, patch).await?;
+    settings::update_rules(&pool, 1, 10, patch, BY).await?;
     let first = count(&pool, 10, 1, 100, 1).await?;
     assert!(matches!(first.verdict, Verdict::Counted { .. }));
     let second = count(&pool, 10, 1, 101, 2).await?;
@@ -618,22 +633,22 @@ async fn cooldown_blocks_quick_recounts(pool: PgPool) -> TestResult {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn bypass_roles(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
-    let config = settings::add_bypass_role(&pool, 1, 10, 500).await?;
+    let config = settings::add_bypass_role(&pool, 1, 10, 500, BY).await?;
     assert_eq!(config.bypass_role_ids, vec![500]);
-    let again = settings::add_bypass_role(&pool, 1, 10, 500).await?;
+    let again = settings::add_bypass_role(&pool, 1, 10, 500, BY).await?;
     assert_eq!(again.bypass_role_ids, vec![500]);
-    let removed = settings::remove_bypass_role(&pool, 1, 10, 500).await?;
+    let removed = settings::remove_bypass_role(&pool, 1, 10, 500, BY).await?;
     assert_eq!(removed.bypass_role_ids, Vec::<i64>::new());
 
     for role in 1..=25 {
-        settings::add_bypass_role(&pool, 1, 10, role).await?;
+        settings::add_bypass_role(&pool, 1, 10, role, BY).await?;
     }
     assert!(matches!(
-        settings::add_bypass_role(&pool, 1, 10, 26).await,
+        settings::add_bypass_role(&pool, 1, 10, 26, BY).await,
         Err(CountingError::BypassRoleLimit)
     ));
     assert!(matches!(
-        settings::add_bypass_role(&pool, 2, 10, 1).await,
+        settings::add_bypass_role(&pool, 2, 10, 1, BY).await,
         Err(CountingError::NotCountingChannel)
     ));
     Ok(())
@@ -643,7 +658,7 @@ async fn bypass_roles(pool: PgPool) -> TestResult {
 async fn webhook_credentials(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
     let (config, inserted) =
-        settings::enable_webhook(&pool, 1, 10, Some((5, "s3cr3t"))).await?;
+        settings::enable_webhook(&pool, 1, 10, Some((5, "s3cr3t")), BY).await?;
     assert!(config.webhook);
     assert!(inserted);
 
@@ -653,7 +668,7 @@ async fn webhook_credentials(pool: PgPool) -> TestResult {
     assert!(!format!("{creds:?}").contains("s3cr3t"));
 
     let (_, inserted) =
-        settings::enable_webhook(&pool, 1, 10, Some((6, "other"))).await?;
+        settings::enable_webhook(&pool, 1, 10, Some((6, "other")), BY).await?;
     assert!(!inserted);
     let kept = settings::webhook_creds(&pool, 10).await?.ok_or("missing creds")?;
     assert_eq!(kept.id, 5);
@@ -666,18 +681,18 @@ async fn webhook_credentials(pool: PgPool) -> TestResult {
     let config = settings::load(&pool, 10).await?.ok_or("missing config")?;
     assert!(!config.webhook);
 
-    settings::enable_webhook(&pool, 1, 10, Some((8, "a"))).await?;
-    let (config, old) = settings::disable_webhook(&pool, 1, 10).await?;
+    settings::enable_webhook(&pool, 1, 10, Some((8, "a")), BY).await?;
+    let (config, old) = settings::disable_webhook(&pool, 1, 10, BY).await?;
     assert!(!config.webhook);
     assert_eq!(old.map(|old| old.id), Some(8));
     assert!(settings::webhook_creds(&pool, 10).await?.is_none());
 
-    settings::enable_webhook(&pool, 1, 10, Some((9, "b"))).await?;
+    settings::enable_webhook(&pool, 1, 10, Some((9, "b")), BY).await?;
     let taken = settings::take_webhook(&pool, 10).await?;
     assert_eq!(taken.map(|taken| taken.id), Some(9));
     assert!(settings::take_webhook(&pool, 10).await?.is_none());
     assert!(matches!(
-        settings::enable_webhook(&pool, 2, 10, None).await,
+        settings::enable_webhook(&pool, 2, 10, None, BY).await,
         Err(CountingError::NotCountingChannel)
     ));
     Ok(())
@@ -742,9 +757,9 @@ async fn mismatched_or_lenient_submissions_write_nothing(
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn finishing_a_sequence_restarts_it(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
-    store::set_mode(&pool, 1, 10, Some(NumberSystem::Roman), None).await?;
+    store::set_mode(&pool, 1, 10, Some(NumberSystem::Roman), None, BY).await?;
     assert!(matches!(
-        store::set_count(&pool, 1, 10, Some(3999)).await,
+        store::set_count(&pool, 1, 10, Some(3999), BY).await,
         Err(CountingError::Unrepresentable)
     ));
     assert!(matches!(
@@ -753,12 +768,13 @@ async fn finishing_a_sequence_restarts_it(pool: PgPool) -> TestResult {
             1,
             10,
             None,
-            Some(Sequence::Step { start: 4000, step: 1 })
+            Some(Sequence::Step { start: 4000, step: 1 }),
+            BY
         )
         .await,
         Err(CountingError::Unrepresentable)
     ));
-    store::set_count(&pool, 1, 10, Some(3998)).await?;
+    store::set_count(&pool, 1, 10, Some(3998), BY).await?;
 
     let applied = count(&pool, 10, 1, 100, 3999).await?;
     assert!(matches!(applied.verdict, Verdict::Completed {
@@ -837,7 +853,7 @@ async fn high_board_includes_live_run(pool: PgPool) -> TestResult {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn failure_reports_the_fail_role(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
-    settings::set_fail_role(&pool, 1, 10, Some(555), 5).await?;
+    settings::set_fail_role(&pool, 1, 10, Some(555), 5, BY).await?;
     count(&pool, 10, 1, 100, 1).await?;
 
     let failed = count(&pool, 10, 1, 101, 2).await?;
@@ -851,10 +867,10 @@ async fn failure_reports_the_fail_role(pool: PgPool) -> TestResult {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn removing_a_channel_turns_reposts_off(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
-    settings::enable_webhook(&pool, 1, 10, Some((5, "s3cr3t"))).await?;
-    assert!(settings::remove_channel(&pool, 1, 10).await?);
+    settings::enable_webhook(&pool, 1, 10, Some((5, "s3cr3t")), BY).await?;
+    assert!(settings::remove_channel(&pool, 1, 10, BY).await?);
     assert_eq!(
-        settings::add_channel(&pool, ZAYDEN, 1, 10, true).await?,
+        settings::add_channel(&pool, ZAYDEN, 1, 10, true, BY).await?,
         Added::Reenabled
     );
     let config = settings::load(&pool, 10).await?.ok_or("missing config")?;
@@ -883,7 +899,7 @@ async fn user_correct_counts_each_users_hits(pool: PgPool) -> TestResult {
 async fn timeout_role_fires_on_the_third_ruin(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
     let role = TimeoutRole { role_id: 777, fails: 3, window_secs: 3600, secs: 600 };
-    let config = settings::set_timeout_role(&pool, 1, 10, Some(role)).await?;
+    let config = settings::set_timeout_role(&pool, 1, 10, Some(role), BY).await?;
     assert_eq!(config.timeout, Some(role));
 
     for ruin in 1..=3_i64 {
@@ -901,7 +917,7 @@ async fn timeout_role_fires_on_the_third_ruin(pool: PgPool) -> TestResult {
         );
     }
 
-    let cleared = settings::set_timeout_role(&pool, 1, 10, None).await?;
+    let cleared = settings::set_timeout_role(&pool, 1, 10, None, BY).await?;
     assert_eq!(cleared.timeout, None);
     count(&pool, 10, 1, 2000, 1).await?;
     let failed = count(&pool, 10, 1, 2001, 2).await?;
@@ -912,7 +928,7 @@ async fn timeout_role_fires_on_the_third_ruin(pool: PgPool) -> TestResult {
     }));
     let bad = TimeoutRole { fails: 0, ..role };
     assert!(matches!(
-        settings::set_timeout_role(&pool, 1, 10, Some(bad)).await,
+        settings::set_timeout_role(&pool, 1, 10, Some(bad), BY).await,
         Err(CountingError::InvalidTimeoutRole)
     ));
     Ok(())
@@ -988,8 +1004,15 @@ async fn hold(pool: &PgPool, role: i64, user: i64) -> Result<(), CountingError> 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn a_second_counter_takes_the_unique_role_over(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
-    settings::set_unique_role(&pool, 1, 10, UniqueRoleKind::LastCounter, Some(5))
-        .await?;
+    settings::set_unique_role(
+        &pool,
+        1,
+        10,
+        UniqueRoleKind::LastCounter,
+        Some(5),
+        BY,
+    )
+    .await?;
     hold(&pool, 5, 1).await?;
     assert_eq!(grants(&pool).await?, [unique(10, 5, 1)]);
 
@@ -1004,9 +1027,17 @@ async fn unique_roles_of_a_channel_keep_their_own_holders(
     pool: PgPool,
 ) -> TestResult {
     setup(&pool, 1, 10).await?;
-    settings::set_unique_role(&pool, 1, 10, UniqueRoleKind::LastCounter, Some(5))
+    settings::set_unique_role(
+        &pool,
+        1,
+        10,
+        UniqueRoleKind::LastCounter,
+        Some(5),
+        BY,
+    )
+    .await?;
+    settings::set_unique_role(&pool, 1, 10, UniqueRoleKind::Ruiner, Some(6), BY)
         .await?;
-    settings::set_unique_role(&pool, 1, 10, UniqueRoleKind::Ruiner, Some(6)).await?;
     hold(&pool, 5, 1).await?;
     hold(&pool, 6, 1).await?;
     hold(&pool, 6, 2).await?;
@@ -1026,21 +1057,29 @@ async fn a_unique_role_is_released_once_nothing_names_it(
         &Trigger::At(5),
         &Action::UniqueRole(5),
         FREE_RULES,
+        BY,
     )
     .await?;
     for kind in [UniqueRoleKind::LastCounter, UniqueRoleKind::Ruiner] {
-        settings::set_unique_role(&pool, 1, 10, kind, Some(5)).await?;
+        settings::set_unique_role(&pool, 1, 10, kind, Some(5), BY).await?;
     }
     hold(&pool, 5, 1).await?;
     let held = [unique(10, 5, 1)];
 
-    assert!(automation_store::remove_rule(&pool, 1, 10, rule).await?);
+    assert!(automation_store::remove_rule(&pool, 1, 10, rule, BY).await?);
     assert_eq!(grants(&pool).await?, held);
-    settings::set_unique_role(&pool, 1, 10, UniqueRoleKind::LastCounter, Some(6))
-        .await?;
+    settings::set_unique_role(
+        &pool,
+        1,
+        10,
+        UniqueRoleKind::LastCounter,
+        Some(6),
+        BY,
+    )
+    .await?;
     assert_eq!(grants(&pool).await?, held);
     let config =
-        settings::set_unique_role(&pool, 1, 10, UniqueRoleKind::Ruiner, None)
+        settings::set_unique_role(&pool, 1, 10, UniqueRoleKind::Ruiner, None, BY)
             .await?;
     assert_eq!(config.ruiner_role_id, None);
     assert_eq!(grants(&pool).await?, []);
@@ -1050,7 +1089,8 @@ async fn a_unique_role_is_released_once_nothing_names_it(
     assert_eq!(grants(&pool).await?, []);
 
     assert!(matches!(
-        settings::set_unique_role(&pool, 2, 10, UniqueRoleKind::Ruiner, None).await,
+        settings::set_unique_role(&pool, 2, 10, UniqueRoleKind::Ruiner, None, BY)
+            .await,
         Err(CountingError::NotCountingChannel)
     ));
     Ok(())
@@ -1069,6 +1109,7 @@ async fn rules_enforce_limits_and_clean_up(pool: PgPool) -> TestResult {
                 &Trigger::At(n),
                 &Action::UniqueRole(5),
                 FREE_RULES,
+                BY,
             )
             .await?,
         );
@@ -1080,7 +1121,8 @@ async fn rules_enforce_limits_and_clean_up(pool: PgPool) -> TestResult {
             10,
             &Trigger::Fail,
             &Action::Pin,
-            FREE_RULES
+            FREE_RULES,
+            BY
         )
         .await,
         Err(CountingError::RuleLimitFree)
@@ -1092,6 +1134,7 @@ async fn rules_enforce_limits_and_clean_up(pool: PgPool) -> TestResult {
         &Trigger::Fail,
         &Action::Pin,
         PRO_RULES,
+        BY,
     )
     .await?;
     assert!(matches!(
@@ -1101,7 +1144,8 @@ async fn rules_enforce_limits_and_clean_up(pool: PgPool) -> TestResult {
             10,
             &Trigger::Fail,
             &Action::Pin,
-            PRO_RULES
+            PRO_RULES,
+            BY
         )
         .await,
         Err(CountingError::NotCountingChannel)
@@ -1113,7 +1157,8 @@ async fn rules_enforce_limits_and_clean_up(pool: PgPool) -> TestResult {
             10,
             &Trigger::AtLeast(1),
             &Action::Lock,
-            PRO_RULES
+            PRO_RULES,
+            BY
         )
         .await,
         Err(CountingError::InvalidRule(RuleError::TooFrequent))
@@ -1128,13 +1173,13 @@ async fn rules_enforce_limits_and_clean_up(pool: PgPool) -> TestResult {
     let [first, second, third] = ids.as_slice() else {
         return Err("expected three ids".into());
     };
-    assert!(!automation_store::remove_rule(&pool, 2, 10, *first).await?);
-    assert!(automation_store::remove_rule(&pool, 1, 10, *first).await?);
-    assert!(automation_store::remove_rule(&pool, 1, 10, *second).await?);
+    assert!(!automation_store::remove_rule(&pool, 2, 10, *first, BY).await?);
+    assert!(automation_store::remove_rule(&pool, 1, 10, *first, BY).await?);
+    assert!(automation_store::remove_rule(&pool, 1, 10, *second, BY).await?);
     assert_eq!(grants(&pool).await?, [unique(10, 5, 1)]);
-    assert!(automation_store::remove_rule(&pool, 1, 10, *third).await?);
+    assert!(automation_store::remove_rule(&pool, 1, 10, *third, BY).await?);
     assert_eq!(grants(&pool).await?, []);
-    assert!(!automation_store::remove_rule(&pool, 1, 10, *third).await?);
+    assert!(!automation_store::remove_rule(&pool, 1, 10, *third, BY).await?);
 
     let cache = automation_store::AutomationCache::new();
     let loaded = cache.get(&pool, 10).await?;
@@ -1235,19 +1280,19 @@ async fn goals_must_be_ahead_and_clear_once(pool: PgPool) -> TestResult {
     count(&pool, 10, 1, 100, 1).await?;
     count(&pool, 10, 2, 101, 2).await?;
     assert!(matches!(
-        settings::set_goal(&pool, 1, 10, Some(2)).await,
+        settings::set_goal(&pool, 1, 10, Some(2), BY).await,
         Err(CountingError::GoalBehind)
     ));
     assert!(matches!(
-        settings::set_goal(&pool, 2, 10, Some(5)).await,
+        settings::set_goal(&pool, 2, 10, Some(5), BY).await,
         Err(CountingError::NotCountingChannel)
     ));
-    assert_eq!(settings::set_goal(&pool, 1, 10, Some(3)).await?.goal, Some(3));
+    assert_eq!(settings::set_goal(&pool, 1, 10, Some(3), BY).await?.goal, Some(3));
     assert!(!settings::clear_goal_if(&pool, 10, 4).await?);
     assert!(settings::clear_goal_if(&pool, 10, 3).await?);
     assert!(!settings::clear_goal_if(&pool, 10, 3).await?);
-    settings::set_goal(&pool, 1, 10, Some(9)).await?;
-    assert_eq!(settings::set_goal(&pool, 1, 10, None).await?.goal, None);
+    settings::set_goal(&pool, 1, 10, Some(9), BY).await?;
+    assert_eq!(settings::set_goal(&pool, 1, 10, None, BY).await?.goal, None);
     Ok(())
 }
 
@@ -1263,7 +1308,7 @@ async fn new_settings_default_and_patch(pool: PgPool) -> TestResult {
         easter_eggs: Some(false),
         ..RulesPatch::default()
     };
-    let config = settings::update_rules(&pool, 1, 10, patch).await?;
+    let config = settings::update_rules(&pool, 1, 10, patch, BY).await?;
     assert!(config.topic);
     assert!(!config.easter_eggs);
     Ok(())
@@ -1272,9 +1317,12 @@ async fn new_settings_default_and_patch(pool: PgPool) -> TestResult {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn liveboard_upsert_keeps_message_for_same_target(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
-    assert_eq!(automation_store::upsert_liveboard(&pool, 1, 10, 500).await?, None);
+    assert_eq!(
+        automation_store::upsert_liveboard(&pool, 1, 10, 500, BY).await?,
+        None
+    );
     automation_store::set_liveboard_message(&pool, 10, 500, 900).await?;
-    let old = automation_store::upsert_liveboard(&pool, 1, 10, 500).await?;
+    let old = automation_store::upsert_liveboard(&pool, 1, 10, 500, BY).await?;
     assert_eq!(old.map(|b| b.message_id), Some(Some(900)));
     let kept = automation_store::liveboard(&pool, 10).await?;
     assert_eq!(kept.map(|b| b.message_id), Some(Some(900)));
@@ -1286,9 +1334,9 @@ async fn liveboard_new_target_resets_message_and_delete_returns_row(
     pool: PgPool,
 ) -> TestResult {
     setup(&pool, 1, 10).await?;
-    automation_store::upsert_liveboard(&pool, 1, 10, 500).await?;
+    automation_store::upsert_liveboard(&pool, 1, 10, 500, BY).await?;
     automation_store::set_liveboard_message(&pool, 10, 500, 900).await?;
-    let old = automation_store::upsert_liveboard(&pool, 1, 10, 600).await?;
+    let old = automation_store::upsert_liveboard(&pool, 1, 10, 600, BY).await?;
     assert_eq!(old.map(|b| b.target_channel_id), Some(500));
     let moved = automation_store::liveboard(&pool, 10).await?;
     assert_eq!(
@@ -1296,8 +1344,8 @@ async fn liveboard_new_target_resets_message_and_delete_returns_row(
         Some((600, None))
     );
 
-    assert!(automation_store::delete_liveboard(&pool, 2, 10).await?.is_none());
-    let deleted = automation_store::delete_liveboard(&pool, 1, 10).await?;
+    assert!(automation_store::delete_liveboard(&pool, 2, 10, BY).await?.is_none());
+    let deleted = automation_store::delete_liveboard(&pool, 1, 10, BY).await?;
     assert_eq!(deleted.map(|b| b.target_channel_id), Some(600));
     assert!(automation_store::liveboard(&pool, 10).await?.is_none());
     Ok(())
@@ -1306,7 +1354,7 @@ async fn liveboard_new_target_resets_message_and_delete_returns_row(
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn liveboard_rejects_foreign_guild(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
-    let result = automation_store::upsert_liveboard(&pool, 2, 10, 500).await;
+    let result = automation_store::upsert_liveboard(&pool, 2, 10, 500, BY).await;
     assert!(matches!(result, Err(CountingError::NotCountingChannel)));
     Ok(())
 }
@@ -1377,7 +1425,7 @@ async fn ranked_counts_increment_on_a_default_channel(pool: PgPool) -> TestResul
 async fn solo_runs_stop_ranking_until_they_end(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
     let solo = RulesPatch { consecutive: Some(0), ..RulesPatch::default() };
-    settings::update_rules(&pool, 1, 10, solo).await?;
+    settings::update_rules(&pool, 1, 10, solo, BY).await?;
     assert_eq!(flags(&pool, 10).await?, (true, false));
     for value in 1..=3 {
         count(&pool, 10, 1, 100 + value, value).await?;
@@ -1386,7 +1434,7 @@ async fn solo_runs_stop_ranking_until_they_end(pool: PgPool) -> TestResult {
     assert_eq!(ranked_of(&pool, 10, 1).await?, 0);
 
     let back = RulesPatch { consecutive: Some(1), ..RulesPatch::default() };
-    settings::update_rules(&pool, 1, 10, back).await?;
+    settings::update_rules(&pool, 1, 10, back, BY).await?;
     assert_eq!(flags(&pool, 10).await?, (true, false));
     count(&pool, 10, 2, 200, 4).await?;
     assert_eq!(ranked_of(&pool, 10, 2).await?, 0);
@@ -1412,7 +1460,7 @@ async fn solo_runs_stop_ranking_until_they_end(pool: PgPool) -> TestResult {
 async fn checkpoint_runs_stay_no_fail_after_a_resume(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
     let on = RulesPatch { checkpoint_every: Some(2), ..RulesPatch::default() };
-    settings::update_rules(&pool, 1, 10, on).await?;
+    settings::update_rules(&pool, 1, 10, on, BY).await?;
     assert_eq!(flags(&pool, 10).await?, (false, true));
     fill(&pool, 10, 1, 5, 1, 2).await?;
     assert_eq!(ranked_of(&pool, 10, 1).await?, 0);
@@ -1430,7 +1478,7 @@ async fn checkpoint_runs_stay_no_fail_after_a_resume(pool: PgPool) -> TestResult
     assert!(run.no_fail);
 
     let off = RulesPatch { checkpoint_every: Some(0), ..RulesPatch::default() };
-    settings::update_rules(&pool, 1, 10, off).await?;
+    settings::update_rules(&pool, 1, 10, off, BY).await?;
     assert_eq!(flags(&pool, 10).await?, (false, true));
     ruin(&pool, 10, 3).await?;
     let row = store::channel(&pool, 10).await?.ok_or("missing channel")?;
@@ -1442,13 +1490,13 @@ async fn checkpoint_runs_stay_no_fail_after_a_resume(pool: PgPool) -> TestResult
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn set_count_marks_no_fail_and_zero_is_ranked(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
-    let row = store::set_count(&pool, 1, 10, Some(10)).await?;
+    let row = store::set_count(&pool, 1, 10, Some(10), BY).await?;
     assert!(row.run_no_fail);
     assert!(!row.run_solo);
     count(&pool, 10, 1, 100, 11).await?;
     assert_eq!(ranked_of(&pool, 10, 1).await?, 0);
 
-    let row = store::set_count(&pool, 1, 10, None).await?;
+    let row = store::set_count(&pool, 1, 10, None, BY).await?;
     assert!(!row.run_no_fail);
     count(&pool, 10, 1, 101, 1).await?;
     assert_eq!(ranked_of(&pool, 10, 1).await?, 1);
@@ -1468,11 +1516,11 @@ async fn set_count_marks_no_fail_and_zero_is_ranked(pool: PgPool) -> TestResult 
 async fn admin_reset_and_completion_copy_the_run_flags(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
     let solo = RulesPatch { consecutive: Some(0), ..RulesPatch::default() };
-    settings::update_rules(&pool, 1, 10, solo).await?;
+    settings::update_rules(&pool, 1, 10, solo, BY).await?;
     for value in 1..=2 {
         count(&pool, 10, 1, 100 + value, value).await?;
     }
-    store::set_mode(&pool, 1, 10, None, None).await?;
+    store::set_mode(&pool, 1, 10, None, None, BY).await?;
     let reset = sqlx::query!(
         "SELECT solo, no_fail FROM counting_runs WHERE channel_id = $1 AND reason = 'admin_reset'",
         10_i64
@@ -1484,8 +1532,8 @@ async fn admin_reset_and_completion_copy_the_run_flags(pool: PgPool) -> TestResu
     assert_eq!(flags(&pool, 10).await?, (true, false));
 
     setup(&pool, 1, 11).await?;
-    store::set_mode(&pool, 1, 11, Some(NumberSystem::Roman), None).await?;
-    store::set_count(&pool, 1, 11, Some(3998)).await?;
+    store::set_mode(&pool, 1, 11, Some(NumberSystem::Roman), None, BY).await?;
+    store::set_count(&pool, 1, 11, Some(3998), BY).await?;
     let applied = count(&pool, 11, 5, 500, 3999).await?;
     assert!(matches!(applied.verdict, Verdict::Completed { .. }));
     assert_eq!(ranked_of(&pool, 11, 5).await?, 0);
@@ -1508,10 +1556,10 @@ async fn seed_world(pool: &PgPool) -> TestResult {
     setup(pool, 4, 40).await?;
     setup(pool, 5, 50).await?;
     let solo = RulesPatch { consecutive: Some(0), ..RulesPatch::default() };
-    settings::update_rules(pool, 3, 30, solo).await?;
+    settings::update_rules(pool, 3, 30, solo, BY).await?;
     let hidden = RulesPatch { global_listed: Some(false), ..RulesPatch::default() };
-    settings::update_rules(pool, 4, 40, hidden).await?;
-    store::set_count(pool, 5, 50, Some(10)).await?;
+    settings::update_rules(pool, 4, 40, hidden, BY).await?;
+    store::set_count(pool, 5, 50, Some(10), BY).await?;
 
     fill(pool, 10, 1, 3, 1, 2).await?;
     fill(pool, 20, 1, 5, 3, 4).await?;
@@ -1810,7 +1858,7 @@ async fn saves_and_purchases_are_isolated_by_slot(pool: PgPool) -> TestResult {
     ));
     assert_eq!(coins_of(&pool, 7).await?, 7_000);
 
-    saves::set_cap(&pool, ZAYDEN, 1, 4).await?;
+    saves::set_cap(&pool, ZAYDEN, 1, 4, BY).await?;
     assert_eq!(saves::guild(&pool, ZAYDEN, 1).await?.cap, 4);
     assert_eq!(saves::guild(&pool, Slot::Maria, 1).await?.cap, 2);
     Ok(())
@@ -1904,8 +1952,8 @@ async fn recent_runs_are_scoped_limited_and_oldest_first(
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn filters_add_list_remove(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
-    let first = filter::add(&pool, 1, 10, "(?i)^nice").await?;
-    let second = filter::add(&pool, 1, 10, "bad").await?;
+    let first = filter::add(&pool, 1, 10, "(?i)^nice", BY).await?;
+    let second = filter::add(&pool, 1, 10, "bad", BY).await?;
     let listed = filter::list(&pool, 1, 10).await?;
     assert_eq!(listed.iter().map(|f| f.id).collect::<Vec<_>>(), vec![
         first.id, second.id
@@ -1914,21 +1962,21 @@ async fn filters_add_list_remove(pool: PgPool) -> TestResult {
     assert_eq!(filter::list(&pool, 2, 10).await?, Vec::new());
 
     assert!(matches!(
-        filter::add(&pool, 1, 10, "bad").await,
+        filter::add(&pool, 1, 10, "bad", BY).await,
         Err(CountingError::FilterExists)
     ));
     assert!(matches!(
-        filter::add(&pool, 1, 10, "(").await,
+        filter::add(&pool, 1, 10, "(", BY).await,
         Err(CountingError::InvalidFilter(PatternError::Invalid))
     ));
     assert!(matches!(
-        filter::add(&pool, 2, 10, "x").await,
+        filter::add(&pool, 2, 10, "x", BY).await,
         Err(CountingError::NotCountingChannel)
     ));
-    assert!(!filter::remove(&pool, 2, 10, first.id).await?);
-    assert!(!filter::remove(&pool, 1, 11, first.id).await?);
-    assert!(filter::remove(&pool, 1, 10, first.id).await?);
-    assert!(!filter::remove(&pool, 1, 10, first.id).await?);
+    assert!(!filter::remove(&pool, 2, 10, first.id, BY).await?);
+    assert!(!filter::remove(&pool, 1, 11, first.id, BY).await?);
+    assert!(filter::remove(&pool, 1, 10, first.id, BY).await?);
+    assert!(!filter::remove(&pool, 1, 10, first.id, BY).await?);
     assert_eq!(filter::list(&pool, 1, 10).await?.len(), 1);
     Ok(())
 }
@@ -1937,14 +1985,14 @@ async fn filters_add_list_remove(pool: PgPool) -> TestResult {
 async fn filters_stop_at_ten(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
     for n in 0..10 {
-        filter::add(&pool, 1, 10, &format!("f{n}")).await?;
+        filter::add(&pool, 1, 10, &format!("f{n}"), BY).await?;
     }
     assert!(matches!(
-        filter::add(&pool, 1, 10, "extra").await,
+        filter::add(&pool, 1, 10, "extra", BY).await,
         Err(CountingError::FilterLimit)
     ));
     assert!(matches!(
-        filter::add(&pool, 1, 10, "f3").await,
+        filter::add(&pool, 1, 10, "f3", BY).await,
         Err(CountingError::FilterExists)
     ));
     Ok(())
@@ -1955,7 +2003,7 @@ async fn filter_cache_loads_and_invalidates(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
     let cache = filter::FilterCache::new();
     assert!(cache.get(&pool, 10).await?.is_empty());
-    filter::add(&pool, 1, 10, "^x").await?;
+    filter::add(&pool, 1, 10, "^x", BY).await?;
     assert!(cache.get(&pool, 10).await?.is_empty());
     cache.invalidate(10).await;
     let patterns = cache.get(&pool, 10).await?;
@@ -1967,8 +2015,16 @@ async fn filter_cache_loads_and_invalidates(pool: PgPool) -> TestResult {
 async fn regex_and_set_count_rules_round_trip(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
     let regex = Trigger::Regex(Pattern::new("(?i)^nice")?);
-    automation_store::add_rule(&pool, 1, 10, &regex, &Action::AddRole(5), PRO_RULES)
-        .await?;
+    automation_store::add_rule(
+        &pool,
+        1,
+        10,
+        &regex,
+        &Action::AddRole(5),
+        PRO_RULES,
+        BY,
+    )
+    .await?;
     automation_store::add_rule(
         &pool,
         1,
@@ -1976,6 +2032,7 @@ async fn regex_and_set_count_rules_round_trip(pool: PgPool) -> TestResult {
         &Trigger::At(1000),
         &Action::SetCount(0),
         PRO_RULES,
+        BY,
     )
     .await?;
     let rules = automation_store::list_rules(&pool, 1, 10).await?;
@@ -2028,7 +2085,7 @@ async fn set_count_if_checks_the_guard(pool: PgPool) -> TestResult {
 async fn new_systems_pass_the_database_check(pool: PgPool) -> TestResult {
     setup(&pool, 1, 10).await?;
     for system in [NumberSystem::Tenths, NumberSystem::Time, NumberSystem::Base64] {
-        let row = store::set_mode(&pool, 1, 10, Some(system), None).await?;
+        let row = store::set_mode(&pool, 1, 10, Some(system), None, BY).await?;
         assert_eq!(row.system, system);
         let config = settings::load(&pool, 10).await?.ok_or("config")?;
         assert_eq!(config.system, system);

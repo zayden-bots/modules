@@ -3,9 +3,12 @@ use std::time::Duration;
 
 use moka::future::Cache;
 use sqlx::PgPool;
+use zayden_app::config::{Shown, added, removed};
+use zayden_app::mod_log::Editor;
 
 use crate::error::{CountingError, Result};
 use crate::pattern::Pattern;
+use crate::settings::area;
 
 pub const MAX_FILTERS: i64 = 10;
 
@@ -47,9 +50,11 @@ pub async fn add(
     guild_id: i64,
     channel_id: i64,
     source: &str,
+    by: Editor,
 ) -> Result<Filter> {
     let pattern = Pattern::new(source).map_err(CountingError::InvalidFilter)?;
     let mut tx = pool.begin().await?;
+    area(channel_id).lock(&mut tx, guild_id).await?;
     sqlx::query_scalar!(
         "SELECT channel_id FROM counting_channels
         WHERE channel_id = $1 AND guild_id = $2 AND enabled FOR UPDATE",
@@ -89,6 +94,8 @@ pub async fn add(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(CountingError::FilterExists)?;
+    let line = added(format_args!("filter {}", Shown::code(pattern.as_str())));
+    area(channel_id).log(&mut tx, guild_id, by, &[line]).await?;
     tx.commit().await?;
     Ok(Filter { id, pattern })
 }
@@ -98,19 +105,27 @@ pub async fn remove(
     guild_id: i64,
     channel_id: i64,
     id: i64,
+    by: Editor,
 ) -> Result<bool> {
-    let removed = sqlx::query!(
+    let mut tx = pool.begin().await?;
+    area(channel_id).lock(&mut tx, guild_id).await?;
+    let pattern = sqlx::query_scalar!(
         "DELETE FROM counting_filters f USING counting_channels c
         WHERE f.id = $1 AND f.channel_id = $2
-            AND c.channel_id = f.channel_id AND c.guild_id = $3",
+            AND c.channel_id = f.channel_id AND c.guild_id = $3
+        RETURNING f.pattern",
         id,
         channel_id,
         guild_id
     )
-    .execute(pool)
-    .await?
-    .rows_affected();
-    Ok(removed == 1)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(pattern) = &pattern {
+        let line = removed(format_args!("filter {}", Shown::code(pattern)));
+        area(channel_id).log(&mut tx, guild_id, by, &[line]).await?;
+    }
+    tx.commit().await?;
+    Ok(pattern.is_some())
 }
 
 async fn load(pool: &PgPool, channel_id: i64) -> Result<Arc<[Pattern]>> {

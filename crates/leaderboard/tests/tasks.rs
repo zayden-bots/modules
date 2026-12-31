@@ -11,16 +11,18 @@ use defs::MEMBERS;
 use jiff::{SignedDuration, Timestamp};
 use leaderboard::LeaderboardModule;
 use leaderboard::podium::{self, Added, NewRule};
-use leaderboard::posts::{self, NewLive};
+use leaderboard::posts::{self, NewLive, Payout};
 use leaderboard::tasks::{CLOSE, GUILD, GuildPayload, tick};
 use queue::take_tasks;
 use serde_json::Value;
 use serenity::all::{ApplicationId, UserId};
 use sqlx::PgPool;
 use zayden_app::applications::{AppKind, Slot};
+use zayden_app::mod_log::Editor;
 use zayden_core::{Identity, Module, Scheduled};
 
 const CUSTOM_APP: i64 = 2_001;
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 /// 2026-12-16 12:00 UTC.
 const NOW: Timestamp = Timestamp::constant(1_797_422_400, 0);
 
@@ -41,10 +43,9 @@ async fn rule(pool: &PgPool, guild: i64, slot: Slot) -> sqlx::Result<()> {
         places: 1,
         role_id: Some(500),
         announce_channel_id: None,
-        created_by: 1,
     };
     let mut conn = pool.acquire().await?;
-    let added = podium::add(&mut conn, guild, slot, &rule).await?;
+    let added = podium::add(&mut conn, guild, slot, &rule, BY).await?;
     assert!(matches!(added, Added::Saved(_)), "{added:?}");
     Ok(())
 }
@@ -58,7 +59,7 @@ async fn live_board(pool: &PgPool, guild: i64) -> sqlx::Result<()> {
         channel_id: 600,
     };
     let mut conn = pool.acquire().await?;
-    let added = posts::add_live(&mut conn, guild, Slot::Zayden, &post).await?;
+    let added = posts::add_live(&mut conn, guild, Slot::Zayden, &post, BY).await?;
     assert!(matches!(added, Added::Saved(_)), "{added:?}");
     Ok(())
 }
@@ -126,16 +127,9 @@ async fn tick_queues_one_task_per_served_guild(pool: PgPool) {
     rule(&pool, 3, Slot::Zayden).await.unwrap();
     live_board(&pool, 3).await.unwrap();
     let mut conn = pool.acquire().await.unwrap();
-    posts::set_results(
-        &mut conn,
-        4,
-        Slot::Zayden,
-        "fake.weekly",
-        BoardPeriod::Week,
-        600,
-    )
-    .await
-    .unwrap();
+    let payout =
+        Payout { key: "fake.weekly", period: BoardPeriod::Week, name: "Draw" };
+    posts::set_results(&mut conn, 4, Slot::Zayden, payout, 600, BY).await.unwrap();
     drop(conn);
     rule(&pool, 5, Slot::Zayden).await.unwrap();
     custom_bot(&pool, 5).await.unwrap();

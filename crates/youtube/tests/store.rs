@@ -13,6 +13,10 @@ use youtube::store::{
     insert_video,
     is_subscribed,
 };
+use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
+
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 
 fn video(id: &str, channel: &str) -> YoutubeVideo {
     YoutubeVideo {
@@ -114,7 +118,7 @@ async fn a_second_guild_on_a_channel_reuses_its_hub_secret(pool: PgPool) {
     sqlx::query!("INSERT INTO guilds (id) VALUES (4)").execute(&pool).await.unwrap();
 
     let secret =
-        YoutubeConnection::connect(&pool, 4, &channel("shared"), 9004, "fresh")
+        YoutubeConnection::connect(&pool, 4, &channel("shared"), "fresh", BY)
             .await
             .unwrap();
     assert_eq!(secret, "fresh", "a new channel takes the offered secret");
@@ -127,8 +131,8 @@ async fn a_second_guild_on_a_channel_reuses_its_hub_secret(pool: PgPool) {
             title: "Renamed".to_owned(),
             uploads_playlist_id: "UUshared".to_owned(),
         },
-        9004,
         "ignored",
+        BY,
     )
     .await
     .unwrap();
@@ -144,21 +148,21 @@ async fn a_second_guild_on_a_channel_reuses_its_hub_secret(pool: PgPool) {
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("youtube"))]
 async fn the_hub_subscription_outlives_all_but_the_last_guild(pool: PgPool) {
     assert_eq!(
-        YoutubeConnection::delete(&pool, 1).await.unwrap().as_deref(),
+        YoutubeConnection::delete(&pool, 1, BY).await.unwrap().as_deref(),
         Some("UCshared")
     );
     assert!(
         YoutubeConnection::channel_has_connections(&pool, "UCshared").await.unwrap()
     );
 
-    YoutubeConnection::delete(&pool, 2).await.unwrap();
+    YoutubeConnection::delete(&pool, 2, BY).await.unwrap();
     assert!(
         !YoutubeConnection::channel_has_connections(&pool, "UCshared")
             .await
             .unwrap()
     );
 
-    assert_eq!(YoutubeConnection::delete(&pool, 2).await.unwrap(), None);
+    assert_eq!(YoutubeConnection::delete(&pool, 2, BY).await.unwrap(), None);
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("youtube"))]
@@ -215,7 +219,7 @@ async fn a_confirmed_lease_is_recorded_and_can_be_cleared(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("youtube"))]
 async fn a_connected_channel_keeps_its_videos(pool: PgPool) {
-    YoutubeConnection::delete(&pool, 1).await.unwrap();
+    YoutubeConnection::delete(&pool, 1, BY).await.unwrap();
 
     assert_eq!(
         YoutubeChannelRow::forget_videos(&pool, "UCshared").await.unwrap(),
@@ -235,8 +239,8 @@ async fn a_connected_channel_keeps_its_videos(pool: PgPool) {
 /// unseeded: the next poll absorbs the back catalogue rather than announcing it.
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("youtube"))]
 async fn the_last_disconnect_forgets_videos_but_keeps_the_channel(pool: PgPool) {
-    YoutubeConnection::delete(&pool, 1).await.unwrap();
-    YoutubeConnection::delete(&pool, 2).await.unwrap();
+    YoutubeConnection::delete(&pool, 1, BY).await.unwrap();
+    YoutubeConnection::delete(&pool, 2, BY).await.unwrap();
 
     assert_eq!(
         YoutubeChannelRow::forget_videos(&pool, "UCshared").await.unwrap(),

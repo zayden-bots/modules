@@ -19,7 +19,7 @@ use serenity::all::{
 };
 use serenity::constants::{EMBED_MAX_LENGTH, MESSAGE_CODE_LIMIT};
 use sqlx::PgPool;
-use zayden_app::parents::ensure_guild;
+use zayden_app::mod_log::Editor;
 use zayden_core::error::CoreError;
 use zayden_core::limits::embed::{
     DESCRIPTION as MAX_DESCRIPTION,
@@ -43,9 +43,7 @@ use zayden_core::{
 };
 
 use super::moderator_metadata;
-
-const DEFAULT_TITLE: &str = "Server Rules";
-const DEFAULT_COLOUR: i32 = 0x00ff_0000; // red
+use crate::rules::{self, Reordered, RulesConfig};
 
 pub(super) struct RulesCommand;
 
@@ -227,12 +225,13 @@ impl CommandFragment for RulesCommand {
         let (name, sub_options) = parse_subcommand(cx.options())?;
         let mut options = parse_options(sub_options);
 
+        let by = cx.editor();
         let content = match name {
-            "config" => config(&cx.app.db, guild_id, &mut options).await?,
-            "add" => add(&cx.app.db, guild_id, &mut options).await?,
-            "edit" => edit(&cx.app.db, guild_id, &mut options).await?,
-            "remove" => remove(&cx.app.db, guild_id, &mut options).await?,
-            "reorder" => reorder(&cx.app.db, guild_id, &mut options).await?,
+            "config" => config(&cx.app.db, guild_id, &mut options, by).await?,
+            "add" => add(&cx.app.db, guild_id, &mut options, by).await?,
+            "edit" => edit(&cx.app.db, guild_id, &mut options, by).await?,
+            "remove" => remove(&cx.app.db, guild_id, &mut options, by).await?,
+            "reorder" => reorder(&cx.app.db, guild_id, &mut options, by).await?,
             "list" => list(&cx.app.db, guild_id).await?,
             "post" => post(cx.ctx, &cx.app.db, guild_id).await?,
             other => {
@@ -253,14 +252,6 @@ impl CommandFragment for RulesCommand {
     }
 }
 
-struct RulesConfig {
-    channel_id: Option<i64>,
-    message_id: Option<i64>,
-    title: String,
-    description: Option<String>,
-    colour: i32,
-}
-
 struct RuleEntry {
     position: i32,
     title: String,
@@ -271,6 +262,7 @@ async fn config(
     pool: &PgPool,
     guild_id: GuildId,
     options: &mut std::collections::HashMap<&str, ResolvedValue<'_>>,
+    by: Editor,
 ) -> Result<String, HandlerError> {
     let channel: &GenericInteractionChannel = required_option(options, "channel")?;
     let title = optional_option::<&str, _>(options, "title");
@@ -288,25 +280,15 @@ async fn config(
         None => None,
     };
 
-    ensure_guild(pool, as_i64(guild_id.get())).await?;
-
-    sqlx::query!(
-        "INSERT INTO guild_rules (guild_id, channel_id, title, description, colour)
-         VALUES ($1, $2, COALESCE($3, $6), $4, COALESCE($5::integer, $7::integer))
-         ON CONFLICT (guild_id) DO UPDATE SET
-             channel_id = $2,
-             title = COALESCE($3, guild_rules.title),
-             description = COALESCE($4, guild_rules.description),
-             colour = COALESCE($5, guild_rules.colour)",
+    rules::configure(
+        pool,
         as_i64(guild_id.get()),
         as_i64(channel.id().get()),
         title,
         description,
         colour,
-        DEFAULT_TITLE,
-        DEFAULT_COLOUR,
+        by,
     )
-    .execute(pool)
     .await?;
 
     Ok(format!(
@@ -319,41 +301,12 @@ async fn add(
     pool: &PgPool,
     guild_id: GuildId,
     options: &mut std::collections::HashMap<&str, ResolvedValue<'_>>,
+    by: Editor,
 ) -> Result<String, HandlerError> {
     let title: &str = required_option(options, "title")?;
     let body: &str = required_option(options, "body")?;
 
-    let guild_id = as_i64(guild_id.get());
-
-    let mut tx = pool.begin().await?;
-
-    ensure_guild(&mut *tx, guild_id).await?;
-
-    sqlx::query!(
-        "INSERT INTO guild_rules (guild_id) VALUES ($1) ON CONFLICT DO NOTHING",
-        guild_id,
-    )
-    .execute(&mut *tx)
-    .await?;
-
-    let position = sqlx::query_scalar!(
-        "INSERT INTO guild_rule (guild_id, position, title, body)
-         VALUES (
-             $1,
-             (SELECT COALESCE(MAX(position), 0) + 1
-              FROM guild_rule WHERE guild_id = $1),
-             $2,
-             $3
-         )
-         RETURNING position",
-        guild_id,
-        title,
-        body,
-    )
-    .fetch_one(&mut *tx)
-    .await?;
-
-    tx.commit().await?;
+    let position = rules::add(pool, as_i64(guild_id.get()), title, body, by).await?;
 
     Ok(format!("Added rule #{position}. Run `/moderator rules post` to publish it."))
 }
@@ -362,6 +315,7 @@ async fn edit(
     pool: &PgPool,
     guild_id: GuildId,
     options: &mut std::collections::HashMap<&str, ResolvedValue<'_>>,
+    by: Editor,
 ) -> Result<String, HandlerError> {
     let position = i32::try_from(required_option::<i64, _>(options, "position")?)
         .unwrap_or(i32::MAX);
@@ -372,20 +326,8 @@ async fn edit(
         return Ok("Provide a new `title` and/or `body` to edit.".to_string());
     }
 
-    let affected = sqlx::query!(
-        "UPDATE guild_rule
-         SET title = COALESCE($3, title), body = COALESCE($4, body)
-         WHERE guild_id = $1 AND position = $2",
-        as_i64(guild_id.get()),
-        position,
-        title,
-        body,
-    )
-    .execute(pool)
-    .await?
-    .rows_affected();
-
-    if affected == 0 {
+    let guild_id = as_i64(guild_id.get());
+    if !rules::edit(pool, guild_id, position, title, body, by).await? {
         return Ok(format!("There is no rule at position #{position}."));
     }
 
@@ -398,37 +340,14 @@ async fn remove(
     pool: &PgPool,
     guild_id: GuildId,
     options: &mut std::collections::HashMap<&str, ResolvedValue<'_>>,
+    by: Editor,
 ) -> Result<String, HandlerError> {
     let position = i32::try_from(required_option::<i64, _>(options, "position")?)
         .unwrap_or(i32::MAX);
 
-    let guild_id = as_i64(guild_id.get());
-
-    let mut tx = pool.begin().await?;
-
-    let deleted = sqlx::query!(
-        "DELETE FROM guild_rule WHERE guild_id = $1 AND position = $2",
-        guild_id,
-        position,
-    )
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
-
-    if deleted == 0 {
+    if !rules::remove(pool, as_i64(guild_id.get()), position, by).await? {
         return Ok(format!("There is no rule at position #{position}."));
     }
-
-    sqlx::query!(
-        "UPDATE guild_rule SET position = position - 1
-         WHERE guild_id = $1 AND position > $2",
-        guild_id,
-        position,
-    )
-    .execute(&mut *tx)
-    .await?;
-
-    tx.commit().await?;
 
     Ok(format!("Removed rule #{position}. Run `/moderator rules post` to publish."))
 }
@@ -437,6 +356,7 @@ async fn reorder(
     pool: &PgPool,
     guild_id: GuildId,
     options: &mut std::collections::HashMap<&str, ResolvedValue<'_>>,
+    by: Editor,
 ) -> Result<String, HandlerError> {
     let from = i32::try_from(required_option::<i64, _>(options, "position")?)
         .unwrap_or(i32::MAX);
@@ -445,80 +365,22 @@ async fn reorder(
 
     let guild_id = as_i64(guild_id.get());
 
-    let count = sqlx::query_scalar!(
-        "SELECT COUNT(*) FROM guild_rule WHERE guild_id = $1",
-        guild_id,
-    )
-    .fetch_one(pool)
-    .await?
-    .unwrap_or(0);
-
-    let count = i32::try_from(count).unwrap_or(i32::MAX);
-    if count == 0 {
-        return Ok("There are no rules to reorder.".to_string());
-    }
-
-    let to = to.clamp(1, count);
-    if from == to {
-        return Ok(format!("Rule #{from} is already at that position."));
-    }
-
-    let mut tx = pool.begin().await?;
-
-    let parked = sqlx::query!(
-        "UPDATE guild_rule SET position = 0 WHERE guild_id = $1 AND position = $2",
-        guild_id,
-        from,
-    )
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
-
-    if parked == 0 {
-        return Ok(format!("There is no rule at position #{from}."));
-    }
-
-    if from < to {
-        sqlx::query!(
-            "UPDATE guild_rule SET position = position - 1
-             WHERE guild_id = $1 AND position > $2 AND position <= $3",
-            guild_id,
-            from,
-            to,
-        )
-        .execute(&mut *tx)
-        .await?;
-    } else {
-        sqlx::query!(
-            "UPDATE guild_rule SET position = position + 1
-             WHERE guild_id = $1 AND position >= $2 AND position < $3",
-            guild_id,
-            to,
-            from,
-        )
-        .execute(&mut *tx)
-        .await?;
-    }
-
-    sqlx::query!(
-        "UPDATE guild_rule SET position = $2 WHERE guild_id = $1 AND position = 0",
-        guild_id,
-        to,
-    )
-    .execute(&mut *tx)
-    .await?;
-
-    tx.commit().await?;
-
-    Ok(format!(
-        "Moved rule #{from} to #{to}. Run `/moderator rules post` to publish."
-    ))
+    Ok(match rules::reorder(pool, guild_id, from, to, by).await? {
+        Reordered::NoRules => "There are no rules to reorder.".to_string(),
+        Reordered::AlreadyThere => {
+            format!("Rule #{from} is already at that position.")
+        },
+        Reordered::NoSuchRule => format!("There is no rule at position #{from}."),
+        Reordered::Moved { to } => format!(
+            "Moved rule #{from} to #{to}. Run `/moderator rules post` to publish."
+        ),
+    })
 }
 
 async fn list(pool: &PgPool, guild_id: GuildId) -> Result<String, HandlerError> {
     use std::fmt::Write as _;
 
-    let config = fetch_config(pool, guild_id).await?;
+    let config = rules::fetch_config(pool, as_i64(guild_id.get())).await?;
     let rules = fetch_rules(pool, guild_id).await?;
 
     let mut out = String::new();
@@ -560,7 +422,8 @@ async fn post(
     pool: &PgPool,
     guild_id: GuildId,
 ) -> Result<String, HandlerError> {
-    let Some(config) = fetch_config(pool, guild_id).await? else {
+    let Some(config) = rules::fetch_config(pool, as_i64(guild_id.get())).await?
+    else {
         return Ok(
             "No rules configured yet. Use `/moderator rules config` and `/moderator rules add` first."
                 .to_string(),
@@ -634,22 +497,6 @@ async fn post(
     .await?;
 
     Ok("Rules message posted.".to_string())
-}
-
-async fn fetch_config(
-    pool: &PgPool,
-    guild_id: GuildId,
-) -> Result<Option<RulesConfig>, HandlerError> {
-    let config = sqlx::query_as!(
-        RulesConfig,
-        "SELECT channel_id, message_id, title, description, colour
-         FROM guild_rules WHERE guild_id = $1",
-        as_i64(guild_id.get()),
-    )
-    .fetch_optional(pool)
-    .await?;
-
-    Ok(config)
 }
 
 async fn fetch_rules(

@@ -687,7 +687,9 @@ async fn liveboard(
     let target = optional_option::<&GenericInteractionChannel, _>(options, "target")
         .map(|target| as_i64(target.id().get()));
     let Some(target) = target else {
-        let old = automation_store::delete_liveboard(pool, guild, channel).await?;
+        let old =
+            automation_store::delete_liveboard(pool, guild, channel, cx.editor())
+                .await?;
         state.automation.invalidate(channel).await;
         return Ok(match old {
             Some(old) => {
@@ -698,8 +700,14 @@ async fn liveboard(
         });
     };
     require_pro(cx, CountingError::LiveboardNeedsPro).await?;
-    let old =
-        automation_store::upsert_liveboard(pool, guild, channel, target).await?;
+    let old = automation_store::upsert_liveboard(
+        pool,
+        guild,
+        channel,
+        target,
+        cx.editor(),
+    )
+    .await?;
     state.automation.invalidate(channel).await;
     if let Some(old) = old.filter(|old| old.target_channel_id != target) {
         delete_board_message(http, old).await;
@@ -796,7 +804,13 @@ async fn add_rule(
     }
     let limit = rule_limit(cx).await?;
     let id = automation_store::add_rule(
-        &cx.app.db, guild, channel, &trigger, &action, limit,
+        &cx.app.db,
+        guild,
+        channel,
+        &trigger,
+        &action,
+        limit,
+        cx.editor(),
     )
     .await?;
     state.automation.invalidate(channel).await;
@@ -849,7 +863,8 @@ async fn toggle_webhook(
     let pool = &cx.app.db;
     let http = &cx.ctx.http;
     if !enabled {
-        let (config, old) = settings::disable_webhook(pool, guild, channel).await?;
+        let (config, old) =
+            settings::disable_webhook(pool, guild, channel, cx.editor()).await?;
         if let Some(old) = old {
             delete_discord_webhook(http, &old, "Counting webhook reposts off").await;
         }
@@ -870,7 +885,8 @@ async fn toggle_webhook(
     }
     if settings::stored_webhook(pool, guild, channel).await?.is_some() {
         let (config, _) =
-            settings::enable_webhook(pool, guild, channel, None).await?;
+            settings::enable_webhook(pool, guild, channel, None, cx.editor())
+                .await?;
         return Ok(config);
     }
 
@@ -892,6 +908,7 @@ async fn toggle_webhook(
         guild,
         channel,
         Some((as_i64(id.get()), token.expose_secret())),
+        cx.editor(),
     )
     .await?;
     if !inserted {
@@ -963,6 +980,7 @@ pub(super) async fn run(
                 guild,
                 channel,
                 tier >= Tier::Pro,
+                cx.editor(),
             )
             .await?;
             state.config.invalidate(channel).await;
@@ -982,7 +1000,7 @@ pub(super) async fn run(
         },
         (Some("channel"), "remove") => {
             let channel = channel_of(&mut options)?;
-            if !settings::remove_channel(pool, guild, channel).await? {
+            if !settings::remove_channel(pool, guild, channel, cx.editor()).await? {
                 return Err(CountingError::NotCountingChannel);
             }
             if let Some(old) = settings::take_webhook(pool, channel).await? {
@@ -1014,7 +1032,9 @@ pub(super) async fn run(
                 global_listed: optional_option(&mut options, "global"),
                 ..RulesPatch::default()
             };
-            let config = settings::update_rules(pool, guild, channel, patch).await?;
+            let config =
+                settings::update_rules(pool, guild, channel, patch, cx.editor())
+                    .await?;
             state.config.invalidate(channel).await;
             if patch.global_listed.is_some() {
                 state.global_pages.invalidate_all();
@@ -1036,16 +1056,23 @@ pub(super) async fn run(
                 check_role(cx, role).await?;
             }
             let role_id = role.map(|role| as_i64(role.id.get()));
-            let config =
-                settings::set_fail_role(pool, guild, channel, role_id, minutes)
-                    .await?;
+            let config = settings::set_fail_role(
+                pool,
+                guild,
+                channel,
+                role_id,
+                minutes,
+                cx.editor(),
+            )
+            .await?;
             state.config.invalidate(channel).await;
             describe(&config)
         },
         (None, "saves-cap") => {
             let cap: i64 = optional_option(&mut options, "cap")
                 .ok_or(CountingError::MissingOption("cap"))?;
-            let updated = saves::set_cap(pool, cx.me.slot, guild, cap).await?;
+            let updated =
+                saves::set_cap(pool, cx.me.slot, guild, cap, cx.editor()).await?;
             format!("The server can now hold {} saves.", updated.cap)
         },
         (None, "system") => {
@@ -1053,8 +1080,15 @@ pub(super) async fn run(
             let system = optional_option::<&str, _>(&mut options, "system")
                 .and_then(NumberSystem::from_db)
                 .ok_or(CountingError::MissingOption("system"))?;
-            let row =
-                store::set_mode(pool, guild, channel, Some(system), None).await?;
+            let row = store::set_mode(
+                pool,
+                guild,
+                channel,
+                Some(system),
+                None,
+                cx.editor(),
+            )
+            .await?;
             state.config.invalidate(channel).await;
             format!(
                 "<#{channel}> now counts in {}. The run was reset; the next number is **{}**.",
@@ -1071,8 +1105,15 @@ pub(super) async fn run(
             let sequence =
                 Sequence::from_db(kind, start.unwrap_or(1), step.unwrap_or(1))
                     .ok_or(CountingError::MissingOption("sequence"))?;
-            let row =
-                store::set_mode(pool, guild, channel, None, Some(sequence)).await?;
+            let row = store::set_mode(
+                pool,
+                guild,
+                channel,
+                None,
+                Some(sequence),
+                cx.editor(),
+            )
+            .await?;
             state.config.invalidate(channel).await;
             format!(
                 "<#{channel}> now uses: {}. The run was reset; the next number is **{}**.",
@@ -1083,7 +1124,8 @@ pub(super) async fn run(
         (None, "set-count") => {
             let channel = channel_of(&mut options)?;
             let value: Option<i64> = optional_option(&mut options, "value");
-            let row = store::set_count(pool, guild, channel, value).await?;
+            let row =
+                store::set_count(pool, guild, channel, value, cx.editor()).await?;
             state.config.invalidate(channel).await;
             format!(
                 "<#{channel}> is set. The next number is **{}**.",
@@ -1096,7 +1138,9 @@ pub(super) async fn run(
                 checkpoint_every: optional_option(&mut options, "every"),
                 ..RulesPatch::default()
             };
-            let config = settings::update_rules(pool, guild, channel, patch).await?;
+            let config =
+                settings::update_rules(pool, guild, channel, patch, cx.editor())
+                    .await?;
             state.config.invalidate(channel).await;
             describe(&config)
         },
@@ -1106,7 +1150,9 @@ pub(super) async fn run(
                 cooldown_secs: optional_option(&mut options, "seconds"),
                 ..RulesPatch::default()
             };
-            let config = settings::update_rules(pool, guild, channel, patch).await?;
+            let config =
+                settings::update_rules(pool, guild, channel, patch, cx.editor())
+                    .await?;
             state.config.invalidate(channel).await;
             describe(&config)
         },
@@ -1116,7 +1162,9 @@ pub(super) async fn run(
                 delete_wrong: optional_option(&mut options, "enabled"),
                 ..RulesPatch::default()
             };
-            let config = settings::update_rules(pool, guild, channel, patch).await?;
+            let config =
+                settings::update_rules(pool, guild, channel, patch, cx.editor())
+                    .await?;
             state.config.invalidate(channel).await;
             describe(&config)
         },
@@ -1126,9 +1174,17 @@ pub(super) async fn run(
                 .ok_or(CountingError::MissingOption("role"))?;
             let role_id = as_i64(role.id.get());
             let config = if action == "add" {
-                settings::add_bypass_role(pool, guild, channel, role_id).await?
+                settings::add_bypass_role(pool, guild, channel, role_id, cx.editor())
+                    .await?
             } else {
-                settings::remove_bypass_role(pool, guild, channel, role_id).await?
+                settings::remove_bypass_role(
+                    pool,
+                    guild,
+                    channel,
+                    role_id,
+                    cx.editor(),
+                )
+                .await?
             };
             state.config.invalidate(channel).await;
             describe(&config)
@@ -1146,7 +1202,8 @@ pub(super) async fn run(
             let channel = channel_of(&mut options)?;
             let pattern: &str = optional_option(&mut options, "pattern")
                 .ok_or(CountingError::MissingOption("pattern"))?;
-            let filter = filter::add(pool, guild, channel, pattern).await?;
+            let filter =
+                filter::add(pool, guild, channel, pattern, cx.editor()).await?;
             state.filters.invalidate(channel).await;
             format!(
                 "Filter `{}` added. Messages matching it are deleted and never counted.",
@@ -1176,7 +1233,7 @@ pub(super) async fn run(
             let channel = channel_of(&mut options)?;
             let id: i64 = optional_option(&mut options, "id")
                 .ok_or(CountingError::MissingOption("id"))?;
-            if !filter::remove(pool, guild, channel, id).await? {
+            if !filter::remove(pool, guild, channel, id, cx.editor()).await? {
                 return Err(CountingError::FilterNotFound);
             }
             state.filters.invalidate(channel).await;
@@ -1204,7 +1261,9 @@ pub(super) async fn run(
             let channel = channel_of(&mut options)?;
             let id: i64 = optional_option(&mut options, "id")
                 .ok_or(CountingError::MissingOption("id"))?;
-            if !automation_store::remove_rule(pool, guild, channel, id).await? {
+            if !automation_store::remove_rule(pool, guild, channel, id, cx.editor())
+                .await?
+            {
                 return Err(CountingError::RuleNotFound);
             }
             state.automation.invalidate(channel).await;
@@ -1213,7 +1272,8 @@ pub(super) async fn run(
         (None, "goal") => {
             let channel = channel_of(&mut options)?;
             let goal: Option<i64> = optional_option(&mut options, "count");
-            let config = settings::set_goal(pool, guild, channel, goal).await?;
+            let config =
+                settings::set_goal(pool, guild, channel, goal, cx.editor()).await?;
             state.config.invalidate(channel).await;
             if config.topic {
                 refresh_topic(cx, guild, channel).await;
@@ -1235,9 +1295,15 @@ pub(super) async fn run(
                 UniqueRoleKind::Ruiner
             };
             let role_id = role.map(|role| as_i64(role.id.get()));
-            let config =
-                settings::set_unique_role(pool, guild, channel, kind, role_id)
-                    .await?;
+            let config = settings::set_unique_role(
+                pool,
+                guild,
+                channel,
+                kind,
+                role_id,
+                cx.editor(),
+            )
+            .await?;
             state.config.invalidate(channel).await;
             describe(&config)
         },
@@ -1269,8 +1335,14 @@ pub(super) async fn run(
                 },
                 None => None,
             };
-            let config =
-                settings::set_timeout_role(pool, guild, channel, timeout).await?;
+            let config = settings::set_timeout_role(
+                pool,
+                guild,
+                channel,
+                timeout,
+                cx.editor(),
+            )
+            .await?;
             state.config.invalidate(channel).await;
             describe(&config)
         },

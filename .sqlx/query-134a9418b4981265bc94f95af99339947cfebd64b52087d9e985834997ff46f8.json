@@ -1,22 +1,23 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM patreon_oauth WHERE guild_id = $1 RETURNING campaign_id",
+  "query": "DELETE FROM guild_helper_links WHERE guild_id = $1 AND user_id = $2 RETURNING link",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "campaign_id",
+        "name": "link",
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "patreon_oauth",
-            "name": "campaign_id"
+            "table": "guild_helper_links",
+            "name": "link"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
+        "Int8",
         "Int8"
       ]
     },
@@ -24,5 +25,5 @@
       false
     ]
   },
-  "hash": "fa739c08df8d6e509475c1db93355e5b8de956d18d124a61d7ee69fe731639c1"
+  "hash": "134a9418b4981265bc94f95af99339947cfebd64b52087d9e985834997ff46f8"
 }

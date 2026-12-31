@@ -8,7 +8,10 @@
 
 use greetings::{GreetingImage, GreetingKind, GreetingsError, GuildId};
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
 
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 /// Pre-seeded with two morning images and one night image.
 const GUILD: GuildId = GuildId::new(1);
 /// Pre-seeded with one morning image, used to prove cross-guild isolation.
@@ -58,6 +61,7 @@ async fn add_seeds_a_guild_that_does_not_exist_yet(pool: PgPool) {
         UNSEEN_GUILD,
         GreetingKind::Morning,
         "https://example.com/new.gif",
+        BY,
     )
     .await
     .expect("add must create the missing guilds row");
@@ -76,6 +80,7 @@ async fn add_rejects_an_invalid_url_before_touching_the_database(pool: PgPool) {
         GUILD,
         GreetingKind::Morning,
         "javascript:alert(1)",
+        BY,
     )
     .await
     .expect_err("only https links may be stored");
@@ -92,16 +97,16 @@ async fn add_rejects_an_invalid_url_before_touching_the_database(pool: PgPool) {
 async fn duplicates_are_rejected_per_guild_and_kind(pool: PgPool) {
     let url = "https://example.com/sunrise-1.gif";
 
-    let err = GreetingImage::add(&pool, GUILD, GreetingKind::Morning, url)
+    let err = GreetingImage::add(&pool, GUILD, GreetingKind::Morning, url, BY)
         .await
         .expect_err("already in this guild's morning list");
     assert!(matches!(err, GreetingsError::DuplicateImage), "{err:?}");
 
-    GreetingImage::add(&pool, GUILD, GreetingKind::Night, url)
+    GreetingImage::add(&pool, GUILD, GreetingKind::Night, url, BY)
         .await
         .expect("the same link in the other list is a different row");
 
-    GreetingImage::add(&pool, OTHER_GUILD, GreetingKind::Morning, url)
+    GreetingImage::add(&pool, OTHER_GUILD, GreetingKind::Morning, url, BY)
         .await
         .expect("another guild's list is independent");
 }
@@ -117,6 +122,7 @@ async fn a_rejected_add_leaves_the_list_unchanged(pool: PgPool) {
         GUILD,
         GreetingKind::Morning,
         "https://example.com/sunrise-1.gif",
+        BY,
     )
     .await
     .expect_err("duplicate");
@@ -136,6 +142,7 @@ async fn the_cap_is_per_guild_and_per_kind(pool: PgPool) {
             GUILD,
             GreetingKind::Morning,
             &format!("https://example.com/fill-{i}.gif"),
+            BY,
         )
         .await
         .expect("under the cap");
@@ -149,6 +156,7 @@ async fn the_cap_is_per_guild_and_per_kind(pool: PgPool) {
         GUILD,
         GreetingKind::Morning,
         "https://example.com/one-too-many.gif",
+        BY,
     )
     .await
     .expect_err("the cap is reached");
@@ -163,6 +171,7 @@ async fn the_cap_is_per_guild_and_per_kind(pool: PgPool) {
         GUILD,
         GreetingKind::Night,
         "https://example.com/night-still-open.gif",
+        BY,
     )
     .await
     .expect("the night list has its own budget");
@@ -172,6 +181,7 @@ async fn the_cap_is_per_guild_and_per_kind(pool: PgPool) {
         OTHER_GUILD,
         GreetingKind::Morning,
         "https://example.com/other-still-open.gif",
+        BY,
     )
     .await
     .expect("another guild has its own budget");
@@ -182,16 +192,18 @@ async fn remove_deletes_one_row_and_reports_it(pool: PgPool) {
     let images = list!(pool, GUILD, GreetingKind::Morning);
     let target = images.first().expect("fixture seeds two");
 
-    let removed =
-        GreetingImage::remove(&pool, GUILD, target.id).await.expect("remove failed");
+    let removed = GreetingImage::remove(&pool, GUILD, target.id, BY)
+        .await
+        .expect("remove failed");
     assert!(removed, "an existing row reports true");
 
     let after = list!(pool, GUILD, GreetingKind::Morning);
     assert_eq!(after.len(), 1);
     assert!(after.iter().all(|i| i.id != target.id));
 
-    let again =
-        GreetingImage::remove(&pool, GUILD, target.id).await.expect("remove failed");
+    let again = GreetingImage::remove(&pool, GUILD, target.id, BY)
+        .await
+        .expect("remove failed");
     assert!(!again, "removing it twice reports false rather than erroring");
 }
 
@@ -202,8 +214,9 @@ async fn remove_cannot_reach_another_guilds_row(pool: PgPool) {
     let victim = list!(pool, OTHER_GUILD, GreetingKind::Morning);
     let victim = victim.first().expect("fixture seeds one");
 
-    let removed =
-        GreetingImage::remove(&pool, GUILD, victim.id).await.expect("remove failed");
+    let removed = GreetingImage::remove(&pool, GUILD, victim.id, BY)
+        .await
+        .expect("remove failed");
     assert!(!removed, "the id belongs to another guild");
 
     let after = list!(pool, OTHER_GUILD, GreetingKind::Morning);

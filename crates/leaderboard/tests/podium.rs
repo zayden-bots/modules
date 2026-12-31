@@ -35,12 +35,14 @@ use sqlx::PgPool;
 use tokio::sync::Barrier;
 use zayden_app::applications::Slot;
 use zayden_app::entitlement::Feature;
+use zayden_app::mod_log::Editor;
 use zayden_app::restrictions::{Action, NewRestriction, restrict};
 use zayden_core::EmojiCache;
 
 const GUILD: i64 = 10;
 const ROLE: i64 = 500;
 const CHANNEL: i64 = 600;
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 
 /// 2026-12-16 12:00 UTC.
 const WEDNESDAY: Timestamp = Timestamp::constant(1_797_422_400, 0);
@@ -66,7 +68,6 @@ const fn week_rule() -> NewRule {
         places: 3,
         role_id: Some(ROLE),
         announce_channel_id: Some(CHANNEL),
-        created_by: 1,
     }
 }
 
@@ -87,7 +88,7 @@ fn young(now: Timestamp, n: u64) -> u64 {
 
 async fn try_add(pool: &PgPool, slot: Slot, rule: &NewRule) -> sqlx::Result<Added> {
     let mut conn = pool.acquire().await?;
-    add(&mut conn, GUILD, slot, rule).await
+    add(&mut conn, GUILD, slot, rule, BY).await
 }
 
 async fn save(pool: &PgPool, rule: &NewRule) -> sqlx::Result<Rule> {
@@ -106,7 +107,7 @@ async fn drop_rule(
     id: i64,
 ) -> sqlx::Result<bool> {
     let mut conn = pool.acquire().await?;
-    remove(&mut conn, guild, slot, id).await
+    remove(&mut conn, guild, slot, id, &[&MEMBERS], BY).await
 }
 
 async fn apply(
@@ -498,7 +499,7 @@ async fn a_server_sets_its_own_account_age(pool: PgPool) {
 
     for (days, winner) in [(7, 100), (0, fresh.cast_signed()), (30, 100)] {
         let rules = RewardRules { min_account_days: days, min_member_days: 0 };
-        rules.save(&pool, GUILD).await.unwrap();
+        rules.save(&mut pool.acquire().await.unwrap(), GUILD, BY).await.unwrap();
 
         apply(&pool, &rule, &board, WEDNESDAY).await.unwrap();
 

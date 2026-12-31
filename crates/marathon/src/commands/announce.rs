@@ -63,6 +63,7 @@ async fn set(
         &cx.app.db,
         as_i64(guild_id.get()),
         as_i64(channel_id.get()),
+        cx.editor(),
     )
     .await?;
 
@@ -84,7 +85,8 @@ async fn disable(cx: &InvocationCtx<'_>) -> Result<()> {
 
     cx.interaction.defer_ephemeral(&cx.ctx.http).await?;
 
-    MarathonAnnounceRow::delete(&cx.app.db, as_i64(guild_id.get())).await?;
+    MarathonAnnounceRow::delete(&cx.app.db, as_i64(guild_id.get()), cx.editor())
+        .await?;
 
     cx.interaction
         .edit_response(

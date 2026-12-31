@@ -15,10 +15,12 @@ use contracts::{
 };
 use sqlx::{Connection, PgConnection, PgExecutor};
 use zayden_app::applications::Slot;
+use zayden_app::config::{Shown, added, removed};
+use zayden_app::mod_log::Editor;
 use zayden_core::as_i64;
 
 use crate::error::BadgeError;
-use crate::rules::{goal, lock_guild};
+use crate::rules::{area, describe, goal, lock_guild};
 
 pub const MAX_BADGES: i64 = 25;
 pub const MAX_NAME: usize = 24;
@@ -46,7 +48,6 @@ pub struct NewBadge<'a> {
     pub name: &'a str,
     /// 0xRRGGBB.
     pub colour: i32,
-    pub created_by: i64,
 }
 
 /// Lowest goal first within a stat.
@@ -70,6 +71,7 @@ pub async fn list(
 pub async fn add(
     conn: &mut PgConnection,
     new: &NewBadge<'_>,
+    by: Editor,
 ) -> Result<i64, BadgeError> {
     let name = new.name.trim();
     if !(1..=MAX_NAME).contains(&name.chars().count())
@@ -84,7 +86,9 @@ pub async fn add(
         .filter(|threshold| *threshold > 0)
         .ok_or(BadgeError::Threshold)?;
 
+    let area = area(new.slot);
     let mut tx = conn.begin().await?;
+    area.lock(&mut tx, new.guild).await?;
     lock_guild(&mut tx, new.guild).await?;
     let saved = sqlx::query!(
         r#"SELECT count(*) AS "count!",
@@ -114,30 +118,48 @@ pub async fn add(
         threshold,
         name,
         new.colour,
-        new.created_by
+        by.user
     )
     .fetch_one(&mut *tx)
     .await?;
+    let line = added(badge_line(name, &new.stat.describe(threshold)));
+    area.log(&mut tx, new.guild, by, &[line]).await?;
     tx.commit().await?;
     Ok(id)
 }
 
 pub async fn remove(
-    executor: impl PgExecutor<'_>,
+    conn: &mut PgConnection,
     guild: i64,
     slot: Slot,
     id: i64,
+    stats: &[StatInfo],
+    by: Editor,
 ) -> sqlx::Result<bool> {
-    let removed = sqlx::query!(
-        "DELETE FROM guild_badges WHERE id = $1 AND guild_id = $2 AND slot = $3",
+    let area = area(slot);
+    let mut tx = conn.begin().await?;
+    area.lock(&mut tx, guild).await?;
+    let badge = sqlx::query!(
+        "DELETE FROM guild_badges WHERE id = $1 AND guild_id = $2 AND slot = $3
+         RETURNING stat, threshold, name",
         id,
         guild,
         slot.as_str()
     )
-    .execute(executor)
-    .await?
-    .rows_affected();
-    Ok(removed > 0)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(badge) = badge else {
+        return Ok(false);
+    };
+    let goal = describe(stats, &badge.stat, badge.threshold);
+    let line = removed(badge_line(&badge.name, &goal));
+    area.log(&mut tx, guild, by, &[line]).await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+fn badge_line(name: &str, goal: &str) -> String {
+    format!("badge {} for {goal}", Shown::code(name))
 }
 
 static INFO: SectionInfo = SectionInfo {
@@ -151,7 +173,6 @@ static INFO: SectionInfo = SectionInfo {
     order: 200,
 };
 
-/// The highest badge a member reached on each stat.
 pub struct BadgesSection;
 
 #[async_trait]

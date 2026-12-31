@@ -1,13 +1,18 @@
 use std::sync::Arc;
 
 use jiff::civil::Date;
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool};
 use zayden_app::applications::Slot;
-use zayden_app::config::GuildSettings;
+use zayden_app::config::{Area, Field, GuildSettings, Shown, changes};
+use zayden_app::mod_log::Editor;
 use zayden_app::parents::ensure_guild;
 
 use crate::error::{PartyError, Result};
 use crate::kind::PromptKind;
+
+const fn area(slot: Slot) -> Area {
+    Area::new("Party games").slot(slot)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartySettings {
@@ -63,6 +68,23 @@ impl PartySettings {
     pub fn is_enabled(&self, kind: PromptKind) -> bool {
         !self.disabled_kinds.contains(&kind)
     }
+
+    fn shown(&self) -> Vec<Field> {
+        let mut fields: Vec<Field> = PromptKind::ALL
+            .into_iter()
+            .map(|kind| (kind.label(), Shown::switch(self.is_enabled(kind))))
+            .collect();
+        let time = self.qotd_hour_utc.map_or_else(
+            || Shown::plain("none"),
+            |hour| Shown::plain(format_args!("{hour:02}:00 UTC")),
+        );
+        fields.push((
+            "Question of the day channel",
+            Shown::channel(self.qotd_channel_id),
+        ));
+        fields.push(("Question of the day time", time));
+        fields
+    }
 }
 
 struct SettingsRow {
@@ -107,7 +129,11 @@ impl SettingsRow {
     }
 }
 
-pub async fn get(pool: &PgPool, guild_id: i64, slot: Slot) -> Result<PartySettings> {
+pub async fn get(
+    executor: impl PgExecutor<'_>,
+    guild_id: i64,
+    slot: Slot,
+) -> Result<PartySettings> {
     let row = sqlx::query_as!(
         SettingsRow,
         r#"SELECT
@@ -124,7 +150,7 @@ pub async fn get(pool: &PgPool, guild_id: i64, slot: Slot) -> Result<PartySettin
         guild_id,
         slot.as_str()
     )
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await?;
 
     Ok(row.map_or_else(
@@ -279,6 +305,7 @@ pub async fn set_disabled_kinds(
     guild_id: i64,
     slot: Slot,
     disabled: &[PromptKind],
+    by: Editor,
 ) -> Result<()> {
     let disabled: Vec<String> = PromptKind::ALL
         .into_iter()
@@ -286,7 +313,10 @@ pub async fn set_disabled_kinds(
         .map(|kind| kind.as_str().to_owned())
         .collect();
 
+    let area = area(slot);
     let mut tx = pool.begin().await?;
+    area.lock(&mut tx, guild_id).await?;
+    let old = get(&mut *tx, guild_id, slot).await?;
     ensure_guild(&mut *tx, guild_id).await?;
 
     sqlx::query!(
@@ -301,6 +331,8 @@ pub async fn set_disabled_kinds(
     .execute(&mut *tx)
     .await?;
 
+    let new = get(&mut *tx, guild_id, slot).await?;
+    area.log(&mut tx, guild_id, by, &changes(&old.shown(), &new.shown())).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -311,6 +343,7 @@ pub async fn set_qotd(
     slot: Slot,
     channel_id: Option<i64>,
     hour_utc: Option<i16>,
+    by: Editor,
 ) -> Result<()> {
     if hour_utc.is_some_and(|hour| !(0..=23).contains(&hour)) {
         return Err(PartyError::InvalidQotdHour);
@@ -322,7 +355,10 @@ pub async fn set_qotd(
         });
     }
 
+    let area = area(slot);
     let mut tx = pool.begin().await?;
+    area.lock(&mut tx, guild_id).await?;
+    let old = get(&mut *tx, guild_id, slot).await?;
     ensure_guild(&mut *tx, guild_id).await?;
 
     sqlx::query!(
@@ -339,6 +375,8 @@ pub async fn set_qotd(
     .execute(&mut *tx)
     .await?;
 
+    let new = get(&mut *tx, guild_id, slot).await?;
+    area.log(&mut tx, guild_id, by, &changes(&old.shown(), &new.shown())).await?;
     tx.commit().await?;
     Ok(())
 }

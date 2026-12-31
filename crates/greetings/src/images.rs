@@ -1,10 +1,14 @@
 use serenity::all::GuildId;
 use sqlx::PgPool;
+use zayden_app::config::{Area, Shown, added, removed};
+use zayden_app::mod_log::Editor;
 use zayden_app::parents::ensure_guild;
 use zayden_core::as_i64;
 
 use crate::error::{GreetingsError, Result};
 use crate::kind::GreetingKind;
+
+const AREA: Area = Area::new("Greetings");
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct GreetingImage {
@@ -42,12 +46,14 @@ impl GreetingImage {
         guild_id: GuildId,
         kind: GreetingKind,
         url: &str,
+        by: Editor,
     ) -> Result<Self> {
         let url = validate_url(url)?;
         let guild_id = as_i64(guild_id.get());
 
         let mut tx = pool.begin().await?;
 
+        AREA.lock(&mut tx, guild_id).await?;
         ensure_guild(&mut *tx, guild_id).await?;
 
         sqlx::query!("SELECT id FROM guilds WHERE id = $1 FOR UPDATE", guild_id)
@@ -89,21 +95,40 @@ impl GreetingImage {
             }
         })?;
 
+        let line = added(format_args!("{} {}", kind.image_alt(), Shown::code(&url)));
+        AREA.log(&mut tx, guild_id, by, &[line]).await?;
         tx.commit().await?;
 
         Ok(row)
     }
 
-    pub async fn remove(pool: &PgPool, guild_id: GuildId, id: i32) -> Result<bool> {
-        let result = sqlx::query!(
-            "DELETE FROM greeting_images WHERE id = $1 AND guild_id = $2",
+    pub async fn remove(
+        pool: &PgPool,
+        guild_id: GuildId,
+        id: i32,
+        by: Editor,
+    ) -> Result<bool> {
+        let guild_id = as_i64(guild_id.get());
+        let mut tx = pool.begin().await?;
+        AREA.lock(&mut tx, guild_id).await?;
+        let row = sqlx::query!(
+            "DELETE FROM greeting_images WHERE id = $1 AND guild_id = $2
+             RETURNING kind, url",
             id,
-            as_i64(guild_id.get())
+            guild_id
         )
-        .execute(pool)
+        .fetch_optional(&mut *tx)
         .await?;
 
-        Ok(result.rows_affected() == 1)
+        if let Some(row) = &row {
+            let what = GreetingKind::parse(&row.kind)
+                .map_or("Greeting image", GreetingKind::image_alt);
+            let line = removed(format_args!("{what} {}", Shown::code(&row.url)));
+            AREA.log(&mut tx, guild_id, by, &[line]).await?;
+        }
+        tx.commit().await?;
+
+        Ok(row.is_some())
     }
 }
 

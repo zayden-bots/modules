@@ -111,14 +111,14 @@ pub(crate) async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
             let hour = optional_option::<i64, _>(&mut options, "hour")
                 .map(settings::validate_hour)
                 .transpose()?;
-            settings::set_chess(pool, guild, as_i64(id), hour).await?;
+            settings::set_chess(pool, guild, as_i64(id), hour, cx.editor()).await?;
             let hour = settings::get(pool, guild).await?.chess_hour_utc;
             format!(
                 "The daily chess puzzle will post in <#{id}> at {hour:02}:00 UTC."
             )
         },
         "chess-off" => {
-            settings::clear_chess(pool, guild).await?;
+            settings::clear_chess(pool, guild, cx.editor()).await?;
             "Daily chess posts are off.".to_owned()
         },
         "freegames" => {
@@ -126,11 +126,11 @@ pub(crate) async fn run(cx: &InvocationCtx<'_>) -> Result<()> {
                 optional_option(&mut options, "channel")
                     .ok_or(DiscoverError::MissingOption("channel"))?;
             let id = channel.id().get();
-            settings::set_freegames(pool, guild, as_i64(id)).await?;
+            settings::set_freegames(pool, guild, as_i64(id), cx.editor()).await?;
             format!("New free-game giveaways will post in <#{id}> (checked hourly).")
         },
         "freegames-off" => {
-            settings::clear_freegames(pool, guild).await?;
+            settings::clear_freegames(pool, guild, cx.editor()).await?;
             "Free-game posts are off.".to_owned()
         },
         "show" => {

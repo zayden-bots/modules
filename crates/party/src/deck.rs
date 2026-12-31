@@ -1,6 +1,9 @@
 use std::str::FromStr;
 
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
+use zayden_app::config::{Area, added, edited};
+use zayden_app::mod_log::Editor;
 use zayden_app::parents::ensure_guild;
 
 use crate::error::{PartyError, Result};
@@ -113,18 +116,29 @@ async fn draw_once(
 
 pub const MAX_GUILD_PROMPTS: i64 = 500;
 
+const fn area(slot: Slot) -> Area {
+    Area::new("Party games").slot(slot)
+}
+
+fn named(kind: PromptKind, id: i64) -> String {
+    format!("{} prompt `#{id}`", kind.label())
+}
+
 pub async fn add(
     pool: &PgPool,
     guild_id: i64,
     rating: Rating,
     kind: PromptKind,
     new: NewPrompt,
-    author_id: i64,
+    slot: Slot,
+    by: Editor,
 ) -> Result<Prompt> {
     let new = new.validated(kind)?;
     let columns = prompt::trivia_columns(new.trivia.as_ref())?;
 
+    let area = area(slot);
     let mut tx = pool.begin().await?;
+    area.lock(&mut tx, guild_id).await?;
     ensure_guild(&mut *tx, guild_id).await?;
 
     let count = sqlx::query_scalar!(
@@ -149,11 +163,13 @@ pub async fn add(
         columns.choices,
         columns.answer,
         columns.accepted,
-        author_id
+        by.user
     )
     .fetch_one(&mut *tx)
     .await?;
 
+    let line = added(named(kind, row.id));
+    area.log(&mut tx, guild_id, by, &[line]).await?;
     tx.commit().await?;
     prompt::from_row(
         row.id,
@@ -172,7 +188,8 @@ pub async fn replace(
     rating: Rating,
     global_id: i64,
     new: NewPrompt,
-    author_id: i64,
+    slot: Slot,
+    by: Editor,
 ) -> Result<Prompt> {
     let kind: PromptKind = sqlx::query_scalar!(
         "SELECT kind FROM party_prompts
@@ -188,7 +205,26 @@ pub async fn replace(
     let new = new.validated(kind)?;
     let columns = prompt::trivia_columns(new.trivia.as_ref())?;
 
+    let area = area(slot);
     let mut tx = pool.begin().await?;
+    area.lock(&mut tx, guild_id).await?;
+    let unchanged = sqlx::query_scalar!(
+        r#"SELECT EXISTS(
+            SELECT 1 FROM party_prompts
+            WHERE guild_id = $1 AND replaces_id = $2 AND active AND body = $3
+                AND choices IS NOT DISTINCT FROM $4::text[]
+                AND answer IS NOT DISTINCT FROM $5::smallint
+                AND accepted IS NOT DISTINCT FROM $6::text[]
+        ) AS "unchanged!""#,
+        guild_id,
+        global_id,
+        new.body,
+        columns.choices,
+        columns.answer,
+        columns.accepted
+    )
+    .fetch_one(&mut *tx)
+    .await?;
     ensure_guild(&mut *tx, guild_id).await?;
 
     let row = sqlx::query!(
@@ -208,11 +244,18 @@ pub async fn replace(
         columns.choices,
         columns.answer,
         columns.accepted,
-        author_id
+        by.user
     )
     .fetch_one(&mut *tx)
     .await?;
 
+    if !unchanged {
+        let line = edited(format_args!(
+            "{}, which replaces `#{global_id}`",
+            named(kind, row.id)
+        ));
+        area.log(&mut tx, guild_id, by, &[line]).await?;
+    }
     tx.commit().await?;
     prompt::from_row(
         row.id,
@@ -231,21 +274,26 @@ pub async fn set_hidden(
     rating: Rating,
     global_id: i64,
     hidden: bool,
+    slot: Slot,
+    by: Editor,
 ) -> Result<()> {
-    sqlx::query_scalar!(
-        "SELECT id FROM party_prompts
+    let kind: PromptKind = sqlx::query_scalar!(
+        "SELECT kind FROM party_prompts
         WHERE id = $1 AND guild_id IS NULL AND rating = $2",
         global_id,
         rating.as_str()
     )
     .fetch_optional(pool)
     .await?
-    .ok_or(PartyError::NotFound)?;
+    .ok_or(PartyError::NotFound)?
+    .parse()?;
 
-    if hidden {
-        let mut tx = pool.begin().await?;
+    let area = area(slot);
+    let mut tx = pool.begin().await?;
+    area.lock(&mut tx, guild_id).await?;
+    let (result, label) = if hidden {
         ensure_guild(&mut *tx, guild_id).await?;
-        sqlx::query!(
+        let result = sqlx::query!(
             "INSERT INTO party_prompt_hidden (guild_id, prompt_id)
             VALUES ($1, $2) ON CONFLICT DO NOTHING",
             guild_id,
@@ -253,17 +301,23 @@ pub async fn set_hidden(
         )
         .execute(&mut *tx)
         .await?;
-        tx.commit().await?;
+        (result, "Hidden")
     } else {
-        sqlx::query!(
+        let result = sqlx::query!(
             "DELETE FROM party_prompt_hidden WHERE guild_id = $1 AND prompt_id = $2",
             guild_id,
             global_id
         )
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
-    }
+        (result, "Shown again")
+    };
 
+    if result.rows_affected() > 0 {
+        let line = format!("**{label}:** {}", named(kind, global_id));
+        area.log(&mut tx, guild_id, by, &[line]).await?;
+    }
+    tx.commit().await?;
     Ok(())
 }
 
@@ -273,7 +327,8 @@ pub async fn update(
     rating: Rating,
     prompt_id: i64,
     new: NewPrompt,
-    author_id: i64,
+    slot: Slot,
+    by: Editor,
 ) -> Result<Prompt> {
     let kind: PromptKind = sqlx::query_scalar!(
         "SELECT kind FROM party_prompts WHERE id = $1 AND guild_id = $2 AND rating = $3",
@@ -289,6 +344,27 @@ pub async fn update(
     let new = new.validated(kind)?;
     let columns = prompt::trivia_columns(new.trivia.as_ref())?;
 
+    let area = area(slot);
+    let mut tx = pool.begin().await?;
+    area.lock(&mut tx, guild_id).await?;
+    let unchanged = sqlx::query_scalar!(
+        r#"SELECT EXISTS(
+            SELECT 1 FROM party_prompts
+            WHERE id = $1 AND guild_id = $2 AND body = $3
+                AND choices IS NOT DISTINCT FROM $4::text[]
+                AND answer IS NOT DISTINCT FROM $5::smallint
+                AND accepted IS NOT DISTINCT FROM $6::text[]
+        ) AS "unchanged!""#,
+        prompt_id,
+        guild_id,
+        new.body,
+        columns.choices,
+        columns.answer,
+        columns.accepted
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+
     let row = sqlx::query!(
         "UPDATE party_prompts
         SET body = $4, choices = $5, answer = $6, accepted = $7, author_id = $8,
@@ -302,12 +378,17 @@ pub async fn update(
         columns.choices,
         columns.answer,
         columns.accepted,
-        author_id
+        by.user
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or(PartyError::NotFound)?;
 
+    if !unchanged {
+        let line = edited(named(kind, row.id));
+        area.log(&mut tx, guild_id, by, &[line]).await?;
+    }
+    tx.commit().await?;
     prompt::from_row(
         row.id,
         &row.kind,
@@ -325,8 +406,24 @@ pub async fn set_active(
     rating: Rating,
     prompt_id: i64,
     active: bool,
+    slot: Slot,
+    by: Editor,
 ) -> Result<()> {
-    let result = sqlx::query!(
+    let area = area(slot);
+    let mut tx = pool.begin().await?;
+    area.lock(&mut tx, guild_id).await?;
+    let old = sqlx::query!(
+        "SELECT kind, active FROM party_prompts
+        WHERE id = $2 AND guild_id = $1 AND rating = $3",
+        guild_id,
+        prompt_id,
+        rating.as_str()
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(PartyError::NotFound)?;
+
+    sqlx::query!(
         "UPDATE party_prompts SET active = $4
         WHERE id = $2 AND guild_id = $1 AND rating = $3",
         guild_id,
@@ -334,12 +431,15 @@ pub async fn set_active(
         rating.as_str(),
         active
     )
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
 
-    if result.rows_affected() == 0 {
-        return Err(PartyError::NotFound);
+    if old.active != active {
+        let label = if active { "Switched on" } else { "Switched off" };
+        let line = format!("**{label}:** {}", named(old.kind.parse()?, prompt_id));
+        area.log(&mut tx, guild_id, by, &[line]).await?;
     }
+    tx.commit().await?;
     Ok(())
 }
 

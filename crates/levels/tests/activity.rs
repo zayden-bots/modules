@@ -33,6 +33,7 @@ use seed::{seed_carryover, seed_guild_row};
 use serenity::all::{GenericChannelId, GuildId, UserId};
 use sqlx::{PgConnection, PgPool};
 use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
 use zayden_app::restrictions::{Action, NewRestriction, restrict};
 use zayden_app::state::AppState;
 use zayden_core::{Capabilities, CapabilityBuilder, Module};
@@ -41,6 +42,7 @@ const GUILD: GuildId = GuildId::new(1_001);
 const OTHER_GUILD: GuildId = GuildId::new(1_002);
 const USER: UserId = UserId::new(2_001);
 const DISCORD_EPOCH_MS: i64 = 1_420_070_400_000;
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 
 #[derive(Default)]
 struct Spy(Mutex<Vec<(Option<GuildId>, i32)>>);
@@ -162,7 +164,10 @@ async fn rules(
 ) -> sqlx::Result<()> {
     let guild = GUILD.get().cast_signed();
     zayden_app::parents::ensure_guild(pool, guild).await?;
-    RewardRules { min_account_days, min_member_days }.save(pool, guild).await
+    let mut conn = pool.acquire().await?;
+    RewardRules { min_account_days, min_member_days }
+        .save(&mut conn, guild, BY)
+        .await
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
@@ -393,7 +398,7 @@ async fn message_and_activity_xp_reach_the_ledger(pool: PgPool) {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn a_no_xp_channel_pays_nothing(pool: PgPool) {
     let world = World::new(&pool).await;
-    blocked::add(&pool, GUILD.get().cast_signed(), 31).await.unwrap();
+    blocked::add(&pool, GUILD.get().cast_signed(), 31, BY).await.unwrap();
     let at = |channel, key| ActivityEvent {
         channel: Some(GenericChannelId::new(channel)),
         ..answer(key)
@@ -416,13 +421,13 @@ async fn a_source_at_zero_writes_nothing(pool: PgPool) {
     let world = World::new(&pool).await;
     let mut conn = pool.acquire().await.unwrap();
     let guild = GUILD.get().cast_signed();
-    save_percentages(&mut conn, guild, &[(XpSource::Trivia, 0)]).await.unwrap();
+    save_percentages(&mut conn, guild, &[(XpSource::Trivia, 0)], BY).await.unwrap();
 
     world.send(&answer("trivia:1")).await.unwrap();
     assert_eq!(xp_of(&pool, GUILD, USER).await.unwrap(), None);
     assert_eq!(written(&pool).await.unwrap(), (0, 0, 0));
 
-    save_percentages(&mut conn, guild, &[(XpSource::Trivia, 50)]).await.unwrap();
+    save_percentages(&mut conn, guild, &[(XpSource::Trivia, 50)], BY).await.unwrap();
     world.send(&answer("trivia:1")).await.unwrap();
     assert_eq!(total(&pool).await.unwrap(), 10);
 }

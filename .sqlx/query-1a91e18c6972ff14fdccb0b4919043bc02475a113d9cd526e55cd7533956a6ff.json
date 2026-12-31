@@ -1,0 +1,114 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM counting_rules r USING counting_channels c\n        WHERE r.id = $3 AND r.channel_id = $2 AND c.channel_id = r.channel_id AND c.guild_id = $1\n        RETURNING r.id, r.trigger_kind, r.n, r.action_kind, r.role_id, r.content, r.pattern, r.target",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "trigger_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "trigger_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "n",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "n"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "action_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "action_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "content",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "content"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "pattern",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "pattern"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "target",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "counting_rules",
+            "name": "target"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "1a91e18c6972ff14fdccb0b4919043bc02475a113d9cd526e55cd7533956a6ff"
+}

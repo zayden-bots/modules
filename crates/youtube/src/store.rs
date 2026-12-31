@@ -1,11 +1,16 @@
 use jiff_sqlx::{Timestamp, ToSqlx};
 use serenity::all::{ApplicationId, ChannelId};
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool, Postgres, Transaction};
+use zayden_app::config::{Area, Field, Shown, changes};
+use zayden_app::mod_log::Editor;
 use zayden_app::parents::ensure_guild;
 use zayden_core::as_u64;
 
 use crate::error::Result;
 use crate::model::{OwnChannel, YoutubeVideo};
+
+const AREA: Area = Area::new("YouTube");
+const CONNECTED: &str = "Connected channel";
 
 #[derive(Debug, Clone)]
 pub struct YoutubeChannelRow {
@@ -193,6 +198,14 @@ impl YoutubeChannelRow {
     }
 }
 
+fn connection_lines(old: Shown, new: Shown) -> Vec<String> {
+    let mut lines = changes(&[(CONNECTED, old)], &[(CONNECTED, new)]);
+    if lines.is_empty() {
+        lines.push(format!("**{CONNECTED}:** changed"));
+    }
+    lines
+}
+
 #[derive(Debug, Clone)]
 pub struct YoutubeConnection {
     pub guild_id: i64,
@@ -202,7 +215,10 @@ pub struct YoutubeConnection {
 }
 
 impl YoutubeConnection {
-    pub async fn select(pool: &PgPool, guild_id: i64) -> Result<Option<Self>> {
+    pub async fn select(
+        executor: impl PgExecutor<'_>,
+        guild_id: i64,
+    ) -> Result<Option<Self>> {
         let row = sqlx::query_as!(
             Self,
             r#"
@@ -216,7 +232,7 @@ impl YoutubeConnection {
             "#,
             guild_id
         )
-        .fetch_optional(pool)
+        .fetch_optional(executor)
         .await?;
 
         Ok(row)
@@ -226,10 +242,12 @@ impl YoutubeConnection {
         pool: &PgPool,
         guild_id: i64,
         channel: &OwnChannel,
-        connected_by: i64,
         new_secret: &str,
+        by: Editor,
     ) -> Result<String> {
         let mut tx = pool.begin().await?;
+        AREA.lock(&mut tx, guild_id).await?;
+        let old = Self::select(&mut *tx, guild_id).await?;
 
         ensure_guild(&mut *tx, guild_id).await?;
 
@@ -261,25 +279,51 @@ impl YoutubeConnection {
             "#,
             guild_id,
             channel.id,
-            connected_by
+            by.user
         )
         .execute(&mut *tx)
         .await?;
 
+        if old.as_ref().is_none_or(|old| old.channel_id != channel.id) {
+            let old = old.map_or_else(
+                || Shown::plain("none"),
+                |old| Shown::code(&old.channel_title),
+            );
+            let lines = connection_lines(old, Shown::code(&channel.title));
+            AREA.log(&mut tx, guild_id, by, &lines).await?;
+        }
         tx.commit().await?;
 
         Ok(secret)
     }
 
-    pub async fn delete(pool: &PgPool, guild_id: i64) -> Result<Option<String>> {
-        let channel_id = sqlx::query_scalar!(
-            "DELETE FROM youtube_connections WHERE guild_id = $1 RETURNING channel_id",
+    pub async fn delete(
+        pool: &PgPool,
+        guild_id: i64,
+        by: Editor,
+    ) -> Result<Option<String>> {
+        let mut tx = pool.begin().await?;
+        AREA.lock(&mut tx, guild_id).await?;
+        let gone = sqlx::query!(
+            r#"
+            DELETE FROM youtube_connections o
+            USING youtube_channels c
+            WHERE o.guild_id = $1 AND c.channel_id = o.channel_id
+            RETURNING o.channel_id AS "channel_id!", c.title AS "title!"
+            "#,
             guild_id
         )
-        .fetch_optional(pool)
+        .fetch_optional(&mut *tx)
         .await?;
 
-        Ok(channel_id)
+        if let Some(gone) = &gone {
+            let old = Shown::code(&gone.title);
+            let lines = connection_lines(old, Shown::plain("none"));
+            AREA.log(&mut tx, guild_id, by, &lines).await?;
+        }
+        tx.commit().await?;
+
+        Ok(gone.map(|gone| gone.channel_id))
     }
 
     pub async fn channel_has_connections(
@@ -402,6 +446,42 @@ impl YoutubeAnnounceRow {
         ChannelId::new(as_u64(self.channel_id))
     }
 
+    fn shown(row: Option<&Self>) -> Vec<Field> {
+        vec![
+            ("Announcement channel", Shown::channel(row.map(|row| row.channel_id))),
+            ("Message", Shown::hidden(row.and_then(|row| row.message.as_deref()))),
+            (
+                "Pinged roles",
+                Shown::roles(
+                    row.map_or(&[][..], |row| row.ping_role_ids.as_slice()),
+                ),
+            ),
+        ]
+    }
+
+    async fn begin(
+        pool: &PgPool,
+        guild_id: i64,
+    ) -> Result<(Transaction<'_, Postgres>, Option<Self>)> {
+        let mut tx = pool.begin().await?;
+        AREA.lock(&mut tx, guild_id).await?;
+        let old = Self::select(&mut *tx, guild_id).await?;
+        Ok((tx, old))
+    }
+
+    async fn finish(
+        mut tx: Transaction<'_, Postgres>,
+        guild_id: i64,
+        old: Option<Self>,
+        by: Editor,
+    ) -> Result<()> {
+        let new = Self::select(&mut *tx, guild_id).await?;
+        let lines = changes(&Self::shown(old.as_ref()), &Self::shown(new.as_ref()));
+        AREA.log(&mut tx, guild_id, by, &lines).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     pub async fn for_channel(
         pool: &PgPool,
         youtube_channel_id: &str,
@@ -434,7 +514,10 @@ impl YoutubeAnnounceRow {
             .collect())
     }
 
-    pub async fn select(pool: &PgPool, guild_id: i64) -> Result<Option<Self>> {
+    pub async fn select(
+        executor: impl PgExecutor<'_>,
+        guild_id: i64,
+    ) -> Result<Option<Self>> {
         let row = sqlx::query_as!(
             Self,
             r#"
@@ -444,7 +527,7 @@ impl YoutubeAnnounceRow {
             "#,
             guild_id
         )
-        .fetch_optional(pool)
+        .fetch_optional(executor)
         .await?;
 
         Ok(row)
@@ -455,7 +538,10 @@ impl YoutubeAnnounceRow {
         guild_id: i64,
         channel_id: i64,
         message: Option<&str>,
+        by: Editor,
     ) -> Result<()> {
+        let (mut tx, old) = Self::begin(pool, guild_id).await?;
+        ensure_guild(&mut *tx, guild_id).await?;
         sqlx::query!(
             r#"
             INSERT INTO youtube_announce (guild_id, channel_id, message)
@@ -469,10 +555,10 @@ impl YoutubeAnnounceRow {
             channel_id,
             message
         )
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
 
-        Ok(())
+        Self::finish(tx, guild_id, old, by).await
     }
 
     pub async fn add_ping_role(
@@ -480,7 +566,9 @@ impl YoutubeAnnounceRow {
         guild_id: i64,
         role_id: i64,
         max_roles: i32,
+        by: Editor,
     ) -> Result<bool> {
+        let (mut tx, old) = Self::begin(pool, guild_id).await?;
         let updated = sqlx::query!(
             r#"
             UPDATE youtube_announce
@@ -494,9 +582,10 @@ impl YoutubeAnnounceRow {
             role_id,
             max_roles
         )
-        .execute(pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
+        Self::finish(tx, guild_id, old, by).await?;
 
         Ok(updated > 0)
     }
@@ -505,7 +594,9 @@ impl YoutubeAnnounceRow {
         pool: &PgPool,
         guild_id: i64,
         role_id: i64,
+        by: Editor,
     ) -> Result<bool> {
+        let (mut tx, old) = Self::begin(pool, guild_id).await?;
         let updated = sqlx::query!(
             r#"
             UPDATE youtube_announce
@@ -516,21 +607,24 @@ impl YoutubeAnnounceRow {
             guild_id,
             role_id
         )
-        .execute(pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
+        Self::finish(tx, guild_id, old, by).await?;
 
         Ok(updated > 0)
     }
 
-    pub async fn delete(pool: &PgPool, guild_id: i64) -> Result<bool> {
+    pub async fn delete(pool: &PgPool, guild_id: i64, by: Editor) -> Result<bool> {
+        let (mut tx, old) = Self::begin(pool, guild_id).await?;
         let deleted = sqlx::query!(
             "DELETE FROM youtube_announce WHERE guild_id = $1",
             guild_id
         )
-        .execute(pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
+        Self::finish(tx, guild_id, old, by).await?;
 
         Ok(deleted > 0)
     }

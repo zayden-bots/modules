@@ -18,6 +18,10 @@ use patreon::store::{
     webhook_secrets,
 };
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
+
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 
 fn post(id: &str, campaign: &str, is_public: bool) -> PatreonPost {
     PatreonPost {
@@ -214,7 +218,7 @@ async fn failures_accumulate_and_a_success_clears_them(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("patreon"))]
 async fn setting_a_channel_does_not_touch_the_connection(pool: PgPool) {
-    PatreonAnnounceRow::upsert(&pool, 1, 9999, true, None).await.unwrap();
+    PatreonAnnounceRow::upsert(&pool, 1, 9999, true, None, BY).await.unwrap();
 
     let row = PatreonAnnounceRow::select(&pool, 1).await.unwrap().unwrap();
     assert_eq!(row.channel_id, 9999);
@@ -226,8 +230,8 @@ async fn setting_a_channel_does_not_touch_the_connection(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("patreon"))]
 async fn disable_reports_whether_anything_was_removed(pool: PgPool) {
-    assert!(PatreonAnnounceRow::delete(&pool, 1).await.unwrap());
-    assert!(!PatreonAnnounceRow::delete(&pool, 1).await.unwrap());
+    assert!(PatreonAnnounceRow::delete(&pool, 1, BY).await.unwrap());
+    assert!(!PatreonAnnounceRow::delete(&pool, 1, BY).await.unwrap());
 }
 
 /// Disconnecting removes the grant, which takes the guild out of every path at
@@ -235,7 +239,7 @@ async fn disable_reports_whether_anything_was_removed(pool: PgPool) {
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("patreon"))]
 async fn deleting_a_connection_unsubscribes_the_guild(pool: PgPool) {
     assert_eq!(
-        PatreonConnection::delete(&pool, 2).await.unwrap().as_deref(),
+        PatreonConnection::delete(&pool, 2, BY).await.unwrap().as_deref(),
         Some("100")
     );
 
@@ -250,7 +254,7 @@ async fn deleting_a_connection_unsubscribes_the_guild(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("patreon"))]
 async fn a_campaign_with_a_connection_is_not_forgotten(pool: PgPool) {
-    PatreonConnection::delete(&pool, 2).await.unwrap();
+    PatreonConnection::delete(&pool, 2, BY).await.unwrap();
 
     assert!(!PatreonCampaignRow::forget(&pool, "100").await.unwrap());
     assert_eq!(post_count(&pool, "100").await, 3);
@@ -260,8 +264,8 @@ async fn a_campaign_with_a_connection_is_not_forgotten(pool: PgPool) {
 /// connection; the guild's announcement settings stay.
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("patreon"))]
 async fn the_last_disconnect_forgets_the_campaign_and_its_posts(pool: PgPool) {
-    PatreonConnection::delete(&pool, 1).await.unwrap();
-    PatreonConnection::delete(&pool, 2).await.unwrap();
+    PatreonConnection::delete(&pool, 1, BY).await.unwrap();
+    PatreonConnection::delete(&pool, 2, BY).await.unwrap();
 
     assert!(PatreonCampaignRow::forget(&pool, "100").await.unwrap());
     assert!(PatreonCampaignRow::select(&pool, "100").await.unwrap().is_none());

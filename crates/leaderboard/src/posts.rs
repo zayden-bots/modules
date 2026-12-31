@@ -26,11 +26,14 @@ use serenity::all::{
 };
 use sqlx::{Connection, PgConnection, PgPool};
 use zayden_app::applications::Slot;
+use zayden_app::config::{Shown, added, edited, removed};
+use zayden_app::mod_log::Editor;
 use zayden_core::{EmojiCache, as_i64, as_u64};
 
 use crate::error::Result;
 use crate::names::Names;
-use crate::podium::{Added, lock_guild};
+use crate::options::{cadence, stored_cadence};
+use crate::podium::{Added, area, lock_guild};
 use crate::privacy::Audience;
 use crate::render::{self, LiveText};
 use crate::tasks;
@@ -64,7 +67,13 @@ pub struct NewLive {
     pub channel_id: i64,
 }
 
-/// Where a guild hears about a payout, such as the weekly lottery.
+#[derive(Debug, Clone, Copy)]
+pub struct Payout<'a> {
+    pub key: &'a str,
+    pub period: BoardPeriod,
+    pub name: &'a str,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResultsPost {
     pub id: i64,
@@ -89,6 +98,22 @@ fn place(scope: &str, guild: GuildId, channel: Option<i64>) -> Place {
         },
         (_, None) => Place::Server(guild),
     }
+}
+
+fn live_text(
+    board: &str,
+    period: &str,
+    channel: i64,
+    scope: &str,
+    ranked_in: Option<i64>,
+) -> String {
+    let scope = match (scope, ranked_in) {
+        ("global", _) => ", global".to_owned(),
+        (_, Some(ranked)) => format!(", ranked in {}", Shown::channel(Some(ranked))),
+        (_, None) => String::new(),
+    };
+    let channel = Shown::channel(Some(channel));
+    format!("live board {board} ({period}) in {channel}{scope}")
 }
 
 pub async fn live(
@@ -169,6 +194,7 @@ pub async fn add_live(
     guild: i64,
     slot: Slot,
     post: &NewLive,
+    by: Editor,
 ) -> sqlx::Result<Added> {
     let served = post.board.scopes.contains(&post.scope)
         && post.board.periods.contains(&post.period)
@@ -176,7 +202,9 @@ pub async fn add_live(
     if !served {
         return Ok(Added::Invalid);
     }
+    let area = area(slot);
     let mut tx = conn.begin().await?;
+    area.lock(&mut tx, guild).await?;
     lock_guild(&mut tx, guild).await?;
 
     let saved = sqlx::query!(
@@ -219,62 +247,100 @@ pub async fn add_live(
     .fetch_one(&mut *tx)
     .await?;
     tasks::queue_guild(&mut tx, guild, slot).await?;
+    let line = added(live_text(
+        post.board.label,
+        cadence(post.period),
+        post.channel_id,
+        post.scope.as_str(),
+        post.scope_channel_id,
+    ));
+    area.log(&mut tx, guild, by, &[line]).await?;
     tx.commit().await?;
     Ok(Added::Saved(id))
 }
 
-/// Announces a payout in a channel, instead of the one it had before.
 pub async fn set_results(
     conn: &mut PgConnection,
     guild: i64,
     slot: Slot,
-    payout: &str,
-    period: BoardPeriod,
+    payout: Payout<'_>,
     channel: i64,
+    by: Editor,
 ) -> sqlx::Result<()> {
+    let area = area(slot);
     let mut tx = conn.begin().await?;
+    area.lock(&mut tx, guild).await?;
     lock_guild(&mut tx, guild).await?;
-    sqlx::query!(
+    let changed = sqlx::query!(
         "INSERT INTO board_posts (guild_id, slot, kind, board, scope, period, channel_id)
          VALUES ($1, $2, $3, $4, 'global', $5, $6)
          ON CONFLICT (guild_id, slot, kind, board, scope, scope_channel_id, period)
-         DO UPDATE SET channel_id = EXCLUDED.channel_id",
+         DO UPDATE SET channel_id = EXCLUDED.channel_id
+         WHERE board_posts.channel_id <> EXCLUDED.channel_id",
         guild,
         slot.as_str(),
         RESULTS,
-        payout,
-        period.as_str(),
+        payout.key,
+        payout.period.as_str(),
         channel
     )
     .execute(&mut *tx)
-    .await?;
+    .await?
+    .rows_affected();
+    if changed > 0 {
+        let channel = Shown::channel(Some(channel));
+        let line =
+            edited(format_args!("results of {} go to {channel}", payout.name));
+        area.log(&mut tx, guild, by, &[line]).await?;
+    }
     tx.commit().await
 }
 
-/// Also takes a live board's message down.
 pub async fn remove(
     conn: &mut PgConnection,
     guild: i64,
     slot: Slot,
     id: i64,
+    names: &[(&str, &str)],
+    by: Editor,
 ) -> sqlx::Result<bool> {
+    let area = area(slot);
     let mut tx = conn.begin().await?;
-    let removed = sqlx::query!(
+    area.lock(&mut tx, guild).await?;
+    let post = sqlx::query!(
         "DELETE FROM board_posts WHERE id = $1 AND guild_id = $2 AND slot = $3
-         RETURNING channel_id, message_id",
+         RETURNING kind, board, scope, scope_channel_id, period, channel_id,
+             message_id",
         id,
         guild,
         slot.as_str()
     )
     .fetch_optional(&mut *tx)
     .await?;
-    let Some(removed) = removed else {
+    let Some(post) = post else {
         return Ok(false);
     };
-    if let Some(message) = removed.message_id {
-        let message = MessageRef { guild, channel: removed.channel_id, message };
+    if let Some(message) = post.message_id {
+        let message = MessageRef { guild, channel: post.channel_id, message };
         tasks::queue_removal(&mut tx, slot, message).await?;
     }
+    let name = names.iter().find(|(key, _)| *key == post.board).map_or_else(
+        || Shown::code(&post.board).to_string(),
+        |(_, name)| (*name).to_owned(),
+    );
+    let line = if post.kind == RESULTS {
+        let channel = Shown::channel(Some(post.channel_id));
+        removed(format_args!("results of {name} in {channel}"))
+    } else {
+        removed(live_text(
+            &name,
+            stored_cadence(&post.period),
+            post.channel_id,
+            &post.scope,
+            post.scope_channel_id,
+        ))
+    };
+    area.log(&mut tx, guild, by, &[line]).await?;
     tx.commit().await?;
     Ok(true)
 }
@@ -287,7 +353,6 @@ fn status(error: &serenity::Error) -> Option<StatusCode> {
     }
 }
 
-/// The channel is gone or closed to the bot; the server has to fix that.
 pub(crate) fn is_out_of_reach(error: &serenity::Error) -> bool {
     matches!(status(error), Some(StatusCode::NOT_FOUND | StatusCode::FORBIDDEN))
 }
@@ -302,7 +367,6 @@ pub async fn take_down(http: &Http, message: MessageRef) -> serenity::Result<()>
     }
 }
 
-/// The hash may change with the toolchain; that costs one edit too many.
 fn hash(text: &LiveText) -> i64 {
     let mut hasher = DefaultHasher::new();
     text.hash(&mut hasher);
@@ -318,7 +382,6 @@ fn embed(text: &LiveText) -> CreateEmbed<'_> {
         .colour(Colour::TEAL)
 }
 
-/// Edits the message, or posts a new one when there is none.
 async fn publish(
     http: &Http,
     post: &LivePost,
@@ -351,7 +414,6 @@ pub struct Publisher<'a> {
 }
 
 impl Publisher<'_> {
-    /// Touches Discord only when the board changed.
     pub async fn refresh(
         &self,
         post: &LivePost,

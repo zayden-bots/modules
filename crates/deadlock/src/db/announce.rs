@@ -1,7 +1,11 @@
 use serenity::all::{ApplicationId, ChannelId};
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool, Postgres, Transaction};
+use zayden_app::config::{Area, Field, Shown, changes};
+use zayden_app::mod_log::Editor;
 use zayden_app::parents::ensure_guild;
 use zayden_core::as_u64;
+
+const AREA: Area = Area::new("Deadlock");
 
 #[derive(Debug, Clone)]
 pub struct PatchAnnounceRow {
@@ -18,7 +22,10 @@ impl PatchAnnounceRow {
         ChannelId::new(as_u64(self.channel_id))
     }
 
-    pub async fn select(pool: &PgPool, guild_id: i64) -> sqlx::Result<Option<Self>> {
+    pub async fn select(
+        executor: impl PgExecutor<'_>,
+        guild_id: i64,
+    ) -> sqlx::Result<Option<Self>> {
         let row = sqlx::query_as!(
             Self,
             r#"
@@ -28,10 +35,49 @@ impl PatchAnnounceRow {
             "#,
             guild_id
         )
-        .fetch_optional(pool)
+        .fetch_optional(executor)
         .await?;
 
         Ok(row)
+    }
+
+    fn shown(row: Option<&Self>) -> Vec<Field> {
+        vec![
+            ("Announcement channel", Shown::channel(row.map(|row| row.channel_id))),
+            ("Message", Shown::hidden(row.and_then(|row| row.message.as_deref()))),
+            (
+                "Also announce Steam news",
+                Shown::switch(row.is_some_and(|row| row.include_news)),
+            ),
+            (
+                "Pinged roles",
+                Shown::roles(
+                    row.map_or(&[][..], |row| row.ping_role_ids.as_slice()),
+                ),
+            ),
+        ]
+    }
+
+    async fn begin(
+        pool: &PgPool,
+        guild_id: i64,
+    ) -> sqlx::Result<(Transaction<'_, Postgres>, Option<Self>)> {
+        let mut tx = pool.begin().await?;
+        AREA.lock(&mut tx, guild_id).await?;
+        let old = Self::select(&mut *tx, guild_id).await?;
+        Ok((tx, old))
+    }
+
+    async fn finish(
+        mut tx: Transaction<'_, Postgres>,
+        guild_id: i64,
+        old: Option<Self>,
+        by: Editor,
+    ) -> sqlx::Result<()> {
+        let new = Self::select(&mut *tx, guild_id).await?;
+        let lines = changes(&Self::shown(old.as_ref()), &Self::shown(new.as_ref()));
+        AREA.log(&mut tx, guild_id, by, &lines).await?;
+        tx.commit().await
     }
 
     pub async fn upsert(
@@ -40,8 +86,10 @@ impl PatchAnnounceRow {
         channel_id: i64,
         message: Option<&str>,
         include_news: bool,
+        by: Editor,
     ) -> sqlx::Result<()> {
-        ensure_guild(pool, guild_id).await?;
+        let (mut tx, old) = Self::begin(pool, guild_id).await?;
+        ensure_guild(&mut *tx, guild_id).await?;
 
         sqlx::query!(
             r#"
@@ -58,10 +106,10 @@ impl PatchAnnounceRow {
             message,
             include_news
         )
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
 
-        Ok(())
+        Self::finish(tx, guild_id, old, by).await
     }
 
     pub async fn add_ping_role(
@@ -69,7 +117,9 @@ impl PatchAnnounceRow {
         guild_id: i64,
         role_id: i64,
         max_roles: i32,
+        by: Editor,
     ) -> sqlx::Result<bool> {
+        let (mut tx, old) = Self::begin(pool, guild_id).await?;
         let updated = sqlx::query!(
             r#"
             UPDATE deadlock_patch_announce
@@ -83,9 +133,10 @@ impl PatchAnnounceRow {
             role_id,
             max_roles
         )
-        .execute(pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
+        Self::finish(tx, guild_id, old, by).await?;
 
         Ok(updated > 0)
     }
@@ -94,7 +145,9 @@ impl PatchAnnounceRow {
         pool: &PgPool,
         guild_id: i64,
         role_id: i64,
+        by: Editor,
     ) -> sqlx::Result<bool> {
+        let (mut tx, old) = Self::begin(pool, guild_id).await?;
         let updated = sqlx::query!(
             r#"
             UPDATE deadlock_patch_announce
@@ -105,21 +158,28 @@ impl PatchAnnounceRow {
             guild_id,
             role_id
         )
-        .execute(pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
+        Self::finish(tx, guild_id, old, by).await?;
 
         Ok(updated > 0)
     }
 
-    pub async fn delete(pool: &PgPool, guild_id: i64) -> sqlx::Result<bool> {
+    pub async fn delete(
+        pool: &PgPool,
+        guild_id: i64,
+        by: Editor,
+    ) -> sqlx::Result<bool> {
+        let (mut tx, old) = Self::begin(pool, guild_id).await?;
         let deleted = sqlx::query!(
             "DELETE FROM deadlock_patch_announce WHERE guild_id = $1",
             guild_id
         )
-        .execute(pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
+        Self::finish(tx, guild_id, old, by).await?;
 
         Ok(deleted > 0)
     }

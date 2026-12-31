@@ -1,5 +1,8 @@
 use sqlx::{PgExecutor, PgPool};
+use zayden_app::config::{Area, Shown, added, edited, removed};
+use zayden_app::mod_log::Editor;
 
+const AREA: Area = Area::new("FAQ articles");
 const DISCORD_EPOCH_MS: i64 = 1_420_070_400_000;
 const SNOWFLAKE_TIMESTAMP_SHIFT: u32 = 22;
 
@@ -67,7 +70,7 @@ impl FaqArticle {
     }
 
     pub async fn get(
-        pool: &PgPool,
+        executor: impl PgExecutor<'_>,
         guild_id: i64,
         id: i32,
     ) -> sqlx::Result<Option<Self>> {
@@ -83,7 +86,7 @@ impl FaqArticle {
             guild_id,
             id
         )
-        .fetch_optional(pool)
+        .fetch_optional(executor)
         .await
     }
 
@@ -205,8 +208,11 @@ impl FaqArticle {
         pool: &PgPool,
         guild_id: i64,
         article: NewArticle<'_>,
+        by: Editor,
     ) -> sqlx::Result<Self> {
-        sqlx::query_as!(
+        let mut tx = pool.begin().await?;
+        AREA.lock(&mut tx, guild_id).await?;
+        let stored = sqlx::query_as!(
             Self,
             r#"
             INSERT INTO faq_articles (guild_id, title, summary, content, category,
@@ -223,8 +229,14 @@ impl FaqArticle {
             article.category,
             article.tags
         )
-        .fetch_one(pool)
-        .await
+        .fetch_one(&mut *tx)
+        .await?;
+
+        let line = added(Shown::code(article.title));
+        AREA.log(&mut tx, guild_id, by, &[line]).await?;
+        tx.commit().await?;
+
+        Ok(stored)
     }
 
     pub async fn update(
@@ -232,8 +244,14 @@ impl FaqArticle {
         guild_id: i64,
         id: i32,
         article: NewArticle<'_>,
+        by: Editor,
     ) -> sqlx::Result<Option<Self>> {
-        sqlx::query_as!(
+        let mut tx = pool.begin().await?;
+        AREA.lock(&mut tx, guild_id).await?;
+        let Some(old) = Self::get(&mut *tx, guild_id, id).await? else {
+            return Ok(None);
+        };
+        let stored = sqlx::query_as!(
             Self,
             r#"
             UPDATE faq_articles
@@ -252,8 +270,21 @@ impl FaqArticle {
             article.category,
             article.tags
         )
-        .fetch_optional(pool)
-        .await
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        if stored.is_some() && old.as_new() != article {
+            let was = if old.title == article.title {
+                String::new()
+            } else {
+                format!(" (was {})", Shown::code(&old.title))
+            };
+            let line = edited(format_args!("{}{was}", Shown::code(article.title)));
+            AREA.log(&mut tx, guild_id, by, &[line]).await?;
+        }
+        tx.commit().await?;
+
+        Ok(stored)
     }
 
     pub async fn merge(
@@ -300,9 +331,35 @@ impl FaqArticle {
 
         Ok(result.rows_affected() == 1)
     }
+
+    pub async fn remove(
+        pool: &PgPool,
+        guild_id: i64,
+        id: i32,
+        by: Editor,
+    ) -> sqlx::Result<bool> {
+        let mut tx = pool.begin().await?;
+        AREA.lock(&mut tx, guild_id).await?;
+        let title = sqlx::query_scalar!(
+            "DELETE FROM faq_articles WHERE guild_id = $1 AND id = $2
+             RETURNING title",
+            guild_id,
+            id
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        if let Some(title) = &title {
+            let line = removed(Shown::code(title));
+            AREA.log(&mut tx, guild_id, by, &[line]).await?;
+        }
+        tx.commit().await?;
+
+        Ok(title.is_some())
+    }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NewArticle<'a> {
     pub title: &'a str,
     pub summary: &'a str,

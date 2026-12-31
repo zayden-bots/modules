@@ -1,7 +1,9 @@
 use contracts::{Reason, Wallet};
 use serenity::all::UserId;
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool};
 use zayden_app::applications::Slot;
+use zayden_app::config::{Area, Shown, changes};
+use zayden_app::mod_log::Editor;
 use zayden_app::parents::ensure_guild;
 use zayden_core::as_u64;
 
@@ -14,6 +16,8 @@ use crate::engine::{
     SAVE_PRICE_COINS,
 };
 use crate::error::{CountingError, Result};
+
+const AREA: Area = Area::new("Counting");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GuildSaves {
@@ -38,20 +42,24 @@ pub async fn user(pool: &PgPool, slot: Slot, user_id: i64) -> Result<i32> {
     Ok(quarters.unwrap_or(0))
 }
 
-pub async fn guild(pool: &PgPool, slot: Slot, guild_id: i64) -> Result<GuildSaves> {
+pub async fn guild(
+    executor: impl PgExecutor<'_>,
+    slot: Slot,
+    guild_id: i64,
+) -> Result<GuildSaves> {
     let row = sqlx::query!(
         "SELECT quarters, cap FROM counting_guild_saves WHERE slot = $1 AND guild_id = $2",
         slot.as_str(),
         guild_id
     )
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await?;
     Ok(row.map_or(GuildSaves { quarters: 0, cap: DEFAULT_GUILD_CAP }, |row| {
         GuildSaves { quarters: row.quarters, cap: row.cap }
     }))
 }
 
-pub async fn refill_if_due<'e, E: sqlx::PgExecutor<'e>>(
+pub async fn refill_if_due<'e, E: PgExecutor<'e>>(
     executor: E,
     slot: Slot,
     guild_id: i64,
@@ -142,12 +150,17 @@ pub async fn set_cap(
     slot: Slot,
     guild_id: i64,
     cap: i64,
+    by: Editor,
 ) -> Result<GuildSaves> {
     let cap = i16::try_from(cap)
         .ok()
         .filter(|cap| (GUILD_CAP_MIN..=GUILD_CAP_MAX).contains(cap))
         .ok_or(CountingError::InvalidCap)?;
-    ensure_guild(pool, guild_id).await?;
+    let area = AREA.slot(slot);
+    let mut tx = pool.begin().await?;
+    area.lock(&mut tx, guild_id).await?;
+    ensure_guild(&mut *tx, guild_id).await?;
+    let old = guild(&mut *tx, slot, guild_id).await?.cap;
     let row = sqlx::query!(
         "INSERT INTO counting_guild_saves (slot, guild_id, cap) VALUES ($3, $1, $2)
         ON CONFLICT (slot, guild_id) DO UPDATE SET
@@ -158,8 +171,11 @@ pub async fn set_cap(
         cap,
         slot.as_str()
     )
-    .fetch_one(pool)
+    .fetch_one(&mut *tx)
     .await?;
+    let field = |cap: i16| [("Most saves the server can hold", Shown::plain(cap))];
+    area.log(&mut tx, guild_id, by, &changes(&field(old), &field(row.cap))).await?;
+    tx.commit().await?;
     Ok(GuildSaves { quarters: row.quarters, cap: row.cap })
 }
 

@@ -55,6 +55,25 @@ impl PromptKind {
             Self::ShipLine => "ship_line",
         }
     }
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Truth => "Truth",
+            Self::Dare => "Dare",
+            Self::Nhie => "Never have I ever",
+            Self::Wyr => "Would you rather",
+            Self::MostLikely => "Most likely to",
+            Self::Spin => "Spin the bottle",
+            Self::Trivia => "Trivia",
+            Self::Qotd => "Question of the day",
+            Self::EightBall => "Magic 8-ball",
+            Self::Joke => "Jokes",
+            Self::Boredom => "Boredom ideas",
+            Self::Fortune => "Fortunes",
+            Self::ShipLine => "Ship lines",
+        }
+    }
 }
 
 impl FromStr for PromptKind {

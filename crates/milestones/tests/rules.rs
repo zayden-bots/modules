@@ -5,9 +5,10 @@ mod common;
 mod store;
 
 use caps::{app, ledger};
-use common::{NONE, OF, add_rule, register_apps, roles_of};
+use common::{BY, NONE, OF, add_rule, info, register_apps, roles_of};
+use contracts::StatInfo;
 use jiff::Timestamp;
-use milestones::rules::{self, Added, MAX_RULES, NewRule};
+use milestones::rules::{self, Added, MAX_RULES, Milestone, NewRule};
 use milestones::tasks::{self, SYNC, SyncPayload};
 use serde_json::Value;
 use sqlx::PgPool;
@@ -17,8 +18,10 @@ use zayden_app::applications::Slot;
 const GUILD: i64 = 10;
 const USER: i64 = 100;
 
+const STAT: StatInfo = info(OF.stat);
+
 const fn rule(threshold: i64) -> NewRule<'static> {
-    NewRule { stat: OF.stat, threshold, role_id: 105, sticky: true, created_by: 1 }
+    NewRule { stat: &STAT, threshold, role_id: 105, sticky: true }
 }
 
 async fn sync_all(pool: &PgPool) -> milestones::Result<()> {
@@ -37,19 +40,20 @@ async fn add_refuses_a_repeat_and_a_rule_past_the_limit(pool: PgPool) {
     let mut conn = pool.acquire().await.unwrap();
     let zayden = Slot::Zayden;
 
-    let first = rules::add(&mut conn, GUILD, zayden, &rule(1)).await.unwrap();
+    let first = rules::add(&mut conn, GUILD, zayden, &rule(1), BY).await.unwrap();
     assert!(matches!(first, Added::Saved(_)), "{first:?}");
-    let again = rules::add(&mut conn, GUILD, zayden, &rule(1)).await.unwrap();
+    let again = rules::add(&mut conn, GUILD, zayden, &rule(1), BY).await.unwrap();
     assert_eq!(again, Added::Exists);
 
     for threshold in 2..=MAX_RULES {
-        let added = rules::add(&mut conn, GUILD, zayden, &rule(threshold)).await;
+        let added = rules::add(&mut conn, GUILD, zayden, &rule(threshold), BY).await;
         assert!(matches!(added, Ok(Added::Saved(_))), "rule {threshold}: {added:?}");
     }
-    let past = rules::add(&mut conn, GUILD, zayden, &rule(MAX_RULES + 1)).await;
+    let past = rules::add(&mut conn, GUILD, zayden, &rule(MAX_RULES + 1), BY).await;
     assert_eq!(past.unwrap(), Added::Full);
 
-    let maria = rules::add(&mut conn, GUILD, Slot::Maria, &rule(1)).await.unwrap();
+    let maria =
+        rules::add(&mut conn, GUILD, Slot::Maria, &rule(1), BY).await.unwrap();
     assert!(matches!(maria, Added::Saved(_)), "{maria:?}");
 
     let saved = rules::list(&pool, GUILD, zayden).await.unwrap();
@@ -86,13 +90,17 @@ async fn remove_ends_the_rule_and_only_for_its_own_guild_and_slot(pool: PgPool) 
     let mut conn = pool.acquire().await.unwrap();
 
     for (guild, slot) in [(GUILD + 1, Slot::Zayden), (GUILD, Slot::Maria)] {
-        let removed = rules::remove(&mut conn, guild, slot, gone).await.unwrap();
+        let removed =
+            rules::remove(&mut conn, guild, slot, gone, &[STAT], BY).await.unwrap();
         assert!(!removed, "guild {guild}, {slot:?}");
     }
     assert_eq!(roles_of(&pool, OF, USER).await.unwrap(), [105, 110]);
     assert_eq!(queued_syncs(&pool).await.unwrap(), []);
 
-    assert!(rules::remove(&mut conn, GUILD, Slot::Zayden, gone).await.unwrap());
+    let zayden = Slot::Zayden;
+    assert!(
+        rules::remove(&mut conn, GUILD, zayden, gone, &[STAT], BY).await.unwrap()
+    );
 
     let left = rules::list(&pool, GUILD, Slot::Zayden).await.unwrap();
     assert_eq!(left.iter().map(|rule| rule.id).collect::<Vec<_>>(), [kept]);
@@ -122,24 +130,24 @@ async fn remove_at_takes_one_role_or_the_whole_milestone(pool: PgPool) {
         (GUILD, Slot::Maria, OF.stat, 5, None),
         (GUILD, zayden, "arcade.pie", 5, None),
     ] {
+        let at = Milestone { stat, threshold, role };
         let removed =
-            rules::remove_at(&mut conn, guild, slot, stat, threshold, role)
-                .await
-                .unwrap();
+            rules::remove_at(&mut conn, guild, slot, at, &[STAT], BY).await.unwrap();
         assert_eq!(removed, 0, "{guild} {slot:?} {stat} {threshold} {role:?}");
     }
     assert_eq!(roles_of(&pool, OF, USER).await.unwrap(), [1, 2, 3, 4]);
     assert_eq!(queued_syncs(&pool).await.unwrap(), []);
 
-    let one = rules::remove_at(&mut conn, GUILD, zayden, OF.stat, 5, Some(2))
-        .await
-        .unwrap();
+    let at = Milestone { stat: OF.stat, threshold: 5, role: Some(2) };
+    let one =
+        rules::remove_at(&mut conn, GUILD, zayden, at, &[STAT], BY).await.unwrap();
     assert_eq!(one, 1);
     assert_eq!(roles_of(&pool, OF, USER).await.unwrap(), [1, 3, 4]);
     assert_eq!(queued_syncs(&pool).await.unwrap().len(), 1);
 
+    let at = Milestone { role: None, ..at };
     let rest =
-        rules::remove_at(&mut conn, GUILD, zayden, OF.stat, 5, None).await.unwrap();
+        rules::remove_at(&mut conn, GUILD, zayden, at, &[STAT], BY).await.unwrap();
     assert_eq!(rest, 2);
     assert_eq!(roles_of(&pool, OF, USER).await.unwrap(), [4]);
     assert_eq!(queued_syncs(&pool).await.unwrap().len(), 1);
@@ -162,7 +170,10 @@ async fn removing_the_higher_rule_gives_the_lower_role_back(pool: PgPool) {
     take_tasks::<Value>(&pool, SYNC).await.unwrap();
 
     let mut conn = pool.acquire().await.unwrap();
-    assert!(rules::remove(&mut conn, GUILD, Slot::Zayden, higher).await.unwrap());
+    let zayden = Slot::Zayden;
+    assert!(
+        rules::remove(&mut conn, GUILD, zayden, higher, &[STAT], BY).await.unwrap()
+    );
     assert_eq!(roles_of(&pool, OF, USER).await.unwrap(), NONE);
 
     let caps = ledger(&app(&pool));

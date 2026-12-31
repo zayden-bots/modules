@@ -3,8 +3,11 @@ use std::collections::HashSet;
 use contracts::{Activity, Game};
 use levels::{Terms, XpSource, activity_xp, percentages, save_percentages};
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
 
 const GUILD: i64 = 1_001;
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 
 /// The first unit of the day, in a quiet server that pays in full.
 const FIRST: Terms =
@@ -106,7 +109,7 @@ async fn percentages_round_trip(pool: PgPool) {
     let mut conn = pool.acquire().await.unwrap();
     let rows =
         [(XpSource::Voice, 0), (XpSource::Trivia, 50), (XpSource::Chess, 100)];
-    save_percentages(&mut conn, GUILD, &rows).await.unwrap();
+    save_percentages(&mut conn, GUILD, &rows, BY).await.unwrap();
     let saved = percentages(&pool, GUILD).await.unwrap();
     assert_eq!(
         saved.iter().filter(|(_, percent)| *percent != 100).collect::<Vec<_>>(),
@@ -114,7 +117,7 @@ async fn percentages_round_trip(pool: PgPool) {
     );
     assert_eq!(percentages(&pool, GUILD + 1).await.unwrap(), full);
 
-    save_percentages(&mut conn, GUILD, &full).await.unwrap();
+    save_percentages(&mut conn, GUILD, &full, BY).await.unwrap();
     assert_eq!(percentages(&pool, GUILD).await.unwrap(), full);
     let rows =
         sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM guild_xp_sources"#)
@@ -128,7 +131,7 @@ async fn percentages_round_trip(pool: PgPool) {
 async fn a_bad_percentage_saves_nothing(pool: PgPool) {
     let mut conn = pool.acquire().await.unwrap();
     let rows = [(XpSource::Arcade, 10), (XpSource::Voice, 101)];
-    assert!(save_percentages(&mut conn, GUILD, &rows).await.is_err());
+    assert!(save_percentages(&mut conn, GUILD, &rows, BY).await.is_err());
     let saved = percentages(&pool, GUILD).await.unwrap();
     assert!(saved.iter().all(|(_, percent)| *percent == 100));
 }

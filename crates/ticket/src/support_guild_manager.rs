@@ -2,14 +2,21 @@ use futures::TryStreamExt;
 use serenity::all::{ChannelId, ForumTagId, GuildId, RoleId};
 use sqlx::PgPool;
 use zayden_app::config::{
+    Area,
     FaqSettingsRow,
     SettingsStore,
+    Shown,
     SupportSettingsRow,
     TicketSettingsRow,
+    added,
+    removed,
 };
+use zayden_app::mod_log::Editor;
 use zayden_app::parents::ensure_guild;
 use zayden_app::state::AppState;
 use zayden_core::{as_i64, as_u64};
+
+const AREA: Area = Area::new("Support");
 
 #[derive(Clone, Copy)]
 pub struct TicketStores<'a> {
@@ -117,10 +124,12 @@ impl SupportRoles {
         pool: &PgPool,
         guild_id: GuildId,
         role_id: RoleId,
+        by: Editor,
     ) -> sqlx::Result<bool> {
         let guild_id = as_i64(guild_id.get());
 
         let mut tx = pool.begin().await?;
+        AREA.lock(&mut tx, guild_id).await?;
 
         ensure_guild(&mut *tx, guild_id).await?;
 
@@ -134,6 +143,10 @@ impl SupportRoles {
         .await?
         .rows_affected();
 
+        if inserted == 1 {
+            let line = added(Self::line(role_id));
+            AREA.log(&mut tx, guild_id, by, &[line]).await?;
+        }
         tx.commit().await?;
 
         Ok(inserted == 1)
@@ -143,16 +156,32 @@ impl SupportRoles {
         pool: &PgPool,
         guild_id: GuildId,
         role_id: RoleId,
+        by: Editor,
     ) -> sqlx::Result<bool> {
+        let guild_id = as_i64(guild_id.get());
+
+        let mut tx = pool.begin().await?;
+        AREA.lock(&mut tx, guild_id).await?;
+
         let deleted = sqlx::query!(
             "DELETE FROM guild_support_roles WHERE guild_id = $1 AND role_id = $2",
-            as_i64(guild_id.get()),
+            guild_id,
             as_i64(role_id.get())
         )
-        .execute(pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
 
+        if deleted == 1 {
+            let line = removed(Self::line(role_id));
+            AREA.log(&mut tx, guild_id, by, &[line]).await?;
+        }
+        tx.commit().await?;
+
         Ok(deleted == 1)
+    }
+
+    fn line(role_id: RoleId) -> String {
+        format!("support role {}", Shown::role(Some(as_i64(role_id.get()))))
     }
 }

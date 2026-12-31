@@ -1,6 +1,10 @@
 use discover::settings::{self, DiscoverSettings};
 use jiff::civil::date;
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
+
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 
 const APP: i64 = 100;
 const CUSTOM_APP: i64 = 200;
@@ -63,7 +67,7 @@ async fn get_defaults_without_a_row(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn set_chess_creates_the_guild_and_stores_the_hour(pool: PgPool) {
-    settings::set_chess(&pool, 1, 10, Some(5)).await.unwrap();
+    settings::set_chess(&pool, 1, 10, Some(5), BY).await.unwrap();
     let row = settings::get(&pool, 1).await.unwrap();
     assert_eq!((row.chess_channel_id, row.chess_hour_utc), (Some(10), 5));
     let guilds = sqlx::query_scalar!(
@@ -78,19 +82,19 @@ async fn set_chess_creates_the_guild_and_stores_the_hour(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn set_chess_without_an_hour_keeps_or_defaults(pool: PgPool) {
-    settings::set_chess(&pool, 1, 10, None).await.unwrap();
+    settings::set_chess(&pool, 1, 10, None, BY).await.unwrap();
     assert_eq!(settings::get(&pool, 1).await.unwrap().chess_hour_utc, 12);
-    settings::set_chess(&pool, 1, 10, Some(7)).await.unwrap();
-    settings::set_chess(&pool, 1, 11, None).await.unwrap();
+    settings::set_chess(&pool, 1, 10, Some(7), BY).await.unwrap();
+    settings::set_chess(&pool, 1, 11, None, BY).await.unwrap();
     let row = settings::get(&pool, 1).await.unwrap();
     assert_eq!((row.chess_channel_id, row.chess_hour_utc), (Some(11), 7));
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn clear_chess_keeps_hour_and_last_posted(pool: PgPool) {
-    settings::set_chess(&pool, 1, 10, Some(5)).await.unwrap();
+    settings::set_chess(&pool, 1, 10, Some(5), BY).await.unwrap();
     settings::claim_chess(&pool, 1, date(2026, 12, 4)).await.unwrap();
-    settings::clear_chess(&pool, 1).await.unwrap();
+    settings::clear_chess(&pool, 1, BY).await.unwrap();
     let row = settings::get(&pool, 1).await.unwrap();
     assert_eq!(row.chess_channel_id, None);
     assert_eq!(row.chess_hour_utc, 5);
@@ -100,10 +104,10 @@ async fn clear_chess_keeps_hour_and_last_posted(pool: PgPool) {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn list_chess_only_returns_rows_with_a_channel(pool: PgPool) {
     register_default(&pool).await.unwrap();
-    settings::set_chess(&pool, 1, 10, None).await.unwrap();
-    settings::set_freegames(&pool, 2, 20).await.unwrap();
-    settings::set_chess(&pool, 3, 30, None).await.unwrap();
-    settings::clear_chess(&pool, 3).await.unwrap();
+    settings::set_chess(&pool, 1, 10, None, BY).await.unwrap();
+    settings::set_freegames(&pool, 2, 20, BY).await.unwrap();
+    settings::set_chess(&pool, 3, 30, None, BY).await.unwrap();
+    settings::clear_chess(&pool, 3, BY).await.unwrap();
     let rows = settings::list_chess(&pool, APP).await.unwrap();
     assert_eq!(guild_ids(&rows), [1]);
 }
@@ -112,7 +116,7 @@ async fn list_chess_only_returns_rows_with_a_channel(pool: PgPool) {
 async fn claim_chess_once_per_day(pool: PgPool) {
     let today = date(2026, 12, 4);
     assert!(!settings::claim_chess(&pool, 1, today).await.unwrap());
-    settings::set_chess(&pool, 1, 10, None).await.unwrap();
+    settings::set_chess(&pool, 1, 10, None, BY).await.unwrap();
     assert!(settings::claim_chess(&pool, 1, today).await.unwrap());
     assert!(!settings::claim_chess(&pool, 1, today).await.unwrap());
     assert!(settings::claim_chess(&pool, 1, date(2026, 12, 5)).await.unwrap());
@@ -121,7 +125,7 @@ async fn claim_chess_once_per_day(pool: PgPool) {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn release_chess_only_while_still_today(pool: PgPool) {
     let today = date(2026, 12, 4);
-    settings::set_chess(&pool, 1, 10, None).await.unwrap();
+    settings::set_chess(&pool, 1, 10, None, BY).await.unwrap();
     assert!(settings::claim_chess(&pool, 1, today).await.unwrap());
     settings::release_chess(&pool, 1, today, None).await.unwrap();
     assert_eq!(settings::get(&pool, 1).await.unwrap().chess_last_posted, None);
@@ -136,13 +140,13 @@ async fn release_chess_only_while_still_today(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn set_freegames_keeps_seen_ids(pool: PgPool) {
-    settings::set_freegames(&pool, 1, 10).await.unwrap();
+    settings::set_freegames(&pool, 1, 10, BY).await.unwrap();
     assert!(settings::claim_freegames(&pool, 1, &[], &[5, 6]).await.unwrap());
-    settings::set_freegames(&pool, 1, 20).await.unwrap();
+    settings::set_freegames(&pool, 1, 20, BY).await.unwrap();
     let row = settings::get(&pool, 1).await.unwrap();
     assert_eq!(row.freegames_channel_id, Some(20));
     assert_eq!(row.freegames_seen_ids, [5, 6]);
-    settings::clear_freegames(&pool, 1).await.unwrap();
+    settings::clear_freegames(&pool, 1, BY).await.unwrap();
     let row = settings::get(&pool, 1).await.unwrap();
     assert_eq!(row.freegames_channel_id, None);
     assert_eq!(row.freegames_seen_ids, [5, 6]);
@@ -150,7 +154,7 @@ async fn set_freegames_keeps_seen_ids(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn claim_freegames_needs_the_expected_array(pool: PgPool) {
-    settings::set_freegames(&pool, 1, 10).await.unwrap();
+    settings::set_freegames(&pool, 1, 10, BY).await.unwrap();
     assert!(settings::claim_freegames(&pool, 1, &[], &[1]).await.unwrap());
     assert!(!settings::claim_freegames(&pool, 1, &[], &[2]).await.unwrap());
     assert!(settings::claim_freegames(&pool, 1, &[1], &[2]).await.unwrap());
@@ -159,7 +163,7 @@ async fn claim_freegames_needs_the_expected_array(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn release_freegames_only_while_claimed(pool: PgPool) {
-    settings::set_freegames(&pool, 1, 10).await.unwrap();
+    settings::set_freegames(&pool, 1, 10, BY).await.unwrap();
     assert!(settings::claim_freegames(&pool, 1, &[], &[1]).await.unwrap());
     settings::release_freegames(&pool, 1, &[9], &[]).await.unwrap();
     assert_eq!(settings::get(&pool, 1).await.unwrap().freegames_seen_ids, [1]);
@@ -172,7 +176,7 @@ async fn release_freegames_only_while_claimed(pool: PgPool) {
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn oversized_claim_is_rejected(pool: PgPool) {
-    settings::set_freegames(&pool, 1, 10).await.unwrap();
+    settings::set_freegames(&pool, 1, 10, BY).await.unwrap();
     let ids: Vec<i64> = (1..=501).collect();
     assert!(settings::claim_freegames(&pool, 1, &[], &ids).await.is_err());
 }
@@ -180,8 +184,8 @@ async fn oversized_claim_is_rejected(pool: PgPool) {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn list_freegames_only_returns_rows_with_a_channel(pool: PgPool) {
     register_default(&pool).await.unwrap();
-    settings::set_freegames(&pool, 1, 10).await.unwrap();
-    settings::set_chess(&pool, 2, 20, None).await.unwrap();
+    settings::set_freegames(&pool, 1, 10, BY).await.unwrap();
+    settings::set_chess(&pool, 2, 20, None, BY).await.unwrap();
     let rows = settings::list_freegames(&pool, APP).await.unwrap();
     assert_eq!(guild_ids(&rows), [1]);
 }
@@ -190,8 +194,8 @@ async fn list_freegames_only_returns_rows_with_a_channel(pool: PgPool) {
 async fn a_guild_with_a_custom_bot_is_left_to_that_bot(pool: PgPool) {
     register_default(&pool).await.unwrap();
     for guild in [1, 2] {
-        settings::set_chess(&pool, guild, 10, None).await.unwrap();
-        settings::set_freegames(&pool, guild, 20).await.unwrap();
+        settings::set_chess(&pool, guild, 10, None, BY).await.unwrap();
+        settings::set_freegames(&pool, guild, 20, BY).await.unwrap();
     }
     serve_with_custom_bot(&pool, 2).await.unwrap();
 
@@ -206,7 +210,7 @@ async fn a_guild_with_a_custom_bot_is_left_to_that_bot(pool: PgPool) {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn deleting_the_guild_cascades(pool: PgPool) {
     register_default(&pool).await.unwrap();
-    settings::set_chess(&pool, 1, 10, None).await.unwrap();
+    settings::set_chess(&pool, 1, 10, None, BY).await.unwrap();
     sqlx::query!("DELETE FROM guilds WHERE id = $1", 1_i64)
         .execute(&pool)
         .await

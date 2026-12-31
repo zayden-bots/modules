@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(\n                SELECT 1 FROM reaction_roles\n                WHERE guild_id = $1 AND message_id = $2 AND role_id = $3 AND emoji = $4\n            ) AS \"mapped!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mapped!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ee586657448049c23ddaa78b5b837c50da1b46f0092e1337adf07fc0b091b22e"
+}

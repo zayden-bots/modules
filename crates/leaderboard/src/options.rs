@@ -25,7 +25,18 @@ pub(crate) const fn period_label(period: BoardPeriod) -> &'static str {
     }
 }
 
-/// An optional string option, or `None` when there is nothing to choose between.
+pub(crate) const fn cadence(period: BoardPeriod) -> &'static str {
+    match period {
+        BoardPeriod::All => "all time",
+        BoardPeriod::Week => "weekly",
+        BoardPeriod::Month => "monthly",
+    }
+}
+
+pub(crate) fn stored_cadence(stored: &str) -> &str {
+    BoardPeriod::parse(stored).map_or(stored, |period| cadence(period))
+}
+
 fn choice_option(
     name: &'static str,
     description: &'static str,

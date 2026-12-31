@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM party_prompts\n        WHERE id = $1 AND guild_id IS NULL AND rating = $2",
+  "query": "INSERT INTO counting_rules (channel_id, trigger_kind, n, action_kind, pattern)\n        VALUES ($1, 'regex', 0, 'pin', '(') RETURNING id",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "party_prompts",
+            "table": "counting_rules",
             "name": "id"
           }
         }
@@ -17,13 +17,12 @@
     ],
     "parameters": {
       "Left": [
-        "Int8",
-        "Text"
+        "Int8"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "e5df35c8c11191e738f57c0f9e6dc01c4436888a2a16a567d97a33f4f21f8c37"
+  "hash": "5fc99bd77ed01ff0eee41099eb458f31bf41bcc9e263091a32275f69c55045f6"
 }

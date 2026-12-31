@@ -5,6 +5,7 @@ use serenity::all::{
     GenericInteractionChannel,
     ResolvedValue,
 };
+use zayden_app::mod_log::Editor;
 use zayden_core::text::truncate;
 use zayden_core::{
     InvocationCtx,
@@ -126,7 +127,7 @@ pub(crate) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
                 },
                 _ => return Err(PartyError::MissingOption("subcommand")),
             };
-            config::save(pool, guild, slot, &trivia).await?;
+            config::save(pool, guild, slot, &trivia, cx.editor()).await?;
             state.settings.invalidate(guild, slot).await;
             message
         },
@@ -164,7 +165,16 @@ pub(crate) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
         "question-disable" => {
             let id: i64 = optional_option(&mut options, "id")
                 .ok_or(PartyError::MissingOption("id"))?;
-            deck::set_active(pool, guild, state.rating, id, false).await?;
+            deck::set_active(
+                pool,
+                guild,
+                state.rating,
+                id,
+                false,
+                slot,
+                cx.editor(),
+            )
+            .await?;
             format!("Disabled question #{id}")
         },
         _ => return Err(PartyError::MissingOption("subcommand")),
@@ -197,13 +207,16 @@ pub(crate) async fn add_modal_submit(
         accept: text("accept"),
     };
     let new = parse_question(fields, rand::random_range(0..4))?;
+    let slot = cx.me.slot;
+    let by = Editor { user: as_i64(cx.interaction.user().id.get()), slot };
     let prompt = deck::add(
         &cx.app.db,
         guild,
         state.rating,
         PromptKind::Trivia,
         new,
-        as_i64(cx.interaction.user().id.get()),
+        slot,
+        by,
     )
     .await?;
 

@@ -1,8 +1,12 @@
 use jiff::civil::Date;
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool};
+use zayden_app::config::{Area, Field, Shown, changes};
+use zayden_app::mod_log::Editor;
 use zayden_app::parents::ensure_guild;
 
 use crate::error::{DiscoverError, Result};
+
+const AREA: Area = Area::new("Discover");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiscoverSettings {
@@ -25,6 +29,16 @@ impl DiscoverSettings {
             freegames_channel_id: None,
             freegames_seen_ids: Vec::new(),
         }
+    }
+
+    #[must_use]
+    pub fn shown(&self) -> Vec<Field> {
+        let hour = format_args!("{:02}:00 UTC", self.chess_hour_utc);
+        vec![
+            ("Daily chess puzzle channel", Shown::channel(self.chess_channel_id)),
+            ("Daily chess puzzle hour", Shown::plain(hour)),
+            ("Free games channel", Shown::channel(self.freegames_channel_id)),
+        ]
     }
 }
 
@@ -50,7 +64,10 @@ impl From<SettingsRow> for DiscoverSettings {
     }
 }
 
-pub async fn get(pool: &PgPool, guild_id: i64) -> Result<DiscoverSettings> {
+pub async fn get(
+    executor: impl PgExecutor<'_>,
+    guild_id: i64,
+) -> Result<DiscoverSettings> {
     let row = sqlx::query_as!(
         SettingsRow,
         r#"SELECT
@@ -64,7 +81,7 @@ pub async fn get(pool: &PgPool, guild_id: i64) -> Result<DiscoverSettings> {
         WHERE guild_id = $1"#,
         guild_id
     )
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await?;
 
     Ok(row.map_or_else(|| DiscoverSettings::empty(guild_id), DiscoverSettings::from))
@@ -75,8 +92,12 @@ pub async fn set_chess(
     guild_id: i64,
     channel_id: i64,
     hour: Option<i16>,
+    by: Editor,
 ) -> Result<()> {
-    ensure_guild(pool, guild_id).await?;
+    let mut tx = pool.begin().await?;
+    AREA.lock(&mut tx, guild_id).await?;
+    let old = get(&mut *tx, guild_id).await?;
+    ensure_guild(&mut *tx, guild_id).await?;
     sqlx::query!(
         "INSERT INTO discover_settings (guild_id, chess_channel_id, chess_hour_utc)
         VALUES ($1, $2, COALESCE($3::smallint, 12))
@@ -87,18 +108,27 @@ pub async fn set_chess(
         channel_id,
         hour
     )
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
+    let new = get(&mut *tx, guild_id).await?;
+    AREA.log(&mut tx, guild_id, by, &changes(&old.shown(), &new.shown())).await?;
+    tx.commit().await?;
     Ok(())
 }
 
-pub async fn clear_chess(pool: &PgPool, guild_id: i64) -> Result<()> {
+pub async fn clear_chess(pool: &PgPool, guild_id: i64, by: Editor) -> Result<()> {
+    let mut tx = pool.begin().await?;
+    AREA.lock(&mut tx, guild_id).await?;
+    let old = get(&mut *tx, guild_id).await?;
     sqlx::query!(
         "UPDATE discover_settings SET chess_channel_id = NULL WHERE guild_id = $1",
         guild_id
     )
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
+    let new = get(&mut *tx, guild_id).await?;
+    AREA.log(&mut tx, guild_id, by, &changes(&old.shown(), &new.shown())).await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -106,8 +136,12 @@ pub async fn set_freegames(
     pool: &PgPool,
     guild_id: i64,
     channel_id: i64,
+    by: Editor,
 ) -> Result<()> {
-    ensure_guild(pool, guild_id).await?;
+    let mut tx = pool.begin().await?;
+    AREA.lock(&mut tx, guild_id).await?;
+    let old = get(&mut *tx, guild_id).await?;
+    ensure_guild(&mut *tx, guild_id).await?;
     sqlx::query!(
         "INSERT INTO discover_settings (guild_id, freegames_channel_id)
         VALUES ($1, $2)
@@ -116,18 +150,31 @@ pub async fn set_freegames(
         guild_id,
         channel_id
     )
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
+    let new = get(&mut *tx, guild_id).await?;
+    AREA.log(&mut tx, guild_id, by, &changes(&old.shown(), &new.shown())).await?;
+    tx.commit().await?;
     Ok(())
 }
 
-pub async fn clear_freegames(pool: &PgPool, guild_id: i64) -> Result<()> {
+pub async fn clear_freegames(
+    pool: &PgPool,
+    guild_id: i64,
+    by: Editor,
+) -> Result<()> {
+    let mut tx = pool.begin().await?;
+    AREA.lock(&mut tx, guild_id).await?;
+    let old = get(&mut *tx, guild_id).await?;
     sqlx::query!(
         "UPDATE discover_settings SET freegames_channel_id = NULL WHERE guild_id = $1",
         guild_id
     )
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
+    let new = get(&mut *tx, guild_id).await?;
+    AREA.log(&mut tx, guild_id, by, &changes(&old.shown(), &new.shown())).await?;
+    tx.commit().await?;
     Ok(())
 }
 

@@ -54,7 +54,7 @@ use zayden_core::{
 use crate::badges::BadgesSection;
 use crate::engine::Rules;
 use crate::error::{MilestoneError, Result};
-use crate::rules::{self, Added, NewRule, Rule};
+use crate::rules::{self, Added, Milestone, NewRule, Rule};
 use crate::tasks::{self, MEMBER, SYNC};
 
 const MODULE: &str = "milestones";
@@ -227,6 +227,10 @@ impl Stats {
         )
     }
 
+    fn infos(&self) -> Vec<StatInfo> {
+        self.0.iter().map(|(_, info)| *info).collect()
+    }
+
     fn find(&self, key: &str) -> Option<StatInfo> {
         self.0.iter().map(|(_, info)| *info).find(|info| info.key == key)
     }
@@ -299,13 +303,13 @@ impl Add {
 
         let mut conn = cx.app.db.acquire().await?;
         let rule = NewRule {
-            stat,
+            stat: &info,
             threshold,
             role_id: as_i64(role.id.get()),
             sticky,
-            created_by: as_i64(cx.interaction.user().id.get()),
         };
-        match rules::add(&mut conn, as_i64(guild.get()), slot, &rule).await? {
+        let by = cx.editor();
+        match rules::add(&mut conn, as_i64(guild.get()), slot, &rule, by).await? {
             Added::Saved(_) => {},
             Added::Exists => return Err(MilestoneError::Exists),
             Added::Full => return Err(MilestoneError::Full),
@@ -388,13 +392,19 @@ impl Remove {
             .ok_or(MilestoneError::ValueMissing)?;
 
         let mut conn = cx.app.db.acquire().await?;
+        let at = Milestone {
+            stat,
+            threshold,
+            role: role.map(|role| as_i64(role.id.get())),
+        };
+        let stats = self.0.infos();
         let removed = rules::remove_at(
             &mut conn,
             as_i64(guild.get()),
             cx.me.slot,
-            stat,
-            threshold,
-            role.map(|role| as_i64(role.id.get())),
+            at,
+            &stats,
+            cx.editor(),
         )
         .await?;
         drop(conn);
@@ -402,20 +412,13 @@ impl Remove {
             return Err(MilestoneError::NotFound);
         }
 
-        let goal = describe(&self.0, stat, threshold);
+        let goal = rules::describe(&stats, stat, threshold);
         let text = format!(
             "**{goal}** no longer gives {}. Members who got it from this milestone lose it in the next few minutes.",
             if removed == 1 { "its role" } else { "its roles" }
         );
         answer(cx, CreateEmbed::new().description(text)).await
     }
-}
-
-fn describe(stats: &Stats, stat: &str, threshold: i64) -> String {
-    stats.find(stat).map_or_else(
-        || format!("{stat} {threshold}"),
-        |info| info.describe(threshold),
-    )
 }
 
 #[async_trait]
@@ -460,8 +463,9 @@ impl CommandFragment for Remove {
 struct List(Arc<Stats>);
 
 fn lines(rules: &[Rule], all: &Stats, enabled: &Stats) -> String {
+    let stats = all.infos();
     rules.iter().fold(String::new(), |mut text, rule| {
-        let goal = describe(all, &rule.stat, rule.threshold);
+        let goal = rules::describe(&stats, &rule.stat, rule.threshold);
         let _ = write!(text, "**{goal}** → <@&{}>", rule.role_id);
         let flag = all.find(&rule.stat).is_some_and(|info| info.flag);
         if !rule.sticky && !flag {

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(\n            SELECT 1 FROM party_prompts\n            WHERE guild_id = $1 AND replaces_id = $2 AND active AND body = $3\n                AND choices IS NOT DISTINCT FROM $4::text[]\n                AND answer IS NOT DISTINCT FROM $5::smallint\n                AND accepted IS NOT DISTINCT FROM $6::text[]\n        ) AS \"unchanged!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "unchanged!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "TextArray",
+        "Int2",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b1624bb908ba6a4277ba381f8d5b115ce98ee3842d52d97a87d65247fa3ceb07"
+}

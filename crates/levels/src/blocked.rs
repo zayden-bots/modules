@@ -6,7 +6,8 @@ use moka::future::Cache;
 use serenity::all::{Channel, GenericChannelId, GuildId, Http};
 use sqlx::PgPool;
 use tracing::warn;
-use zayden_app::config::GuildSettings;
+use zayden_app::config::{Area, GuildSettings, Shown, added, removed};
+use zayden_app::mod_log::Editor;
 use zayden_app::parents::ensure_guild;
 use zayden_core::{as_i64, as_u64};
 
@@ -16,6 +17,11 @@ pub const MAX_BLOCKED_CHANNELS: i64 = 50;
 
 const CACHE_CAPACITY: u64 = 10_000;
 const PARENT_TTL: Duration = Duration::from_hours(1);
+const AREA: Area = Area::new("Levels");
+
+fn line(channel_id: i64) -> String {
+    format!("channel without XP {}", Shown::channel(Some(channel_id)))
+}
 
 pub async fn list(pool: &PgPool, guild_id: i64) -> sqlx::Result<Vec<i64>> {
     sqlx::query_scalar!(
@@ -32,9 +38,11 @@ pub async fn add(
     pool: &PgPool,
     guild_id: i64,
     channel_id: i64,
+    by: Editor,
 ) -> Result<bool, LevelsError> {
     let mut tx = pool.begin().await?;
 
+    AREA.lock(&mut tx, guild_id).await?;
     ensure_guild(&mut *tx, guild_id).await?;
 
     // Serialises concurrent adds for one guild so the cap cannot be overshot.
@@ -81,6 +89,9 @@ pub async fn add(
     .rows_affected()
         > 0;
 
+    if inserted {
+        AREA.log(&mut tx, guild_id, by, &[added(line(channel_id))]).await?;
+    }
     tx.commit().await?;
 
     Ok(inserted)
@@ -90,23 +101,29 @@ pub async fn remove(
     pool: &PgPool,
     guild_id: i64,
     channel_id: i64,
+    by: Editor,
 ) -> sqlx::Result<bool> {
-    let removed = sqlx::query!(
+    let mut tx = pool.begin().await?;
+    AREA.lock(&mut tx, guild_id).await?;
+    let deleted = sqlx::query!(
         "DELETE FROM guild_xp_blocked_channels
         WHERE guild_id = $1 AND channel_id = $2",
         guild_id,
         channel_id
     )
-    .execute(pool)
+    .execute(&mut *tx)
     .await?
     .rows_affected()
         > 0;
 
-    Ok(removed)
+    if deleted {
+        AREA.log(&mut tx, guild_id, by, &[removed(line(channel_id))]).await?;
+    }
+    tx.commit().await?;
+
+    Ok(deleted)
 }
 
-/// Answers whether a channel gives XP, from caches shared by messages and
-/// activities.
 pub(crate) struct BlockedChannels {
     blocked: GuildSettings<i64, Arc<HashSet<u64>>>,
     parents: Cache<GenericChannelId, Option<u64>>,
@@ -123,7 +140,6 @@ impl BlockedChannels {
         }
     }
 
-    /// Whether the channel, or the parent of a thread, gives no XP.
     pub(crate) async fn covers(
         &self,
         pool: &PgPool,
@@ -165,7 +181,6 @@ impl BlockedChannels {
         }
     }
 
-    /// `None` means the parent could not be resolved.
     async fn parent_of(
         &self,
         http: &Http,

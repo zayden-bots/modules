@@ -5,7 +5,10 @@ use reaction_roles::{ReactionRole, ReactionRoleReaction};
 use serde_json::{Value, json};
 use serenity::all::{GenericChannelId, GuildId, MessageId, Reaction, RoleId};
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
 
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 const USER: u64 = 1;
 const CHANNEL: u64 = 20;
 const MESSAGE: u64 = 30;
@@ -19,6 +22,7 @@ async fn mapped(pool: &PgPool, guild: u64, role: u64) -> sqlx::Result<()> {
         MessageId::new(MESSAGE),
         RoleId::new(role),
         EMOJI,
+        BY,
     )
     .await?;
     Ok(())

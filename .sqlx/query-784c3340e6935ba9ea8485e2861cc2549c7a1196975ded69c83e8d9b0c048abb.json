@@ -1,15 +1,15 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM youtube_connections WHERE guild_id = $1 RETURNING channel_id",
+  "query": "DELETE FROM deadlock_squad_channel WHERE guild_id = $1\n         RETURNING channel_id",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
         "name": "channel_id",
-        "type_info": "Text",
+        "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "youtube_connections",
+            "table": "deadlock_squad_channel",
             "name": "channel_id"
           }
         }
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "93cbb1043e9a0e8448c033c452b6f6e8be2f606a419a182f992d9f6c967d4732"
+  "hash": "784c3340e6935ba9ea8485e2861cc2549c7a1196975ded69c83e8d9b0c048abb"
 }

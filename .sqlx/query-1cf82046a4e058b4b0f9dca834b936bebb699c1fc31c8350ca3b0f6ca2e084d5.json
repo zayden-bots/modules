@@ -1,23 +1,22 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM milestone_rules\n         WHERE id = $1 AND guild_id = $2 AND slot = $3\n         RETURNING stat",
+  "query": "SELECT kind FROM party_prompts\n        WHERE id = $1 AND guild_id IS NULL AND rating = $2",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "stat",
+        "name": "kind",
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "milestone_rules",
-            "name": "stat"
+            "table": "party_prompts",
+            "name": "kind"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
-        "Int8",
         "Int8",
         "Text"
       ]
@@ -26,5 +25,5 @@
       false
     ]
   },
-  "hash": "0335c002e3cb7bd02ab365c9018780b9578c56a1a6dd3f89ecd277749e8db4be"
+  "hash": "1cf82046a4e058b4b0f9dca834b936bebb699c1fc31c8350ca3b0f6ca2e084d5"
 }

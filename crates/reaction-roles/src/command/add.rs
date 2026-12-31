@@ -14,6 +14,7 @@ use serenity::all::{
     UserId,
 };
 use sqlx::PgPool;
+use zayden_app::mod_log::Editor;
 use zayden_core::{check_assignable, required_option};
 
 use super::ReactionRoleCommand;
@@ -26,10 +27,12 @@ impl ReactionRoleCommand {
         pool: &PgPool,
         invoker: &Member,
         channel_id: GenericChannelId,
-        reaction: ReactionType,
         mut options: HashMap<&str, ResolvedValue<'_>>,
+        by: Editor,
     ) -> Result<()> {
         let guild_id = invoker.guild_id;
+        let emoji: &str = required_option(&mut options, "emoji")?;
+        let reaction = ReactionType::try_from(emoji)?;
         let role: &Role = required_option(&mut options, "role")?;
 
         check_assignable(http, guild_id, bot_id, invoker, role.id).await?;
@@ -64,7 +67,7 @@ impl ReactionRoleCommand {
         }
 
         ReactionRole::create(
-            pool, guild_id, channel_id, message.id, role.id, &emoji,
+            pool, guild_id, channel_id, message.id, role.id, &emoji, by,
         )
         .await?;
 

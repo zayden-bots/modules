@@ -2,8 +2,11 @@ use contracts::eligibility::{RewardRules, eligible_at, newest_eligible};
 use jiff::{SignedDuration, Timestamp};
 use serenity::all::UserId;
 use sqlx::PgPool;
+use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
 
 const DAY: SignedDuration = SignedDuration::from_hours(24);
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 
 fn account_created(at: Timestamp) -> UserId {
     let id = (at.as_millisecond() - 1_420_070_400_000) << 22;
@@ -41,8 +44,9 @@ async fn rules_are_saved_per_server(pool: PgPool) {
         .await
         .unwrap();
     let rules = RewardRules { min_account_days: 14, min_member_days: 3 };
-    RewardRules::default().save(&pool, 1).await.unwrap();
-    rules.save(&pool, 1).await.unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    RewardRules::default().save(&mut conn, 1, BY).await.unwrap();
+    rules.save(&mut conn, 1, BY).await.unwrap();
 
     assert_eq!(RewardRules::load(&pool, 1).await.unwrap(), rules);
     assert_eq!(RewardRules::load(&pool, 2).await.unwrap(), RewardRules::default());

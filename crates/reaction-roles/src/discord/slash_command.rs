@@ -37,6 +37,7 @@ impl CommandFragment for ReactionRoleCmd {
             cx.interaction,
             cx.options(),
             &cx.app.db,
+            cx.editor(),
         )
         .await?;
         Ok(())

@@ -4,7 +4,9 @@ use contracts::{Bump, activity};
 use serenity::all::{GenericChannelId, GuildId, MessageId, UserId};
 use sqlx::{PgPool, Postgres, Transaction};
 use zayden_app::applications::Slot;
+use zayden_app::config::{Shown, changes};
 use zayden_app::ledger;
+use zayden_app::mod_log::Editor;
 use zayden_core::as_u64;
 
 use crate::activity::{CountMessage, counted};
@@ -23,6 +25,7 @@ use crate::error::{CountingError, Result};
 use crate::projection::{COUNTS, RANKED};
 use crate::saves;
 use crate::sequence::Sequence;
+use crate::settings::area;
 use crate::system::NumberSystem;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -729,14 +732,17 @@ pub async fn set_mode(
     channel_id: i64,
     system: Option<NumberSystem>,
     sequence: Option<Sequence>,
+    by: Editor,
 ) -> Result<ChannelRow> {
     let mut tx = pool.begin().await?;
+    area(channel_id).lock(&mut tx, guild_id).await?;
     let locked = lock_channel(&mut tx, guild_id, channel_id).await?;
-    let system =
-        system.or_else(|| NumberSystem::from_db(&locked.system)).unwrap_or_default();
-    let sequence = sequence
-        .or_else(|| Sequence::from_db(&locked.sequence, locked.start, locked.step))
-        .unwrap_or_default();
+    let old_system = NumberSystem::from_db(&locked.system).unwrap_or_default();
+    let old_sequence =
+        Sequence::from_db(&locked.sequence, locked.start, locked.step)
+            .unwrap_or_default();
+    let system = system.unwrap_or(old_system);
+    let sequence = sequence.unwrap_or(old_sequence);
     if matches!(sequence, Sequence::Step { step: 0, .. }) {
         return Err(CountingError::InvalidStep);
     }
@@ -757,6 +763,20 @@ pub async fn set_mode(
     )
     .execute(&mut *tx)
     .await?;
+    let shown = |system: NumberSystem, sequence: Sequence, count: String| {
+        [
+            ("Number system", Shown::plain(system.label())),
+            ("Sequence", Shown::plain(sequence.describe())),
+            ("Count", Shown::plain(count)),
+        ]
+    };
+    // A count of 0 is written differently by some systems but hasn't changed.
+    let counted_in = if locked.current == 0 { system } else { old_system };
+    let lines = changes(
+        &shown(old_system, old_sequence, counted_in.format(locked.current)),
+        &shown(system, sequence, system.format(0)),
+    );
+    area(channel_id).log(&mut tx, guild_id, by, &lines).await?;
     tx.commit().await?;
     channel(pool, channel_id).await?.ok_or(CountingError::NotCountingChannel)
 }
@@ -766,10 +786,16 @@ pub async fn set_count(
     guild_id: i64,
     channel_id: i64,
     value: Option<i64>,
+    by: Editor,
 ) -> Result<ChannelRow> {
     let mut tx = pool.begin().await?;
+    area(channel_id).lock(&mut tx, guild_id).await?;
     let locked = lock_channel(&mut tx, guild_id, channel_id).await?;
-    apply_set_count(&mut tx, channel_id, &locked, value).await?;
+    let current = apply_set_count(&mut tx, channel_id, &locked, value).await?;
+    let system = NumberSystem::from_db(&locked.system).unwrap_or_default();
+    let field = |count| [("Count", Shown::plain(system.format(count)))];
+    let lines = changes(&field(locked.current), &field(current));
+    area(channel_id).log(&mut tx, guild_id, by, &lines).await?;
     tx.commit().await?;
     channel(pool, channel_id).await?.ok_or(CountingError::NotCountingChannel)
 }
@@ -814,7 +840,7 @@ async fn apply_set_count(
     channel_id: i64,
     locked: &Locked,
     value: Option<i64>,
-) -> Result<()> {
+) -> Result<i64> {
     let (target_idx, target_current) = target_of(locked, value)?;
     reset_run(tx, channel_id, locked).await?;
     sqlx::query!(
@@ -827,7 +853,7 @@ async fn apply_set_count(
     )
     .execute(&mut **tx)
     .await?;
-    Ok(())
+    Ok(target_current)
 }
 
 pub async fn set_last_message(

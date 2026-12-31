@@ -23,11 +23,13 @@ use jiff::{Timestamp, ToSpan};
 use serenity::all::{GenericChannelId, GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const HOME: GuildId = GuildId::new(1);
 const AWAY: GuildId = GuildId::new(2);
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 const SERVER: Place = Place::Server(HOME);
 const CHANNEL: Place =
     Place::Channel { guild: HOME, channel: GenericChannelId::new(10) };
@@ -69,7 +71,7 @@ async fn channel(
     guild: i64,
     channel: i64,
 ) -> Result<(), CountingError> {
-    settings::add_channel(pool, slot, guild, channel, true).await.map(|_| ())
+    settings::add_channel(pool, slot, guild, channel, true, BY).await.map(|_| ())
 }
 
 async fn listed(
@@ -80,7 +82,7 @@ async fn listed(
 ) -> Result<(), CountingError> {
     let patch =
         RulesPatch { global_listed: Some(global_listed), ..RulesPatch::default() };
-    settings::update_rules(pool, guild, channel, patch).await.map(|_| ())
+    settings::update_rules(pool, guild, channel, patch, BY).await.map(|_| ())
 }
 
 /// Counts in a month `months_ago`; all-time totals grow by the same amount.

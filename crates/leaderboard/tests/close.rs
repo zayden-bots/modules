@@ -21,6 +21,7 @@ use jiff::Timestamp;
 use jiff::civil::{Date, date};
 use jiff_sqlx::ToSqlx;
 use leaderboard::announce::{ANNOUNCE, Announcement, Line};
+use leaderboard::posts::Payout as ResultsName;
 use leaderboard::{close, posts};
 use queue::{Queued, take_tasks};
 use secrecy::SecretString;
@@ -28,10 +29,12 @@ use serenity::all::UserId;
 use sqlx::{PgConnection, PgPool};
 use zayden_app::applications::Slot;
 use zayden_app::config::BotConfig;
+use zayden_app::mod_log::Editor;
 use zayden_app::state::AppState;
 use zayden_core::{Capabilities, CapabilityBuilder, as_i64};
 
 /// 2026-12-16 12:00 UTC, a Wednesday.
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 const WEDNESDAY: Timestamp = Timestamp::constant(1_797_422_400, 0);
 const LAST_WEEK: Date = date(2026, 12, 7);
 const BOT: UserId = UserId::new(9_000);
@@ -191,8 +194,9 @@ async fn listen(
     channel: i64,
 ) -> sqlx::Result<()> {
     let mut conn = pool.acquire().await?;
-    posts::set_results(&mut conn, guild, slot, payout, BoardPeriod::Week, channel)
-        .await
+    let payout =
+        ResultsName { key: payout, period: BoardPeriod::Week, name: "Draw" };
+    posts::set_results(&mut conn, guild, slot, payout, channel, BY).await
 }
 
 /// `(payee, day, received)` of every row the payouts wrote.

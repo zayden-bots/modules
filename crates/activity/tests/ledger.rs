@@ -10,8 +10,10 @@ use levels::{LevelsProjection, MessageXp, award_message};
 use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
 use zayden_app::stats::{self, Bump, StatDef};
 
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 const GUILD: GuildId = GuildId::new(1);
 const CHANNEL: i64 = 10;
 const AUTHOR: UserId = UserId::new(100);
@@ -43,7 +45,7 @@ async fn seed(pool: &PgPool) -> Result<(), Box<dyn std::error::Error>> {
     let xp = MessageXp::new(150);
     award_message(pool, &caps, Slot::Zayden, GUILD, AUTHOR, xp).await?;
 
-    settings::add_channel(pool, Slot::Zayden, guild, CHANNEL, true).await?;
+    settings::add_channel(pool, Slot::Zayden, guild, CHANNEL, true, BY).await?;
     for (user_id, value) in [(author, 1), (TARGET.get().cast_signed(), 2)] {
         let sub = Submission {
             user_id,
@@ -145,7 +147,9 @@ async fn months(pool: &PgPool) -> sqlx::Result<Vec<String>> {
 #[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn only_months_the_ledger_saw_in_full_are_rebuilt(pool: PgPool) {
     let guild = GUILD.get().cast_signed();
-    settings::add_channel(&pool, Slot::Zayden, guild, CHANNEL, true).await.unwrap();
+    settings::add_channel(&pool, Slot::Zayden, guild, CHANNEL, true, BY)
+        .await
+        .unwrap();
     sqlx::query!(
         "INSERT INTO activity_days
             (guild_id, slot, stat, day, user_id, channel_id, kind, value)

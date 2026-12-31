@@ -1,14 +1,27 @@
-use contracts::StatRef;
+use contracts::{StatInfo, StatRef};
 use milestones::rules::{self, Added, NewRule};
 use serenity::all::GuildId;
 use sqlx::{PgExecutor, PgPool};
 use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
 use zayden_core::as_i64;
 
 pub(crate) const OF: StatRef<'static> =
     StatRef { slot: Slot::Zayden, guild: GuildId::new(10), stat: "party.trivia" };
 
 pub(crate) const NONE: [i64; 0] = [];
+
+pub(crate) const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
+
+pub(crate) const fn info(key: &'static str) -> StatInfo {
+    StatInfo {
+        key,
+        label: "Party trivia",
+        prefix: "",
+        suffix: " points",
+        flag: false,
+    }
+}
 
 /// Without a default application no task is queued.
 pub(crate) async fn register_apps(pool: &PgPool) -> sqlx::Result<()> {
@@ -27,15 +40,16 @@ pub(crate) async fn register_apps(pool: &PgPool) -> sqlx::Result<()> {
 
 pub(crate) async fn add_rule(
     pool: &PgPool,
-    of: StatRef<'_>,
+    of: StatRef<'static>,
     threshold: i64,
     role: i64,
     sticky: bool,
 ) -> sqlx::Result<i64> {
-    let rule =
-        NewRule { stat: of.stat, threshold, role_id: role, sticky, created_by: 1 };
+    let stat = info(of.stat);
+    let rule = NewRule { stat: &stat, threshold, role_id: role, sticky };
     let mut conn = pool.acquire().await?;
-    match rules::add(&mut conn, as_i64(of.guild.get()), of.slot, &rule).await? {
+    let guild = as_i64(of.guild.get());
+    match rules::add(&mut conn, guild, of.slot, &rule, BY).await? {
         Added::Saved(id) => Ok(id),
         refused @ (Added::Exists | Added::Full) => {
             Err(sqlx::Error::Protocol(format!("rule not saved: {refused:?}")))

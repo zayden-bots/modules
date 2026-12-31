@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM guild_badges WHERE id = $1 AND guild_id = $2 AND slot = $3\n         RETURNING stat, threshold, name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stat",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "guild_badges",
+            "name": "stat"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "threshold",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "guild_badges",
+            "name": "threshold"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "guild_badges",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "48c2ddd44e427fa299cc06438ead767b823d454c1d9faa0fcdd11a4820595aa4"
+}

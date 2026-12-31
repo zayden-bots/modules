@@ -24,6 +24,7 @@ use leaderboard::posts::{
     LivePost,
     MessageRef,
     NewLive,
+    Payout,
     Publisher,
     ResultsPost,
 };
@@ -35,6 +36,7 @@ use serenity::all::{GenericChannelId, GuildId};
 use sqlx::PgPool;
 use tokio::sync::oneshot;
 use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
 use zayden_app::privacy::set;
 use zayden_core::EmojiCache;
 
@@ -42,6 +44,7 @@ const GUILD: i64 = 10;
 const CHANNEL: i64 = 600;
 const RANKED: i64 = 700;
 const POSTED: u64 = CHANNEL.cast_unsigned();
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 
 static NARROW: BoardDef = BoardDef {
     key: "fake.narrow",
@@ -70,7 +73,7 @@ const fn channel_post() -> NewLive {
 
 async fn add(pool: &PgPool, slot: Slot, post: &NewLive) -> sqlx::Result<Added> {
     let mut conn = pool.acquire().await?;
-    posts::add_live(&mut conn, GUILD, slot, post).await
+    posts::add_live(&mut conn, GUILD, slot, post, BY).await
 }
 
 async fn drop_post(
@@ -80,20 +83,14 @@ async fn drop_post(
     id: i64,
 ) -> sqlx::Result<bool> {
     let mut conn = pool.acquire().await?;
-    posts::remove(&mut conn, guild, slot, id).await
+    posts::remove(&mut conn, guild, slot, id, &[], BY).await
 }
 
 async fn set_results(pool: &PgPool, channel: i64) -> sqlx::Result<()> {
     let mut conn = pool.acquire().await?;
-    posts::set_results(
-        &mut conn,
-        GUILD,
-        Slot::Zayden,
-        "fake.weekly",
-        BoardPeriod::Week,
-        channel,
-    )
-    .await
+    let payout =
+        Payout { key: "fake.weekly", period: BoardPeriod::Week, name: "Draw" };
+    posts::set_results(&mut conn, GUILD, Slot::Zayden, payout, channel, BY).await
 }
 
 async fn saved(pool: &PgPool) -> sqlx::Result<Vec<LivePost>> {

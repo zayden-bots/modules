@@ -1,6 +1,8 @@
 use jiff::{SignedDuration, Timestamp};
 use serenity::all::UserId;
-use sqlx::PgExecutor;
+use sqlx::{PgConnection, PgExecutor};
+use zayden_app::config::{Area, Field, Shown, changes};
+use zayden_app::mod_log::Editor;
 use zayden_core::as_i64;
 
 const MIN_ACCOUNT_DAYS: i16 = 7;
@@ -10,16 +12,15 @@ pub const MIN_ACCOUNT_AGE: SignedDuration = days(MIN_ACCOUNT_DAYS);
 
 const DISCORD_EPOCH_MS: i64 = 1_420_070_400_000;
 
+const AREA: Area = Area::new("Rewards");
+
 const fn days(days: i16) -> SignedDuration {
     SignedDuration::from_hours(days as i64 * 24)
 }
 
-/// Who can earn a server's own rewards. Coins and prizes that count in every server
-/// always use `MIN_ACCOUNT_AGE`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RewardRules {
     pub min_account_days: i16,
-    /// Checked for activity XP only, because it needs a member lookup.
     pub min_member_days: i16,
 }
 
@@ -47,9 +48,12 @@ impl RewardRules {
 
     pub async fn save(
         self,
-        executor: impl PgExecutor<'_>,
+        conn: &mut PgConnection,
         guild: i64,
+        by: Editor,
     ) -> sqlx::Result<()> {
+        AREA.lock(conn, guild).await?;
+        let old = Self::load(&mut *conn, guild).await?;
         sqlx::query!(
             "INSERT INTO guild_reward_rules (guild_id, min_account_days, min_member_days)
              VALUES ($1, $2, $3)
@@ -60,12 +64,22 @@ impl RewardRules {
             self.min_account_days,
             self.min_member_days
         )
-        .execute(executor)
+        .execute(&mut *conn)
         .await?;
-        Ok(())
+        AREA.log(conn, guild, by, &changes(&old.shown(), &self.shown())).await
     }
 
-    /// The highest user id old enough for this server's rewards.
+    fn shown(self) -> [Field; 2] {
+        let days = |days: i16| {
+            let unit = if days == 1 { "day" } else { "days" };
+            Shown::plain(format_args!("{days} {unit}"))
+        };
+        [
+            ("Minimum account age", days(self.min_account_days)),
+            ("Minimum time in this server", days(self.min_member_days)),
+        ]
+    }
+
     #[must_use]
     pub fn newest_eligible(self, now: Timestamp) -> i64 {
         newest_after(now, days(self.min_account_days))
@@ -76,7 +90,6 @@ impl RewardRules {
         as_i64(user.get()) <= self.newest_eligible(now)
     }
 
-    /// When the account becomes old enough.
     #[must_use]
     pub fn eligible_at(self, user: UserId) -> Timestamp {
         old_enough_at(user, days(self.min_account_days))
@@ -88,7 +101,6 @@ impl RewardRules {
     }
 }
 
-/// Ids hold their creation time, so an age is a highest id.
 fn newest_after(now: Timestamp, age: SignedDuration) -> i64 {
     let oldest = now.checked_sub(age).unwrap_or(Timestamp::MIN);
     (oldest.as_millisecond() - DISCORD_EPOCH_MS).max(0) << 22
@@ -100,7 +112,6 @@ fn old_enough_at(user: UserId, age: SignedDuration) -> Timestamp {
         .unwrap_or(Timestamp::MIN)
 }
 
-/// The highest user id old enough for rewards.
 #[must_use]
 pub fn newest_eligible(now: Timestamp) -> i64 {
     newest_after(now, MIN_ACCOUNT_AGE)
@@ -111,7 +122,6 @@ pub fn is_eligible(user: UserId, now: Timestamp) -> bool {
     as_i64(user.get()) <= newest_eligible(now)
 }
 
-/// When the account becomes old enough.
 #[must_use]
 pub fn eligible_at(user: UserId) -> Timestamp {
     old_enough_at(user, MIN_ACCOUNT_AGE)

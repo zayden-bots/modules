@@ -105,7 +105,9 @@ pub(super) async fn run(state: &ArcadeState, cx: &InvocationCtx<'_>) -> Result<(
                 optional_option(&mut options, "channel")
                     .ok_or(ArcadeError::MissingOption("channel"))?;
             let id = channel.id().get();
-            let ids = settings::add_pie_channel(pool, guild, as_i64(id)).await?;
+            let ids =
+                settings::add_pie_channel(pool, guild, as_i64(id), cx.editor())
+                    .await?;
             format!(
                 "Pies can now spawn in <#{id}>. Pie channels: {}.",
                 mention_list(&ids)
@@ -116,13 +118,14 @@ pub(super) async fn run(state: &ArcadeState, cx: &InvocationCtx<'_>) -> Result<(
                 optional_option(&mut options, "channel")
                     .ok_or(ArcadeError::MissingOption("channel"))?;
             let id = channel.id().get();
-            settings::remove_pie_channel(pool, guild, as_i64(id)).await?;
+            settings::remove_pie_channel(pool, guild, as_i64(id), cx.editor())
+                .await?;
             format!("Pies will no longer spawn in <#{id}>.")
         },
         "pie-rate" => {
             let percent: i64 = optional_option(&mut options, "percent")
                 .ok_or(ArcadeError::MissingOption("percent"))?;
-            settings::set_pie_rate(pool, guild, percent).await?;
+            settings::set_pie_rate(pool, guild, percent, cx.editor()).await?;
             format!(
                 "Each message in a pie channel now has a {percent}% chance to spawn a pie (at most one every 2 minutes per channel)."
             )

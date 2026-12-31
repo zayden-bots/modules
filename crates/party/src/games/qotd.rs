@@ -99,6 +99,7 @@ pub(super) async fn run(state: &PartyState, cx: &InvocationCtx<'_>) -> Result<()
                 slot,
                 Some(as_i64(channel_id)),
                 Some(hour),
+                cx.editor(),
             )
             .await?;
             state.settings.invalidate(guild, slot).await;

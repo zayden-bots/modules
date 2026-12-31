@@ -62,6 +62,7 @@ pub(crate) async fn run(
             cx.me.slot,
             channel.map(|channel| as_i64(channel.id().get())),
             role.map(|role| as_i64(role.id.get())),
+            cx.editor(),
         )
         .await?;
 

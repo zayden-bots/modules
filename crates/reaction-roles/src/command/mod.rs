@@ -5,17 +5,12 @@ use serenity::all::{
     EditInteractionResponse,
     GenericInteractionChannel,
     Http,
-    ReactionType,
     ResolvedOption,
     UserId,
 };
 use sqlx::PgPool;
-use zayden_core::{
-    optional_option,
-    parse_options,
-    parse_subcommand,
-    required_option,
-};
+use zayden_app::mod_log::Editor;
+use zayden_core::{optional_option, parse_options, parse_subcommand};
 
 mod add;
 
@@ -30,6 +25,7 @@ impl ReactionRoleCommand {
         interaction: &CommandInteraction,
         options: Vec<ResolvedOption<'_>>,
         pool: &PgPool,
+        by: Editor,
     ) -> Result<()> {
         interaction.defer_ephemeral(http).await?;
 
@@ -45,13 +41,9 @@ impl ReactionRoleCommand {
             |channel: &GenericInteractionChannel| channel.id(),
         );
 
-        let emoji: &str = required_option(&mut options, "emoji")?;
-
-        let reaction = ReactionType::try_from(emoji)?;
-
         match name {
             "add" => {
-                Self::add(http, bot_id, pool, member, channel_id, reaction, options)
+                Self::add(http, bot_id, pool, member, channel_id, options, by)
                     .await?;
             },
             _ => {

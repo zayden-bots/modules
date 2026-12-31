@@ -17,11 +17,13 @@ use serenity::all::{GuildId, UserId};
 use sqlx::PgPool;
 use tokio::sync::Barrier;
 use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
 use zayden_app::stats::{self, Bump, StatDef};
 use zayden_core::as_u64;
 
 const GUILD: i64 = 10;
 const USER: i64 = 100;
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 const OF: StatRef<'static> =
     StatRef { slot: Slot::Zayden, guild: GuildId::new(10), stat: "party.trivia" };
 const PIE: StatRef<'static> = StatRef { stat: "arcade.pie", ..OF };
@@ -45,13 +47,12 @@ const fn badge(name: &str, threshold: i64) -> NewBadge<'_> {
         threshold,
         name,
         colour: 0x33_66_99,
-        created_by: 1,
     }
 }
 
 async fn add(pool: &PgPool, new: &NewBadge<'_>) -> Result<i64, BadgeError> {
     let mut conn = pool.acquire().await?;
-    badges::add(&mut conn, new).await
+    badges::add(&mut conn, new, BY).await
 }
 
 /// Each call counts.
@@ -164,7 +165,7 @@ async fn two_adds_cannot_share_the_last_place(pool: PgPool) {
     let race = async |name| {
         let mut conn = pool.acquire().await?;
         barrier.wait().await;
-        badges::add(&mut conn, &badge(name, 1)).await
+        badges::add(&mut conn, &badge(name, 1), BY).await
     };
 
     let (first, second) = tokio::join!(race("First"), race("Second"));
@@ -178,11 +179,19 @@ async fn two_adds_cannot_share_the_last_place(pool: PgPool) {
 async fn remove_needs_the_right_server_and_bot(pool: PgPool) {
     let id = add(&pool, &badge("Quiz whiz", 10)).await.unwrap();
 
+    let mut conn = pool.acquire().await.unwrap();
+
     for (guild, slot) in [(GUILD + 1, Slot::Zayden), (GUILD, Slot::Maria)] {
-        assert!(!badges::remove(&pool, guild, slot, id).await.unwrap());
+        let removed =
+            badges::remove(&mut conn, guild, slot, id, &STATS, BY).await.unwrap();
+        assert!(!removed, "guild {guild}, {slot:?}");
     }
-    assert!(badges::remove(&pool, GUILD, Slot::Zayden, id).await.unwrap());
-    assert!(!badges::remove(&pool, GUILD, Slot::Zayden, id).await.unwrap());
+    for removes in [true, false] {
+        let removed = badges::remove(&mut conn, GUILD, Slot::Zayden, id, &STATS, BY)
+            .await
+            .unwrap();
+        assert_eq!(removed, removes);
+    }
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]

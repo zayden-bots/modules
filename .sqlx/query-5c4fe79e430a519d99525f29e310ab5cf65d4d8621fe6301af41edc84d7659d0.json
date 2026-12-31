@@ -1,0 +1,90 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM podium_rules WHERE id = $1 AND guild_id = $2 AND slot = $3\n         RETURNING board, channel_id, period, places, role_id, announce_channel_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "board",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "podium_rules",
+            "name": "board"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "channel_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "podium_rules",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "period",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "podium_rules",
+            "name": "period"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "places",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "podium_rules",
+            "name": "places"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "role_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "podium_rules",
+            "name": "role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "announce_channel_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "podium_rules",
+            "name": "announce_channel_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "5c4fe79e430a519d99525f29e310ab5cf65d4d8621fe6301af41edc84d7659d0"
+}

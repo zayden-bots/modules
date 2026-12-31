@@ -5,6 +5,9 @@ use party::settings::PartySettings;
 use party::{PartyError, PartyState, PromptKind, Rating, deck};
 use sqlx::PgPool;
 use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
+
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 
 const GUILD: i64 = 1;
 const SLOT: Slot = Slot::Zayden;
@@ -65,7 +68,8 @@ async fn adult_state_skips_teen_rows(pool: PgPool) {
         Rating::Adult,
         PromptKind::Joke,
         common::new_prompt("custom"),
-        3,
+        Slot::Zayden,
+        BY,
     )
     .await
     .unwrap();

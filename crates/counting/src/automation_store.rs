@@ -2,7 +2,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use moka::future::Cache;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
+use zayden_app::config::{Shown, added, changes, removed};
+use zayden_app::mod_log::Editor;
 
 use crate::automation::{
     self,
@@ -17,7 +19,7 @@ use crate::automation::{
     Trigger,
 };
 use crate::error::{CountingError, Result};
-use crate::settings;
+use crate::settings::{self, area};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Automation {
@@ -153,9 +155,11 @@ pub async fn add_rule(
     trigger: &Trigger,
     action: &Action,
     limit: usize,
+    by: Editor,
 ) -> Result<i64> {
     automation::validate(trigger, action)?;
     let mut tx = pool.begin().await?;
+    area(channel_id).lock(&mut tx, guild_id).await?;
     sqlx::query_scalar!(
         "SELECT channel_id FROM counting_channels
         WHERE channel_id = $1 AND guild_id = $2 AND enabled FOR UPDATE",
@@ -192,6 +196,9 @@ pub async fn add_rule(
     )
     .fetch_one(&mut *tx)
     .await?;
+    let rule = automation::log_text(trigger, action);
+    let line = added(format_args!("automation: {rule}"));
+    area(channel_id).log(&mut tx, guild_id, by, &[line]).await?;
     tx.commit().await?;
     Ok(id)
 }
@@ -221,26 +228,34 @@ pub async fn remove_rule(
     guild_id: i64,
     channel_id: i64,
     id: i64,
+    by: Editor,
 ) -> Result<bool> {
     let mut tx = pool.begin().await?;
-    let removed = sqlx::query!(
+    area(channel_id).lock(&mut tx, guild_id).await?;
+    let row = sqlx::query_as!(
+        RuleRow,
         "DELETE FROM counting_rules r USING counting_channels c
         WHERE r.id = $3 AND r.channel_id = $2 AND c.channel_id = r.channel_id AND c.guild_id = $1
-        RETURNING r.action_kind, r.role_id",
+        RETURNING r.id, r.trigger_kind, r.n, r.action_kind, r.role_id, r.content, r.pattern, r.target",
         guild_id,
         channel_id,
         id
     )
     .fetch_optional(&mut *tx)
     .await?;
-    let Some(removed) = removed else {
+    let Some(row) = row else {
         return Ok(false);
     };
-    if removed.action_kind == "unique_role"
-        && let Some(role_id) = removed.role_id
-    {
+    let unique_role = row.role_id.filter(|_| row.action_kind == "unique_role");
+    let rule = row.into_rule().map_or_else(
+        || format!("rule `{id}`"),
+        |rule| automation::log_text(&rule.trigger, &rule.action),
+    );
+    if let Some(role_id) = unique_role {
         settings::release_if_unused(&mut tx, channel_id, role_id).await?;
     }
+    let line = removed(format_args!("automation: {rule}"));
+    area(channel_id).log(&mut tx, guild_id, by, &[line]).await?;
     tx.commit().await?;
     Ok(true)
 }
@@ -374,13 +389,28 @@ pub async fn liveboard(pool: &PgPool, channel_id: i64) -> Result<Option<Liveboar
     Ok(row)
 }
 
+async fn log_liveboard(
+    conn: &mut PgConnection,
+    guild_id: i64,
+    channel_id: i64,
+    old: Option<i64>,
+    new: Option<i64>,
+    by: Editor,
+) -> sqlx::Result<()> {
+    let field = |target| [("Live board", Shown::channel(target))];
+    let lines = changes(&field(old), &field(new));
+    area(channel_id).log(conn, guild_id, by, &lines).await
+}
+
 pub async fn upsert_liveboard(
     pool: &PgPool,
     guild_id: i64,
     channel_id: i64,
     target: i64,
+    by: Editor,
 ) -> Result<Option<Liveboard>> {
     let mut tx = pool.begin().await?;
+    area(channel_id).lock(&mut tx, guild_id).await?;
     sqlx::query_scalar!(
         "SELECT channel_id FROM counting_channels
         WHERE channel_id = $1 AND guild_id = $2 AND enabled FOR UPDATE",
@@ -411,6 +441,8 @@ pub async fn upsert_liveboard(
     )
     .execute(&mut *tx)
     .await?;
+    let before = old.map(|board| board.target_channel_id);
+    log_liveboard(&mut tx, guild_id, channel_id, before, Some(target), by).await?;
     tx.commit().await?;
     Ok(old)
 }
@@ -437,7 +469,10 @@ pub async fn delete_liveboard(
     pool: &PgPool,
     guild_id: i64,
     channel_id: i64,
+    by: Editor,
 ) -> Result<Option<Liveboard>> {
+    let mut tx = pool.begin().await?;
+    area(channel_id).lock(&mut tx, guild_id).await?;
     let old = sqlx::query_as!(
         Liveboard,
         "DELETE FROM counting_liveboards l USING counting_channels c
@@ -446,7 +481,10 @@ pub async fn delete_liveboard(
         guild_id,
         channel_id
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?;
+    let before = old.map(|board| board.target_channel_id);
+    log_liveboard(&mut tx, guild_id, channel_id, before, None, by).await?;
+    tx.commit().await?;
     Ok(old)
 }

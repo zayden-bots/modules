@@ -1,7 +1,12 @@
 use serenity::all::ApplicationId;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgExecutor, PgPool};
+use zayden_app::config::{Area, Shown, changes};
+use zayden_app::mod_log::Editor;
 use zayden_app::parents::ensure_guild;
 use zayden_core::as_u64;
+
+const AREA: Area = Area::new("Deadlock");
+const LABEL: &str = "Squad channel";
 
 #[derive(Debug, Clone, Copy)]
 pub struct SquadChannel {
@@ -17,7 +22,7 @@ pub struct SquadTarget {
 }
 
 pub async fn select(
-    pool: &PgPool,
+    executor: impl PgExecutor<'_>,
     guild_id: i64,
 ) -> sqlx::Result<Option<SquadChannel>> {
     sqlx::query_as!(
@@ -29,7 +34,7 @@ pub async fn select(
         "#,
         guild_id
     )
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await
 }
 
@@ -37,8 +42,12 @@ pub async fn upsert(
     pool: &PgPool,
     guild_id: i64,
     channel_id: i64,
+    by: Editor,
 ) -> sqlx::Result<()> {
-    ensure_guild(pool, guild_id).await?;
+    let mut tx = pool.begin().await?;
+    AREA.lock(&mut tx, guild_id).await?;
+    let old = select(&mut *tx, guild_id).await?.map(|old| old.channel_id);
+    ensure_guild(&mut *tx, guild_id).await?;
 
     sqlx::query!(
         r#"
@@ -51,22 +60,39 @@ pub async fn upsert(
         guild_id,
         channel_id
     )
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
 
-    Ok(())
+    log(&mut tx, guild_id, by, old, Some(channel_id)).await?;
+    tx.commit().await
 }
 
-pub async fn delete(pool: &PgPool, guild_id: i64) -> sqlx::Result<bool> {
-    let deleted = sqlx::query!(
-        "DELETE FROM deadlock_squad_channel WHERE guild_id = $1",
+pub async fn delete(pool: &PgPool, guild_id: i64, by: Editor) -> sqlx::Result<bool> {
+    let mut tx = pool.begin().await?;
+    AREA.lock(&mut tx, guild_id).await?;
+    let old = sqlx::query_scalar!(
+        "DELETE FROM deadlock_squad_channel WHERE guild_id = $1
+         RETURNING channel_id",
         guild_id
     )
-    .execute(pool)
-    .await?
-    .rows_affected();
+    .fetch_optional(&mut *tx)
+    .await?;
+    log(&mut tx, guild_id, by, old, None).await?;
+    tx.commit().await?;
 
-    Ok(deleted > 0)
+    Ok(old.is_some())
+}
+
+async fn log(
+    conn: &mut PgConnection,
+    guild_id: i64,
+    by: Editor,
+    old: Option<i64>,
+    new: Option<i64>,
+) -> sqlx::Result<()> {
+    let lines =
+        changes(&[(LABEL, Shown::channel(old))], &[(LABEL, Shown::channel(new))]);
+    AREA.log(conn, guild_id, by, &lines).await
 }
 
 pub async fn targets_for(

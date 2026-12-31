@@ -1,5 +1,7 @@
 use std::fmt::Write as _;
 
+use zayden_app::config::Shown;
+
 use crate::error::RuleError;
 use crate::pattern::Pattern;
 
@@ -423,4 +425,31 @@ pub fn action_text(action: &Action, role: &dyn Fn(i64) -> String) -> String {
         Action::Lock => "lock the channel".to_owned(),
         Action::SetCount(value) => format!("set the count to {value}"),
     }
+}
+
+#[must_use]
+pub fn log_text(trigger: &Trigger, action: &Action) -> String {
+    let when = match trigger {
+        Trigger::Regex(pattern) => {
+            format!("when a count matches {}", Shown::code(pattern.as_str()))
+        },
+        Trigger::Each(_)
+        | Trigger::At(_)
+        | Trigger::AtLeast(_)
+        | Trigger::Score(_)
+        | Trigger::Fail => trigger_text(trigger),
+    };
+    let then = match action {
+        Action::Message(text) => format!("send {}", Shown::code(text)),
+        Action::React(emoji) => format!("react {}", Shown::code(emoji)),
+        Action::AddRole(_)
+        | Action::RemoveRole(_)
+        | Action::UniqueRole(_)
+        | Action::Pin
+        | Action::Lock
+        | Action::SetCount(_) => {
+            action_text(action, &|role| Shown::role(Some(role)).to_string())
+        },
+    };
+    format!("{when} → {then}")
 }

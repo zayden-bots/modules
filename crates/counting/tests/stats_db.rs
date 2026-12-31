@@ -19,10 +19,12 @@ use counting::{CountingError, CountingModule, CountingSection, settings};
 use serenity::all::{GuildId, UserId};
 use sqlx::{PgConnection, PgPool};
 use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
 use zayden_core::{Capabilities, CapabilityBuilder, Module};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 const COUNTS: &str = "counting.counts";
 const HOME: GuildId = GuildId::new(1);
 const AWAY: GuildId = GuildId::new(2);
@@ -33,7 +35,7 @@ async fn channel(
     guild: i64,
     channel: i64,
 ) -> Result<(), CountingError> {
-    settings::add_channel(pool, slot, guild, channel, true).await.map(|_| ())
+    settings::add_channel(pool, slot, guild, channel, true, BY).await.map(|_| ())
 }
 
 async fn correct(

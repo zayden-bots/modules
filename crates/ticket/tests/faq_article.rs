@@ -17,10 +17,13 @@
 use sqlx::PgPool;
 use ticket::faq::article::PRIMARY_POSITION;
 use ticket::{FaqArticle, NewArticle};
+use zayden_app::applications::Slot;
+use zayden_app::mod_log::Editor;
 
 const GUILD: i64 = 1;
 const OTHER_GUILD: i64 = 2;
 const THREAD: i64 = 500;
+const BY: Editor = Editor { user: 5, slot: Slot::Zayden };
 
 /// Kept in step with `DUPLICATE_RANK` in `tooling/import_serversathome_faq.rs`.
 const DUPLICATE_RANK: f32 = 0.9;
@@ -44,7 +47,7 @@ async fn an_article_round_trips(pool: PgPool) -> sqlx::Result<()> {
     let tags = vec![String::from("radarr"), String::from("proxy")];
 
     let stored =
-        FaqArticle::create(&pool, GUILD, article("Radarr 502", "body", &tags))
+        FaqArticle::create(&pool, GUILD, article("Radarr 502", "body", &tags), BY)
             .await?;
 
     let read =
@@ -61,7 +64,8 @@ async fn an_article_round_trips(pool: PgPool) -> sqlx::Result<()> {
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("faq_articles"))]
 async fn an_article_is_invisible_to_another_guild(pool: PgPool) -> sqlx::Result<()> {
     let stored =
-        FaqArticle::create(&pool, GUILD, article("Radarr 502", "body", &[])).await?;
+        FaqArticle::create(&pool, GUILD, article("Radarr 502", "body", &[]), BY)
+            .await?;
 
     assert!(FaqArticle::get(&pool, OTHER_GUILD, stored.id).await?.is_none());
     assert!(!FaqArticle::delete(&pool, OTHER_GUILD, stored.id).await?);
@@ -76,11 +80,17 @@ async fn search_finds_an_article_by_its_body(pool: PgPool) -> sqlx::Result<()> {
         &pool,
         GUILD,
         article("Radarr 502", "Restart the reverse proxy container", &[]),
+        BY,
     )
     .await?;
 
-    FaqArticle::create(&pool, GUILD, article("Sonarr indexers", "Unrelated", &[]))
-        .await?;
+    FaqArticle::create(
+        &pool,
+        GUILD,
+        article("Sonarr indexers", "Unrelated", &[]),
+        BY,
+    )
+    .await?;
 
     let hits = FaqArticle::search(&pool, GUILD, "reverse proxy", 5).await?;
 
@@ -107,6 +117,7 @@ async fn search_is_guild_scoped(pool: PgPool) -> sqlx::Result<()> {
         &pool,
         GUILD,
         article("Radarr 502", "Restart the reverse proxy container", &[]),
+        BY,
     )
     .await?;
 
@@ -210,6 +221,7 @@ async fn a_restatement_outranks_a_title_that_merely_overlaps(
              for the bad gateway error.",
             &[],
         ),
+        BY,
     )
     .await?;
 
@@ -245,13 +257,15 @@ async fn a_restatement_outranks_a_title_that_merely_overlaps(
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("faq_articles"))]
 async fn an_update_replaces_the_body(pool: PgPool) -> sqlx::Result<()> {
     let stored =
-        FaqArticle::create(&pool, GUILD, article("Radarr 502", "old", &[])).await?;
+        FaqArticle::create(&pool, GUILD, article("Radarr 502", "old", &[]), BY)
+            .await?;
 
     let updated = FaqArticle::update(
         &pool,
         GUILD,
         stored.id,
         article("Radarr 502", "new", &[]),
+        BY,
     )
     .await?
     .expect("the article belongs to this guild");
@@ -263,7 +277,8 @@ async fn an_update_replaces_the_body(pool: PgPool) -> sqlx::Result<()> {
             &pool,
             OTHER_GUILD,
             stored.id,
-            article("Radarr 502", "hijacked", &[])
+            article("Radarr 502", "hijacked", &[]),
+            BY
         )
         .await?
         .is_none()
@@ -280,6 +295,7 @@ async fn similar_finds_an_article_sharing_only_some_terms(
         &pool,
         GUILD,
         article("Radarr 502 bad gateway", "Restart the reverse proxy", &[]),
+        BY,
     )
     .await?;
 
@@ -287,6 +303,7 @@ async fn similar_finds_an_article_sharing_only_some_terms(
         &pool,
         GUILD,
         article("Plex remote access", "Forward 32400", &[]),
+        BY,
     )
     .await?;
 
@@ -310,7 +327,7 @@ async fn similar_skips_the_excluded_article_and_other_guilds(
     pool: PgPool,
 ) -> sqlx::Result<()> {
     let stored =
-        FaqArticle::create(&pool, GUILD, article("Radarr 502", "gateway", &[]))
+        FaqArticle::create(&pool, GUILD, article("Radarr 502", "gateway", &[]), BY)
             .await?;
 
     assert!(
@@ -327,7 +344,8 @@ async fn similar_skips_the_excluded_article_and_other_guilds(
 
 #[sqlx::test(migrator = "schema::MIGRATOR", fixtures("faq_articles"))]
 async fn similar_takes_input_with_no_search_terms(pool: PgPool) -> sqlx::Result<()> {
-    FaqArticle::create(&pool, GUILD, article("Radarr 502", "gateway", &[])).await?;
+    FaqArticle::create(&pool, GUILD, article("Radarr 502", "gateway", &[]), BY)
+        .await?;
 
     for text in ["", "the and of", "& | ! :"] {
         assert!(FaqArticle::similar(&pool, GUILD, text, None, 5).await?.is_empty());
@@ -341,7 +359,8 @@ async fn a_merge_rewrites_and_marks_the_article_generated(
     pool: PgPool,
 ) -> sqlx::Result<()> {
     let stored =
-        FaqArticle::create(&pool, GUILD, article("Radarr 502", "old", &[])).await?;
+        FaqArticle::create(&pool, GUILD, article("Radarr 502", "old", &[]), BY)
+            .await?;
 
     assert!(!stored.generated);
 

@@ -1,12 +1,17 @@
 use jiff_sqlx::{Timestamp, ToSqlx};
 use serenity::all::{ApplicationId, ChannelId};
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool, Postgres, Transaction};
+use zayden_app::config::{Area, Field, Shown, changes};
+use zayden_app::mod_log::Editor;
 use zayden_app::parents::ensure_guild;
 use zayden_core::as_u64;
 
 use crate::error::Result;
 use crate::model::PatreonPost;
 use crate::oauth::TokenPair;
+
+const AREA: Area = Area::new("Patreon");
+const CONNECTED: &str = "Connected account";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct PatreonCampaignRow {
@@ -147,6 +152,18 @@ pub async fn insert_post(
     Ok(inserted.is_some())
 }
 
+fn connection_lines(old: Shown, new: Shown) -> Vec<String> {
+    let mut lines = changes(&[(CONNECTED, old)], &[(CONNECTED, new)]);
+    if lines.is_empty() {
+        lines.push(format!("**{CONNECTED}:** changed"));
+    }
+    lines
+}
+
+fn account(creator_name: Option<&str>) -> Shown {
+    creator_name.map_or_else(|| Shown::plain("connected"), Shown::code)
+}
+
 #[derive(Debug, Clone)]
 pub struct PatreonConnection {
     pub guild_id: i64,
@@ -160,7 +177,10 @@ pub struct PatreonConnection {
 }
 
 impl PatreonConnection {
-    pub async fn select(pool: &PgPool, guild_id: i64) -> Result<Option<Self>> {
+    pub async fn select(
+        executor: impl PgExecutor<'_>,
+        guild_id: i64,
+    ) -> Result<Option<Self>> {
         let row = sqlx::query_as!(
             Self,
             r#"
@@ -177,7 +197,7 @@ impl PatreonConnection {
             "#,
             guild_id
         )
-        .fetch_optional(pool)
+        .fetch_optional(executor)
         .await?;
 
         Ok(row)
@@ -213,9 +233,9 @@ impl PatreonConnection {
         guild_id: i64,
         campaign_id: &str,
         creator_name: Option<&str>,
-        connected_by: i64,
         tokens: &TokenPair,
         webhook: Option<(&str, &str)>,
+        by: Editor,
     ) -> Result<()> {
         let (webhook_id, webhook_secret) = match webhook {
             Some((id, secret)) => (Some(id), Some(secret)),
@@ -223,6 +243,8 @@ impl PatreonConnection {
         };
 
         let mut tx = pool.begin().await?;
+        AREA.lock(&mut tx, guild_id).await?;
+        let old = Self::select(&mut *tx, guild_id).await?;
 
         ensure_guild(&mut *tx, guild_id).await?;
 
@@ -261,11 +283,19 @@ impl PatreonConnection {
             tokens.expires_in,
             webhook_id,
             webhook_secret,
-            connected_by
+            by.user
         )
         .execute(&mut *tx)
         .await?;
 
+        if old.as_ref().is_none_or(|old| old.campaign_id != campaign_id) {
+            let old = old.map_or_else(
+                || Shown::plain("none"),
+                |old| account(old.creator_name.as_deref()),
+            );
+            let lines = connection_lines(old, account(creator_name));
+            AREA.log(&mut tx, guild_id, by, &lines).await?;
+        }
         tx.commit().await?;
 
         Ok(())
@@ -309,15 +339,29 @@ impl PatreonConnection {
         Ok(())
     }
 
-    pub async fn delete(pool: &PgPool, guild_id: i64) -> Result<Option<String>> {
-        let campaign_id = sqlx::query_scalar!(
-            "DELETE FROM patreon_oauth WHERE guild_id = $1 RETURNING campaign_id",
+    pub async fn delete(
+        pool: &PgPool,
+        guild_id: i64,
+        by: Editor,
+    ) -> Result<Option<String>> {
+        let mut tx = pool.begin().await?;
+        AREA.lock(&mut tx, guild_id).await?;
+        let gone = sqlx::query!(
+            "DELETE FROM patreon_oauth WHERE guild_id = $1
+             RETURNING campaign_id, creator_name",
             guild_id
         )
-        .fetch_optional(pool)
+        .fetch_optional(&mut *tx)
         .await?;
 
-        Ok(campaign_id)
+        if let Some(gone) = &gone {
+            let old = account(gone.creator_name.as_deref());
+            let lines = connection_lines(old, Shown::plain("none"));
+            AREA.log(&mut tx, guild_id, by, &lines).await?;
+        }
+        tx.commit().await?;
+
+        Ok(gone.map(|gone| gone.campaign_id))
     }
 }
 
@@ -433,6 +477,46 @@ impl PatreonAnnounceRow {
         ChannelId::new(as_u64(self.channel_id))
     }
 
+    fn shown(row: Option<&Self>) -> Vec<Field> {
+        vec![
+            ("Announcement channel", Shown::channel(row.map(|row| row.channel_id))),
+            (
+                "Public posts only",
+                Shown::switch(row.is_some_and(|row| row.public_only)),
+            ),
+            ("Message", Shown::hidden(row.and_then(|row| row.message.as_deref()))),
+            (
+                "Pinged roles",
+                Shown::roles(
+                    row.map_or(&[][..], |row| row.ping_role_ids.as_slice()),
+                ),
+            ),
+        ]
+    }
+
+    async fn begin(
+        pool: &PgPool,
+        guild_id: i64,
+    ) -> Result<(Transaction<'_, Postgres>, Option<Self>)> {
+        let mut tx = pool.begin().await?;
+        AREA.lock(&mut tx, guild_id).await?;
+        let old = Self::select(&mut *tx, guild_id).await?;
+        Ok((tx, old))
+    }
+
+    async fn finish(
+        mut tx: Transaction<'_, Postgres>,
+        guild_id: i64,
+        old: Option<Self>,
+        by: Editor,
+    ) -> Result<()> {
+        let new = Self::select(&mut *tx, guild_id).await?;
+        let lines = changes(&Self::shown(old.as_ref()), &Self::shown(new.as_ref()));
+        AREA.log(&mut tx, guild_id, by, &lines).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     pub async fn for_post(
         pool: &PgPool,
         campaign_id: &str,
@@ -471,7 +555,10 @@ impl PatreonAnnounceRow {
             .collect())
     }
 
-    pub async fn select(pool: &PgPool, guild_id: i64) -> Result<Option<Self>> {
+    pub async fn select(
+        executor: impl PgExecutor<'_>,
+        guild_id: i64,
+    ) -> Result<Option<Self>> {
         let row = sqlx::query_as!(
             Self,
             r#"
@@ -481,7 +568,7 @@ impl PatreonAnnounceRow {
             "#,
             guild_id
         )
-        .fetch_optional(pool)
+        .fetch_optional(executor)
         .await?;
 
         Ok(row)
@@ -493,7 +580,10 @@ impl PatreonAnnounceRow {
         channel_id: i64,
         public_only: bool,
         message: Option<&str>,
+        by: Editor,
     ) -> Result<()> {
+        let (mut tx, old) = Self::begin(pool, guild_id).await?;
+        ensure_guild(&mut *tx, guild_id).await?;
         sqlx::query!(
             r#"
             INSERT INTO patreon_announce (guild_id, channel_id, public_only, message)
@@ -509,10 +599,10 @@ impl PatreonAnnounceRow {
             public_only,
             message
         )
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
 
-        Ok(())
+        Self::finish(tx, guild_id, old, by).await
     }
 
     pub async fn add_ping_role(
@@ -520,7 +610,9 @@ impl PatreonAnnounceRow {
         guild_id: i64,
         role_id: i64,
         max_roles: i32,
+        by: Editor,
     ) -> Result<bool> {
+        let (mut tx, old) = Self::begin(pool, guild_id).await?;
         let updated = sqlx::query!(
             r#"
             UPDATE patreon_announce
@@ -534,9 +626,10 @@ impl PatreonAnnounceRow {
             role_id,
             max_roles
         )
-        .execute(pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
+        Self::finish(tx, guild_id, old, by).await?;
 
         Ok(updated > 0)
     }
@@ -545,7 +638,9 @@ impl PatreonAnnounceRow {
         pool: &PgPool,
         guild_id: i64,
         role_id: i64,
+        by: Editor,
     ) -> Result<bool> {
+        let (mut tx, old) = Self::begin(pool, guild_id).await?;
         let updated = sqlx::query!(
             r#"
             UPDATE patreon_announce
@@ -556,21 +651,24 @@ impl PatreonAnnounceRow {
             guild_id,
             role_id
         )
-        .execute(pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
+        Self::finish(tx, guild_id, old, by).await?;
 
         Ok(updated > 0)
     }
 
-    pub async fn delete(pool: &PgPool, guild_id: i64) -> Result<bool> {
+    pub async fn delete(pool: &PgPool, guild_id: i64, by: Editor) -> Result<bool> {
+        let (mut tx, old) = Self::begin(pool, guild_id).await?;
         let deleted = sqlx::query!(
             "DELETE FROM patreon_announce WHERE guild_id = $1",
             guild_id
         )
-        .execute(pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
+        Self::finish(tx, guild_id, old, by).await?;
 
         Ok(deleted > 0)
     }

@@ -1,8 +1,17 @@
 use serenity::all::ApplicationId;
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool};
+use zayden_app::config::{Area, Field, Shown, changes};
+use zayden_app::mod_log::Editor;
+use zayden_app::parents::ensure_guild;
 use zayden_core::as_u64;
 
 use crate::error::Result;
+
+const AREA: Area = Area::new("Marathon");
+
+fn shown(channel_id: Option<i64>) -> [Field; 1] {
+    [("Announcement channel", Shown::channel(channel_id))]
+}
 
 #[derive(Debug, Clone)]
 pub struct MarathonTarget {
@@ -18,13 +27,16 @@ pub struct MarathonAnnounceRow {
 }
 
 impl MarathonAnnounceRow {
-    pub async fn select(pool: &PgPool, guild_id: i64) -> Result<Option<Self>> {
+    pub async fn select(
+        executor: impl PgExecutor<'_>,
+        guild_id: i64,
+    ) -> Result<Option<Self>> {
         let row = sqlx::query_as!(
             Self,
             "SELECT guild_id, channel_id, last_rotation FROM marathon_announce WHERE guild_id = $1",
             guild_id
         )
-        .fetch_optional(pool)
+        .fetch_optional(executor)
         .await?;
 
         Ok(row)
@@ -34,7 +46,12 @@ impl MarathonAnnounceRow {
         pool: &PgPool,
         guild_id: i64,
         channel_id: i64,
+        by: Editor,
     ) -> Result<Self> {
+        let mut tx = pool.begin().await?;
+        AREA.lock(&mut tx, guild_id).await?;
+        let old = Self::select(&mut *tx, guild_id).await?.map(|row| row.channel_id);
+        ensure_guild(&mut *tx, guild_id).await?;
         let row = sqlx::query_as!(
             Self,
             r#"
@@ -46,16 +63,27 @@ impl MarathonAnnounceRow {
             guild_id,
             channel_id
         )
-        .fetch_one(pool)
+        .fetch_one(&mut *tx)
         .await?;
+        let lines = changes(&shown(old), &shown(Some(row.channel_id)));
+        AREA.log(&mut tx, guild_id, by, &lines).await?;
+        tx.commit().await?;
 
         Ok(row)
     }
 
-    pub async fn delete(pool: &PgPool, guild_id: i64) -> Result<()> {
-        sqlx::query!("DELETE FROM marathon_announce WHERE guild_id = $1", guild_id)
-            .execute(pool)
-            .await?;
+    pub async fn delete(pool: &PgPool, guild_id: i64, by: Editor) -> Result<()> {
+        let mut tx = pool.begin().await?;
+        AREA.lock(&mut tx, guild_id).await?;
+        let old = sqlx::query_scalar!(
+            "DELETE FROM marathon_announce WHERE guild_id = $1 RETURNING channel_id",
+            guild_id
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let lines = changes(&shown(old), &shown(None));
+        AREA.log(&mut tx, guild_id, by, &lines).await?;
+        tx.commit().await?;
 
         Ok(())
     }

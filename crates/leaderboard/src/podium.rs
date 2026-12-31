@@ -16,13 +16,16 @@ use serenity::all::{GenericChannelId, GuildId, UserId};
 use sqlx::{Connection, PgConnection, PgPool};
 use zayden_app::applications::Slot;
 use zayden_app::claim;
+use zayden_app::config::{Area, Shown, added, removed};
 use zayden_app::entitlement::Feature;
+use zayden_app::mod_log::Editor;
 use zayden_app::parents::ensure_guild;
 use zayden_app::role_grants::{self, RuleRef, Source};
 use zayden_core::{EmojiCache, as_i64, as_u64};
 
 use crate::announce::{self, Announcement, Line, period_name};
 use crate::error::Result;
+use crate::options::{cadence, stored_cadence};
 use crate::render::value_text;
 use crate::results::{self, Contest};
 use crate::tasks;
@@ -53,7 +56,6 @@ pub struct NewRule {
     pub places: i16,
     pub role_id: Option<i64>,
     pub announce_channel_id: Option<i64>,
-    pub created_by: i64,
 }
 
 impl NewRule {
@@ -102,6 +104,30 @@ pub fn paid_feature(board: &BoardDef) -> Option<Feature> {
     board.key.starts_with("counting.").then_some(Feature::Counting)
 }
 
+pub(crate) const fn area(slot: Slot) -> Area {
+    Area::new("Leaderboards").slot(slot)
+}
+
+fn rule_text(
+    board: &str,
+    ranked_in: Option<i64>,
+    period: &str,
+    places: i16,
+    role: Option<i64>,
+    announced_in: Option<i64>,
+) -> String {
+    let ranked_in = ranked_in.map_or_else(String::new, |channel| {
+        format!(" in {}", Shown::channel(Some(channel)))
+    });
+    let role = role.map_or_else(String::new, |role| {
+        format!(" get {}", Shown::role(Some(role)))
+    });
+    let announced_in = announced_in.map_or_else(String::new, |channel| {
+        format!(", announced in {}", Shown::channel(Some(channel)))
+    });
+    format!("top {places} of {board} ({period}){ranked_in}{role}{announced_in}")
+}
+
 pub async fn list(pool: &PgPool, guild: i64, slot: Slot) -> sqlx::Result<Vec<Rule>> {
     let rows = sqlx::query!(
         "SELECT id, board, channel_id, period, places, role_id, announce_channel_id
@@ -129,7 +155,6 @@ pub async fn list(pool: &PgPool, guild: i64, slot: Slot) -> sqlx::Result<Vec<Rul
         .collect())
 }
 
-/// The winners of each rule's last settled period that had any.
 pub async fn last_winners(
     pool: &PgPool,
     guild: i64,
@@ -170,11 +195,14 @@ pub async fn add(
     guild: i64,
     slot: Slot,
     rule: &NewRule,
+    by: Editor,
 ) -> sqlx::Result<Added> {
     if !rule.is_valid() {
         return Ok(Added::Invalid);
     }
+    let area = area(slot);
     let mut tx = conn.begin().await?;
+    area.lock(&mut tx, guild).await?;
     lock_guild(&mut tx, guild).await?;
 
     let saved = sqlx::query!(
@@ -212,16 +240,24 @@ pub async fn add(
         rule.places,
         rule.role_id,
         rule.announce_channel_id,
-        rule.created_by
+        by.user
     )
     .fetch_one(&mut *tx)
     .await?;
     tasks::queue_guild(&mut tx, guild, slot).await?;
+    let line = added(rule_text(
+        rule.board.label,
+        rule.channel_id,
+        cadence(rule.period),
+        rule.places,
+        rule.role_id,
+        rule.announce_channel_id,
+    ));
+    area.log(&mut tx, guild, by, &[line]).await?;
     tx.commit().await?;
     Ok(Added::Saved(id))
 }
 
-/// Two additions at once must not both take the last place.
 pub(crate) async fn lock_guild(
     conn: &mut PgConnection,
     guild: i64,
@@ -236,28 +272,30 @@ pub(crate) async fn lock_guild(
     Ok(())
 }
 
-/// Its winners lose the role and a waiting announcement is dropped; past results
-/// stay.
 pub async fn remove(
     conn: &mut PgConnection,
     guild: i64,
     slot: Slot,
     id: i64,
+    boards: &[&'static BoardDef],
+    by: Editor,
 ) -> sqlx::Result<bool> {
+    let area = area(slot);
     let mut tx = conn.begin().await?;
+    area.lock(&mut tx, guild).await?;
     // The row goes first: a run under way holds it until its grants are visible.
-    let removed = sqlx::query!(
-        "DELETE FROM podium_rules WHERE id = $1 AND guild_id = $2 AND slot = $3",
+    let gone = sqlx::query!(
+        "DELETE FROM podium_rules WHERE id = $1 AND guild_id = $2 AND slot = $3
+         RETURNING board, channel_id, period, places, role_id, announce_channel_id",
         id,
         guild,
         slot.as_str()
     )
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
-    if removed == 0 {
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(gone) = gone else {
         return Ok(false);
-    }
+    };
 
     let name = id.to_string();
     let rule = RuleRef { guild, slot, source: Source::Podium, rule: &name };
@@ -267,6 +305,19 @@ pub async fn remove(
         .execute(&mut *tx)
         .await?;
     announce::withdraw(&mut tx, guild, &key).await?;
+    let board = boards.iter().find(|board| board.key == gone.board).map_or_else(
+        || Shown::code(&gone.board).to_string(),
+        |board| board.label.to_owned(),
+    );
+    let line = removed(rule_text(
+        &board,
+        gone.channel_id,
+        stored_cadence(&gone.period),
+        gone.places,
+        gone.role_id,
+        gone.announce_channel_id,
+    ));
+    area.log(&mut tx, guild, by, &[line]).await?;
     tx.commit().await?;
     Ok(true)
 }
@@ -275,7 +326,6 @@ fn claim_key(id: i64) -> String {
     format!("podium:{id}")
 }
 
-/// Holds the rule until the transaction ends; `false` when it was removed.
 async fn lock(conn: &mut PgConnection, id: i64) -> sqlx::Result<bool> {
     let found = sqlx::query_scalar!(
         "SELECT id FROM podium_rules WHERE id = $1 FOR UPDATE",

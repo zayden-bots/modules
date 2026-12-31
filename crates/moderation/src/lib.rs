@@ -4,6 +4,7 @@ mod infraction;
 pub mod lifted;
 pub mod logs;
 pub mod restrictions;
+pub mod rules;
 
 pub use discord::ModerationModule;
 pub use error::ModerationError;

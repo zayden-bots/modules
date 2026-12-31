@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO board_posts (guild_id, slot, kind, board, scope, period, channel_id)\n         VALUES ($1, $2, $3, $4, 'global', $5, $6)\n         ON CONFLICT (guild_id, slot, kind, board, scope, scope_channel_id, period)\n         DO UPDATE SET channel_id = EXCLUDED.channel_id\n         WHERE board_posts.channel_id <> EXCLUDED.channel_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2a3dd44f1a5eaaf9bec70bbaa2ce83253db3efb52670dda2706514d75ee99df0"
+}
