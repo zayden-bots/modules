@@ -101,6 +101,9 @@ impl TicketComponent {
 
         thread.id.edit(http, EditThread::new().archived(true)).await?;
 
+        let replied = interaction
+            .create_response(http, CreateInteractionResponse::Acknowledge)
+            .await;
         let entry = TicketRef {
             guild: guild_id,
             thread: thread.id,
@@ -111,10 +114,7 @@ impl TicketComponent {
         .member("By", as_i64(interaction.user().id.get()));
         let key = format!("closed:{}", interaction.id);
         log::write(&app.db, me, guild_id, &key, &entry).await;
-
-        interaction
-            .create_response(http, CreateInteractionResponse::Acknowledge)
-            .await?;
+        replied?;
 
         Ok(())
     }

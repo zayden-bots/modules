@@ -107,7 +107,7 @@ pub(crate) async fn close(
             },
         };
 
-    let thread = match row.thread().edit(http, edit).await {
+    let thread = match row.thread().edit(http, edit.archived(true)).await {
         Ok(thread) => thread,
         Err(e) => {
             triage(pool, row.thread(), row.thread_id, &e, "thread not archived")
