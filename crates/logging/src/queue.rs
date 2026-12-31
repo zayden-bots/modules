@@ -3,19 +3,36 @@ use std::collections::hash_map::Entry as Slot;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serenity::all::audit_log::AuditLogEntry;
-use serenity::all::{GuildId, UserId};
+use serenity::all::{GuildId, User, UserId};
 use zayden_app::mod_log::Source;
 use zayden_core::mod_log::Entry;
 
 use crate::audit;
 
-/// Ten messages, twice what Discord takes from a bot in one channel in 5 seconds.
 pub const MOST_WAITING: usize = 100;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Actor {
+    pub id: UserId,
+    pub bot: Option<bool>,
+}
+
+impl Actor {
+    #[must_use]
+    pub const fn unknown(id: UserId) -> Self {
+        Self { id, bot: None }
+    }
+
+    #[must_use]
+    pub fn seen(user: &User) -> Self {
+        Self { id: user.id, bot: Some(user.bot()) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
     pub source: Source,
-    pub by: Option<UserId>,
+    pub by: Option<Actor>,
     pub entry: Entry,
 }
 
@@ -23,19 +40,20 @@ impl Item {
     #[must_use]
     pub fn audited(guild: GuildId, audited: &AuditLogEntry) -> Option<Self> {
         let (source, entry) = audit::entry(guild, audited)?;
-        Some(Self { source, by: audited.user_id, entry })
+        Some(Self { source, by: audited.user_id.map(Actor::unknown), entry })
     }
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Batch {
     pub items: Vec<Item>,
-    pub missed: HashMap<(Source, Option<UserId>), usize>,
+    pub missed: HashMap<(Source, Option<Actor>), usize>,
 }
 
 impl Batch {
     fn add(&mut self, item: Item) {
-        if self.items.len() < MOST_WAITING {
+        let waiting = self.items.iter().filter(|other| other.source == item.source);
+        if waiting.count() < MOST_WAITING {
             self.items.push(item);
         } else {
             *self.missed.entry((item.source, item.by)).or_default() += 1;
@@ -57,7 +75,7 @@ impl Batch {
         self.items.is_empty() && self.missed.is_empty()
     }
 
-    pub fn retain(&mut self, keep: impl Fn(Source, Option<UserId>) -> bool) {
+    pub fn retain(&mut self, keep: impl Fn(Source, Option<Actor>) -> bool) {
         self.items.retain(|item| keep(item.source, item.by));
         self.missed.retain(|(source, by), _| keep(*source, *by));
     }

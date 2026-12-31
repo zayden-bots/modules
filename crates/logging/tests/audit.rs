@@ -281,6 +281,26 @@ fn roles_that_staff_give_themselves_are_logged() {
 }
 
 #[test]
+fn staff_who_move_someone_are_named_but_the_member_cant_be() {
+    let hint = "-# Discord doesn't say which member, or when the same person does it \
+                again right after.";
+    check(
+        26,
+        &json!({ "target_id": null, "options": { "channel_id": "60", "count": "1" } }),
+        Source::Voice,
+        "Member moved by staff",
+        &format!("**By:** <@7> (`7`)\n**To:** <#60> (`60`)\n\n{hint}"),
+    );
+    check(
+        27,
+        &json!({ "target_id": null, "options": { "count": "1" } }),
+        Source::Voice,
+        "Member disconnected by staff",
+        &format!("**By:** <@7> (`7`)\n\n{hint}"),
+    );
+}
+
+#[test]
 fn a_prune_says_how_many_members_it_removed() {
     check(
         21,
@@ -295,14 +315,44 @@ fn a_prune_says_how_many_members_it_removed() {
 }
 
 #[test]
+fn staff_who_delete_or_pin_messages_are_named() {
+    check(
+        72,
+        &json!({ "options": { "channel_id": "60", "count": "1" } }),
+        Source::Messages,
+        "Message deleted by staff",
+        "**Author:** <@50> (`50`)\n**Channel:** <#60> (`60`)\n**By:** <@7> (`7`)\n\n\
+         -# Discord doesn't say when the same person deletes more messages of this \
+         author right after.",
+    );
+    check(
+        73,
+        &json!({ "target_id": "60", "options": { "count": "12" }, "reason": "spam" }),
+        Source::Messages,
+        "Messages deleted by staff",
+        "**Channel:** <#60> (`60`)\n**Messages:** 12\n**By:** <@7> (`7`)\n\
+         **Reason:** spam",
+    );
+    for (action, title) in [(74, "Message pinned"), (75, "Message unpinned")] {
+        check(
+            action,
+            &json!({ "options": { "channel_id": "60", "message_id": "80" } }),
+            Source::Messages,
+            title,
+            "**Author:** <@50> (`50`)\n**Channel:** <#60> (`60`)\n\
+             **Message:** https://discord.com/channels/1000/60/80\n\
+             **By:** <@7> (`7`)",
+        );
+    }
+}
+
+#[test]
 fn what_says_nothing_or_belongs_elsewhere_is_not_logged() {
     let moved = json!({ "changes": [{ "key": "position", "old_value": 1, "new_value": 2 }] });
     assert_eq!(logged(11, &moved), None);
 
-    // Moves, messages, stages, events, threads, AutoMod at work, statuses, unknown.
-    for action in
-        [26, 27, 72, 73, 74, 83, 100, 110, 112, 143, 144, 145, 146, 150, 192, 999]
-    {
+    // Stages, events, threads, AutoMod at work, statuses, unknown.
+    for action in [83, 100, 110, 112, 143, 144, 145, 146, 150, 192, 999] {
         assert_eq!(logged(action, &json!({})), None, "{action}");
     }
 }

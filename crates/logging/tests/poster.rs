@@ -1,7 +1,7 @@
 mod world;
 
-use logging::queue::{Batch, Item};
-use serenity::all::{ApplicationId, GuildId, UserId};
+use logging::queue::{Actor, Batch, Item};
+use serenity::all::{ApplicationId, GuildId, Timestamp, UserId};
 use sqlx::PgPool;
 use world::{GUILD, MARIA, OTHER_BOT, World};
 use zayden_app::applications::Slot;
@@ -16,7 +16,7 @@ fn batch(items: &[(Source, u64, &'static str)]) -> Batch {
         .iter()
         .map(|&(source, by, title)| Item {
             source,
-            by: Some(UserId::new(by)),
+            by: Some(Actor::unknown(UserId::new(by))),
             entry: Entry::new(title),
         })
         .collect();
@@ -80,7 +80,7 @@ async fn our_bots_are_left_out_and_others_only_if_the_server_wants(pool: PgPool)
     settings.update(GUILD, by, |row| row.skip_bots = true).await.unwrap();
     for _ in 0..2 {
         let mut batch = batch(&entries);
-        let bot = Some(UserId::new(OTHER_BOT));
+        let bot = Some(Actor::unknown(UserId::new(OTHER_BOT)));
         batch.missed.insert((Source::Members, bot), 5);
         world.poster.post(HOME, &mut batch).await.unwrap();
         assert_eq!(world.posted(), [(70, titles(&["staff"]))]);
@@ -89,12 +89,64 @@ async fn our_bots_are_left_out_and_others_only_if_the_server_wants(pool: PgPool)
 }
 
 #[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn nobody_is_looked_up_when_the_event_said_if_its_a_bot(pool: PgPool) {
+    let world = World::new(&pool).await;
+    pick(&pool, &[(Source::Joins, Choice::Channel(70))]).await.unwrap();
+    let by = Editor { user: 7, slot: Slot::Zayden };
+    let settings = &world.poster.app.settings.logging;
+    settings.update(GUILD, by, |row| row.skip_bots = true).await.unwrap();
+    let mut batch = batch(&[
+        (Source::Joins, STAFF, "person"),
+        (Source::Joins, OTHER_BOT, "bot"),
+    ]);
+    for (item, bot) in batch.items.iter_mut().zip([false, true]) {
+        item.by = item.by.map(|by| Actor { bot: Some(bot), ..by });
+    }
+
+    world.poster.post(HOME, &mut batch).await.unwrap();
+
+    assert_eq!(world.posted(), [(70, titles(&["person"]))]);
+    assert_eq!(world.discord().lookups.len(), 0);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn entries_are_posted_in_the_order_they_happened(pool: PgPool) {
+    let world = World::new(&pool).await;
+    pick(&pool, &[(Source::Voice, Choice::Channel(70))]).await.unwrap();
+    let mut batch =
+        batch(&[(Source::Voice, STAFF, "left"), (Source::Voice, STAFF, "joined")]);
+    for (item, at) in batch.items.iter_mut().zip([200, 100]) {
+        let at = Timestamp::from_unix_timestamp(at).unwrap();
+        item.entry = item.entry.clone().at(at);
+    }
+
+    world.poster.post(HOME, &mut batch).await.unwrap();
+
+    assert_eq!(world.posted(), [(70, titles(&["joined", "left"]))]);
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
+async fn only_what_the_audit_log_has_points_there(pool: PgPool) {
+    let world = World::new(&pool).await;
+    pick(&pool, &[(Source::Joins, Choice::Channel(70))]).await.unwrap();
+    let mut batch = Batch::default();
+    let by = Some(Actor::unknown(UserId::new(50)));
+    batch.missed.insert((Source::Joins, by), 1);
+
+    world.poster.post(HOME, &mut batch).await.unwrap();
+
+    let text = world.last_text();
+    assert_eq!(text.as_deref(), Some("**Joins:** 1 more\n\n<@50> (`50`): 1"));
+}
+
+#[sqlx::test(migrator = "schema::MIGRATOR")]
 async fn what_didnt_fit_becomes_one_line(pool: PgPool) {
     let world = World::new(&pool).await;
     pick(&pool, &[(Source::All, Choice::Channel(70))]).await.unwrap();
     let mut batch = batch(&[(Source::Members, STAFF, "kick"); 12]);
     for (by, count) in [(STAFF, 30), (OTHER_BOT, 12)] {
-        batch.missed.insert((Source::Members, Some(UserId::new(by))), count);
+        let by = Some(Actor::unknown(UserId::new(by)));
+        batch.missed.insert((Source::Members, by), count);
     }
 
     world.poster.post(HOME, &mut batch).await.unwrap();

@@ -10,6 +10,7 @@ use serenity::all::audit_log::{
     IntegrationAction,
     InviteAction,
     MemberAction,
+    MessageAction,
     OnboardingAction,
     OnboardingPromptAction,
     RoleAction,
@@ -20,6 +21,7 @@ use serenity::all::audit_log::{
 };
 use serenity::all::{
     Colour,
+    GenericChannelId,
     GenericId,
     GuildId,
     PermissionOverwriteType,
@@ -38,7 +40,9 @@ pub fn entry(guild: GuildId, audited: &AuditLogEntry) -> Option<(Source, Entry)>
     let (source, entry) = if let Some(what) = server(audited.action) {
         (Source::Server, what.entry(guild, audited)?)
     } else if let Action::Member(action) = audited.action {
-        (Source::Members, member(action, audited)?)
+        member(action, audited)?
+    } else if let Action::Message(action) = audited.action {
+        (Source::Messages, message(guild, action, audited))
     } else {
         return None;
     };
@@ -418,20 +422,79 @@ fn command_target(guild: GuildId, whose: &serde_json::Value) -> Option<String> {
     })
 }
 
-fn member(action: MemberAction, audited: &AuditLogEntry) -> Option<Entry> {
+fn member(action: MemberAction, audited: &AuditLogEntry) -> Option<(Source, Entry)> {
     let (title, colour) = match action {
         MemberAction::Kick => ("Member kicked", Colour::ORANGE),
         MemberAction::BanAdd => ("Member banned", Colour::DARK_RED),
         MemberAction::BanRemove => ("Ban lifted", Colour::BLURPLE),
-        MemberAction::Prune => return Some(prune(audited)),
-        MemberAction::Update => return updated(audited),
-        MemberAction::RoleUpdate => return roles(audited),
-        // Discord merges these and only sends the first.
-        MemberAction::MemberMove
-        | MemberAction::MemberDisconnect
-        | MemberAction::BotAdd => return None,
+        MemberAction::Prune => return Some((Source::Members, prune(audited))),
+        MemberAction::Update => return Some((Source::Members, updated(audited)?)),
+        MemberAction::RoleUpdate => return Some((Source::Members, roles(audited)?)),
+        MemberAction::MemberMove => {
+            return Some((Source::Voice, seated("Member moved by staff", audited)));
+        },
+        MemberAction::MemberDisconnect => {
+            let title = "Member disconnected by staff";
+            return Some((Source::Voice, seated(title, audited)));
+        },
+        MemberAction::BotAdd => return None,
     };
-    Some(signed(targeted(Entry::new(title).colour(colour), audited), audited))
+    let entry = targeted(Entry::new(title).colour(colour), audited);
+    Some((Source::Members, signed(entry, audited)))
+}
+
+fn seated(title: &'static str, audited: &AuditLogEntry) -> Entry {
+    let to = audited.options.as_ref().and_then(|options| options.channel_id);
+    let entry = signed(Entry::new(title).colour(Colour::ORANGE), audited);
+    let entry = match to {
+        Some(to) => entry.line("To", format!("<#{to}> (`{to}`)")),
+        None => entry,
+    };
+    // Discord adds repeats to the entry it already sent, without telling.
+    entry.body(
+        "-# Discord doesn't say which member, or when the same person does it again \
+         right after.",
+    )
+}
+
+fn message(guild: GuildId, action: MessageAction, audited: &AuditLogEntry) -> Entry {
+    let (title, colour) = match action {
+        MessageAction::Delete => ("Message deleted by staff", Colour::ORANGE),
+        MessageAction::BulkDelete => ("Messages deleted by staff", Colour::ORANGE),
+        MessageAction::Pin => ("Message pinned", Colour::BLURPLE),
+        MessageAction::Unpin => ("Message unpinned", Colour::BLURPLE),
+    };
+    let mut entry = Entry::new(title).colour(colour);
+    let options = audited.options.as_ref();
+    let is_bulk = matches!(action, MessageAction::BulkDelete);
+    let target = audited.target_id.map(GenericId::get);
+    if let Some(author) = target.filter(|_| !is_bulk) {
+        entry = entry.member("Author", as_i64(author));
+    }
+    let channel = if is_bulk {
+        target
+    } else {
+        options.and_then(|options| options.channel_id).map(GenericChannelId::get)
+    };
+    if let Some(channel) = channel {
+        entry = entry.line("Channel", format!("<#{channel}> (`{channel}`)"));
+        if let Some(id) = options.and_then(|options| options.message_id) {
+            let link =
+                format!("https://discord.com/channels/{guild}/{channel}/{id}");
+            entry = entry.line("Message", link);
+        }
+    }
+    if is_bulk && let Some(count) = options.and_then(|options| options.count) {
+        entry = entry.line("Messages", count.to_string());
+    }
+    let entry = signed(entry, audited);
+    if !matches!(action, MessageAction::Delete) {
+        return entry;
+    }
+    entry.body(
+        "-# Discord doesn't say when the same person deletes more messages of this \
+         author right after.",
+    )
 }
 
 fn targeted(entry: Entry, audited: &AuditLogEntry) -> Entry {

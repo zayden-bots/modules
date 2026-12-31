@@ -1,15 +1,15 @@
 use logging::poster::messages;
-use logging::queue::{Item, MOST_WAITING, Queue};
+use logging::queue::{Actor, Item, MOST_WAITING, Queue};
 use serenity::all::{GuildId, UserId};
 use zayden_app::mod_log::Source;
 use zayden_core::mod_log::Entry;
 
 const HOME: GuildId = GuildId::new(1);
 const AWAY: GuildId = GuildId::new(2);
-const STAFF: Option<UserId> = Some(UserId::new(7));
-const BOT: Option<UserId> = Some(UserId::new(8));
+const STAFF: Option<Actor> = Some(Actor::unknown(UserId::new(7)));
+const BOT: Option<Actor> = Some(Actor::unknown(UserId::new(8)));
 
-const fn item(source: Source, by: Option<UserId>) -> Item {
+const fn item(source: Source, by: Option<Actor>) -> Item {
     Item { source, by, entry: Entry::new("Title") }
 }
 
@@ -37,11 +37,10 @@ fn what_doesnt_fit_is_counted_by_source_and_actor() {
         queue.push(HOME, item(Source::Members, STAFF));
     }
     queue.push(HOME, item(Source::Members, BOT));
-    queue.push(HOME, item(Source::Server, STAFF));
 
     let mut batch = queue.take(HOME).unwrap();
     assert_eq!(batch.items.len(), MOST_WAITING);
-    assert_eq!(batch.missed.len(), 3);
+    assert_eq!(batch.missed.len(), 2);
     assert_eq!(batch.missed.get(&(Source::Members, STAFF)), Some(&3));
 
     batch.retain(|source, by| source == Source::Members && by == BOT);
@@ -51,24 +50,38 @@ fn what_doesnt_fit_is_counted_by_source_and_actor() {
 }
 
 #[test]
+fn a_raid_doesnt_push_out_what_staff_did() {
+    let queue = Queue::default();
+    for _ in 0..=MOST_WAITING {
+        queue.push(HOME, item(Source::Joins, BOT));
+    }
+    queue.push(HOME, item(Source::Members, STAFF));
+
+    let batch = queue.take(HOME).unwrap();
+    assert_eq!(batch.items.len(), MOST_WAITING + 1);
+    assert_eq!(batch.items.last(), Some(&item(Source::Members, STAFF)));
+    assert_eq!(batch.missed.len(), 1);
+}
+
+#[test]
 fn a_batch_goes_back_before_what_came_since() {
     let queue = Queue::default();
-    let fill = |source, count| {
+    let fill = |by, count| {
         for _ in 0..count {
-            queue.push(HOME, item(source, STAFF));
+            queue.push(HOME, item(Source::Members, by));
         }
     };
 
-    fill(Source::Members, MOST_WAITING + 1);
+    fill(STAFF, MOST_WAITING + 1);
     let batch = queue.take(HOME).unwrap();
-    fill(Source::Server, 2);
-    fill(Source::Members, 3);
+    fill(BOT, 2);
+    fill(STAFF, 3);
     queue.put_back(HOME, batch);
 
     let batch = queue.take(HOME).unwrap();
     assert_eq!(batch.items.len(), MOST_WAITING);
-    assert!(batch.items.iter().all(|item| item.source == Source::Members));
-    assert_eq!(batch.missed.get(&(Source::Server, STAFF)), Some(&2));
+    assert!(batch.items.iter().all(|item| item.by == STAFF));
+    assert_eq!(batch.missed.get(&(Source::Members, BOT)), Some(&2));
     assert_eq!(batch.missed.get(&(Source::Members, STAFF)), Some(&4));
 }
 

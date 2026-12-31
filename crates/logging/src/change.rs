@@ -5,7 +5,8 @@ use zayden_core::escape_markdown;
 const LONGEST_TEXT: usize = 200;
 const MINUTE: u64 = 60;
 const HOUR: u64 = 60 * MINUTE;
-const DAY: u64 = 24 * HOUR;
+pub(crate) const DAY: u64 = 24 * HOUR;
+const YEAR: u64 = 365 * DAY;
 
 const IGNORED: [&str; 15] = [
     "",
@@ -326,6 +327,10 @@ const fn changes_direction(c: char) -> bool {
     )
 }
 
+pub(crate) fn safe(text: &str) -> String {
+    escape_markdown(&text.replace(changes_direction, ""))
+}
+
 pub(crate) fn typed(text: &str) -> String {
     let text = text.replace(changes_direction, "");
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -341,12 +346,27 @@ pub(crate) fn typed(text: &str) -> String {
 }
 
 pub(crate) fn duration(seconds: u64) -> String {
-    let (count, unit) = match seconds {
-        s if s >= DAY && s.is_multiple_of(DAY) => (s / DAY, "day"),
-        s if s >= HOUR && s.is_multiple_of(HOUR) => (s / HOUR, "hour"),
-        s if s >= MINUTE && s.is_multiple_of(MINUTE) => (s / MINUTE, "minute"),
-        s => (s, "second"),
-    };
+    match seconds {
+        s if s >= DAY && s.is_multiple_of(DAY) => counted(s / DAY, "day"),
+        s if s >= HOUR && s.is_multiple_of(HOUR) => counted(s / HOUR, "hour"),
+        s if s >= MINUTE && s.is_multiple_of(MINUTE) => {
+            counted(s / MINUTE, "minute")
+        },
+        s => counted(s, "second"),
+    }
+}
+
+pub(crate) fn roughly(seconds: u64) -> String {
+    match seconds {
+        s if s >= YEAR => counted(s / YEAR, "year"),
+        s if s >= DAY => counted(s / DAY, "day"),
+        s if s >= HOUR => counted(s / HOUR, "hour"),
+        s if s >= MINUTE => counted(s / MINUTE, "minute"),
+        _ => "less than a minute".to_owned(),
+    }
+}
+
+fn counted(count: u64, unit: &str) -> String {
     format!("{count} {unit}{}", if count == 1 { "" } else { "s" })
 }
 

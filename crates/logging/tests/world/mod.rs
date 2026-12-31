@@ -12,16 +12,24 @@ use serenity::all::{ApplicationId, HttpBuilder, Token, UserId};
 use sqlx::PgPool;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use zayden_app::applications::{AppKind, ApplicationStore, NewApplication, Slot};
+use zayden_app::applications::{
+    AppKind,
+    ApplicationStore,
+    Keyring,
+    NewApplication,
+    Slot,
+};
 use zayden_app::config::BotConfig;
 use zayden_app::guilds::GuildPresence;
 use zayden_app::state::AppState;
 use zayden_core::Identity;
 
+const KEY: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
 pub(crate) const GUILD: i64 = 1;
 pub(crate) const ZAYDEN: u64 = 300;
 pub(crate) const MARIA: u64 = 301;
 pub(crate) const OTHER_BOT: u64 = 400;
+const UNKNOWN_CHANNEL: u32 = 10_003;
 
 #[derive(Default)]
 pub(crate) struct Discord {
@@ -53,7 +61,8 @@ fn answer(discord: &Shared, method: &str, path: &str, body: Value) -> (u16, Valu
             lock(discord).posts.push((channel, body));
             let refuses = lock(discord).refuses.get(&channel).copied();
             if let Some(status) = refuses {
-                return (status, json!({ "code": 0, "message": "no" }));
+                let code = if status == 404 { UNKNOWN_CHANNEL } else { 0 };
+                return (status, json!({ "code": code, "message": "no" }));
             }
             let message = json!({
                 "id": "1",
@@ -200,9 +209,12 @@ impl World {
             .ratelimiter_disabled(true)
             .build();
 
+        let mut app = AppState::new(pool.clone(), &config());
+        let keyring = Keyring::parse(&format!("1:{KEY}"), "1").expect("a key");
+        app.keyring = Some(Arc::new(keyring));
         let poster = Poster {
             http: Arc::new(http),
-            app: Arc::new(AppState::new(pool.clone(), &config())),
+            app: Arc::new(app),
             memory: Arc::new(Memory::default()),
             me: Identity {
                 application_id: ApplicationId::new(ZAYDEN),
