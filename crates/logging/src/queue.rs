@@ -1,0 +1,97 @@
+use std::collections::HashMap;
+use std::collections::hash_map::Entry as Slot;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use serenity::all::audit_log::AuditLogEntry;
+use serenity::all::{GuildId, UserId};
+use zayden_app::mod_log::Source;
+use zayden_core::mod_log::Entry;
+
+use crate::audit;
+
+/// Ten messages, twice what Discord takes from a bot in one channel in 5 seconds.
+pub const MOST_WAITING: usize = 100;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Item {
+    pub source: Source,
+    pub by: Option<UserId>,
+    pub entry: Entry,
+}
+
+impl Item {
+    #[must_use]
+    pub fn audited(guild: GuildId, audited: &AuditLogEntry) -> Option<Self> {
+        let (source, entry) = audit::entry(guild, audited)?;
+        Some(Self { source, by: audited.user_id, entry })
+    }
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Batch {
+    pub items: Vec<Item>,
+    pub missed: HashMap<(Source, Option<UserId>), usize>,
+}
+
+impl Batch {
+    fn add(&mut self, item: Item) {
+        if self.items.len() < MOST_WAITING {
+            self.items.push(item);
+        } else {
+            *self.missed.entry((item.source, item.by)).or_default() += 1;
+        }
+    }
+
+    fn put_before(&mut self, earlier: Self) {
+        let since = std::mem::replace(self, earlier);
+        for item in since.items {
+            self.add(item);
+        }
+        for (whose, count) in since.missed {
+            *self.missed.entry(whose).or_default() += count;
+        }
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty() && self.missed.is_empty()
+    }
+
+    pub fn retain(&mut self, keep: impl Fn(Source, Option<UserId>) -> bool) {
+        self.items.retain(|item| keep(item.source, item.by));
+        self.missed.retain(|(source, by), _| keep(*source, *by));
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Queue(Mutex<HashMap<GuildId, Batch>>);
+
+impl Queue {
+    fn lock(&self) -> MutexGuard<'_, HashMap<GuildId, Batch>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn push(&self, guild: GuildId, item: Item) -> bool {
+        let mut guilds = self.lock();
+        let first = !guilds.contains_key(&guild);
+        guilds.entry(guild).or_default().add(item);
+        first
+    }
+
+    pub fn put_back(&self, guild: GuildId, batch: Batch) {
+        self.lock().entry(guild).or_default().put_before(batch);
+    }
+
+    pub fn take(&self, guild: GuildId) -> Option<Batch> {
+        match self.lock().entry(guild) {
+            Slot::Occupied(mut slot) if !slot.get().is_empty() => {
+                Some(std::mem::take(slot.get_mut()))
+            },
+            Slot::Occupied(slot) => {
+                slot.remove();
+                None
+            },
+            Slot::Vacant(_) => None,
+        }
+    }
+}
