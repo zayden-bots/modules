@@ -169,6 +169,7 @@ async fn run(
     let http = &cx.ctx.http;
     let guild_id = as_i64(guild.get());
     let old = cx.app.settings.market.get(guild_id).await?;
+    let picked = forum.is_some();
     let Some(forum) =
         forum.or_else(|| old.forum_id.map(|id| ChannelId::new(as_u64(id))))
     else {
@@ -199,19 +200,31 @@ async fn run(
         }
     }
 
-    let tags = setup::match_tags(&setup::available_tags(&forum), &old.tags);
+    let forum_id = as_i64(forum.id.get());
+    let available = setup::available_tags(&forum);
     let settings = cx
         .app
         .settings
         .market
         .update(guild_id, cx.editor(), |row| {
-            row.forum_id = Some(as_i64(forum.id.get()));
+            if picked {
+                row.forum_id = Some(forum_id);
+            }
+            if row.forum_id != Some(forum_id) {
+                return;
+            }
+            row.tags.0 = setup::match_tags(&available, &row.tags);
             if let Some(role) = role {
                 row.trader_role_id = Some(as_i64(role.get()));
             }
-            row.tags.0 = tags;
         })
         .await?;
+    if settings.forum_id != Some(forum_id) {
+        return Ok(
+            "Someone just changed the forum. I saved nothing, so run this again."
+                .to_owned(),
+        );
+    }
 
     let found = permissions(cx, guild, &forum, &settings).await?;
     let mut problems = setup::problems(&found, &settings.tags);
